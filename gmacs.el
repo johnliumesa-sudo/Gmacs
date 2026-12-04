@@ -74,7 +74,15 @@
 (require 'gmacs-session)
 (require 'gmacs-layout)
 (require 'gmacs-export)
-(require 'gmacs-xwidget nil t)
+;; Soft, and guarded beyond `require''s NOERROR (which only covers a missing
+;; file): a broken optional pane must never stop the rest of Gmacs loading.
+(condition-case err
+    (require 'gmacs-xwidget nil t)
+  (error
+   (display-warning 'gmacs
+                    (format "Gmacs could not load its optional xwidget pane: %s"
+                            (error-message-string err))
+                    :warning)))
 (require 'browse-url)
 
 
@@ -90,7 +98,9 @@ decides which browser opens.  The test suite neutralises the browser by
 binding `browse-url-browser-function' or this variable to `ignore'.")
 
 (defvar gmacs--starting nil
-  "Non-nil while `gmacs-start' is running, to refuse re-entry.")
+  "Non-nil while `gmacs-start' is running, to make re-entry a no-op.
+Loading `gmacs-custom-file' runs user code, and a settings file that
+itself calls `gmacs-start' must not start a second pair of listeners.")
 
 
 ;;;; Internal helpers
@@ -253,24 +263,28 @@ a fresh token, registers this daemon in the session registry, installs
 the render hooks, and finally hands the URL to `browse-url'.
 
 Idempotent: when Gmacs is already running this only reopens the browser.
-Signals `gmacs-error' only when the listeners cannot be bound."
+A call made while a start is already in progress (for example from the
+settings file) does nothing and returns the URL, or nil if there is none
+yet.  Signals `gmacs-error' only when the listeners cannot be bound."
   (interactive)
-  (when gmacs--starting
-    (gmacs-error "Gmacs is already starting"))
-  (let ((gmacs--starting t)
-        (fresh (not (gmacs-running-p)))
-        url)
-    (if fresh
-        (setq url (gmacs--start-listeners))
-      ;; Already running: make sure the hooks are in place (a bare
-      ;; `gmacs-server-start' does not install them), then just reopen.
-      (gmacs--install-hooks)
-      (setq url (gmacs-url)))
-    (gmacs--browse url)
-    (when (called-interactively-p 'interactive)
-      (gmacs--announce (if fresh "Gmacs is running on %s" "Gmacs is already running on %s")
-                       (gmacs--location)))
-    url))
+  (if gmacs--starting
+      (gmacs-url)
+    (let ((gmacs--starting t)
+          (fresh (not (gmacs-running-p)))
+          url)
+      (if fresh
+          (setq url (gmacs--start-listeners))
+        ;; Already running: make sure the hooks are in place (a bare
+        ;; `gmacs-server-start' does not install them), then just reopen.
+        (gmacs--install-hooks)
+        (setq url (gmacs-url)))
+      (gmacs--browse url)
+      (when (called-interactively-p 'interactive)
+        (gmacs--announce (if fresh
+                             "Gmacs is running on %s"
+                           "Gmacs is already running on %s")
+                         (gmacs--location)))
+      url)))
 
 ;;;###autoload
 (defun gmacs-stop ()
