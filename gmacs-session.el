@@ -32,9 +32,25 @@
 ;; Liveness.  An entry is live when its pid exists, checked through /proc on
 ;; GNU/Linux and through `signal-process' with signal 0 elsewhere (which
 ;; never delivers a signal), falling back to `process-attributes' when the
-;; kernel refuses the probe for permission reasons.  When the process start
-;; time is available, a process that started after the entry was written is
-;; a recycled pid and the entry is dead.
+;; kernel refuses the probe for permission reasons.  Every probe runs with
+;; `default-directory' bound to the local root, because `signal-process'
+;; and `process-attributes' otherwise follow a remote (TRAMP)
+;; `default-directory' to another host.
+;;
+;; Recycled pids.  Beyond API.org section 10.11's "the pid exists", an
+;; entry written by this version carries "procStart", the writer's own
+;; process start identity: the raw start tick count from /proc/PID/stat on
+;; GNU/Linux (immune to wall-clock steps) or the kernel-recorded start time
+;; elsewhere.  When the pid's current identity, read from the same source,
+;; differs, the pid was recycled and the entry is dead.  The wall-clock
+;; "startedAt" is never compared with a peer's process start, because a
+;; clock step would turn live peers dead.  Entries without "procStart"
+;; (older writers, other implementations) get the plain pid check.  An
+;; entry carrying this daemon's own pid is only ours when it is the
+;; registration this process wrote (path, name and startedAt match); any
+;; other such entry whose startedAt predates this process's start
+;; (`before-init-time', a stored reading, so equally immune to later
+;; steps) was left by a dead daemon whose pid we inherited.
 ;;
 ;; Dead entries are reported, never deleted behind the user's back; only
 ;; `gmacs-session-prune' deletes, and only dead entries.
@@ -68,9 +84,28 @@ entry.")
   "Seconds after which an orphaned temporary file is removed by pruning.")
 
 (defconst gmacs--session-start-slack 5
-  "Seconds of clock tolerance when comparing a process start time.
-A process that started more than this long after its entry was written
-cannot be the process that wrote it.")
+  "Seconds of tolerance when comparing an entry's startedAt with our start.
+An entry carrying this daemon's pid whose startedAt is more than this
+long before this process started was written by an earlier process.")
+
+(defconst gmacs--session-time-start-tolerance 2.0
+  "Seconds by which two kernel-recorded start times of one process may differ.
+Used only for the \"time:\" kind of process start identity, which the
+kernel stores once at fork time; the tolerance absorbs rounding.")
+
+(defconst gmacs--session-proc-start-regexp
+  "\\`\\(ticks\\|time\\):\\([0-9]\\{1,20\\}\\(?:\\.[0-9]\\{1,9\\}\\)?\\)\\'"
+  "A valid \"procStart\" value: KIND:NUMBER.")
+
+(defvar gmacs--session-registrations nil
+  "The registrations this process wrote, one per registry directory.
+An alist of (DIRECTORY . (:path P :daemon S :startedAt N)), DIRECTORY
+being an expanded registry directory name.  Set by
+`gmacs-session-register', cleared by `gmacs-session-unregister'.  It is
+what makes an entry \"self\": matching the pid alone would also claim an
+entry left by a dead daemon whose pid this process inherited.  Keying by
+directory keeps a registry under a rebound `user-emacs-directory' (a
+test, say) from touching the daemon's real registration.")
 
 (defconst gmacs--session-plain-name-regexp
   "\\`[A-Za-z0-9_-][A-Za-z0-9._-]\\{0,63\\}\\'"
@@ -107,6 +142,21 @@ can escape the registry directory."
       (when (> (length clean) 40)
         (setq clean (substring clean 0 40)))
       (concat clean "-" (substring (secure-hash 'sha1 name) 0 12)))))
+
+(defun gmacs--session-record (&optional directory)
+  "Return this process's registration plist in DIRECTORY, or nil.
+DIRECTORY defaults to the current registry directory."
+  (cdr (assoc (or directory (gmacs--session-directory-name))
+              gmacs--session-registrations)))
+
+(defun gmacs--session-set-record (directory record)
+  "Store RECORD as this process's registration in DIRECTORY.
+A nil RECORD forgets the registration."
+  (setq gmacs--session-registrations
+        (cl-remove directory gmacs--session-registrations
+                   :key #'car :test #'string=))
+  (when record
+    (push (cons directory record) gmacs--session-registrations)))
 
 (defun gmacs--session-port-p (value)
   "Return non-nil when VALUE is a valid TCP port number."
@@ -206,8 +256,9 @@ duration of the call."
 Returns nil, after logging at debug level, for a file that is not a
 regular file owned by the current user, is too large, does not parse or
 does not have the shape `gmacs-session-register' writes.  Never signals.
-The returned plist carries :daemon :httpPort :wsPort :pid :token :url and
-:startedAt (an integer, or nil when the file lacks it)."
+The returned plist carries :daemon :httpPort :wsPort :pid :token :url,
+:startedAt (an integer, or nil when the file lacks it) and :procStart (a
+process start identity string, or nil)."
   (condition-case err
       (let ((attributes (file-attributes file 'integer)))
         (cond
@@ -245,7 +296,8 @@ LABEL names the source in the log.  The token is never logged."
         (ws (and (listp data) (plist-get data :wsPort)))
         (pid (and (listp data) (plist-get data :pid)))
         (token (and (listp data) (plist-get data :token)))
-        (started (and (listp data) (plist-get data :startedAt))))
+        (started (and (listp data) (plist-get data :startedAt)))
+        (proc-start (and (listp data) (plist-get data :procStart))))
     (if (and (stringp daemon) (not (string-empty-p daemon))
              (gmacs--session-port-p http)
              (gmacs--session-port-p ws)
@@ -259,7 +311,11 @@ LABEL names the source in the log.  The token is never logged."
               ;; The URL is rebuilt rather than trusted, so that an edited
               ;; file can never point the switcher off loopback.
               :url (gmacs--session-url http token)
-              :startedAt (and (integerp started) started))
+              :startedAt (and (integerp started) started)
+              :procStart (and (stringp proc-start)
+                              (string-match-p gmacs--session-proc-start-regexp
+                                              proc-start)
+                              proc-start))
       (gmacs-log 'debug "Ignoring malformed session entry %s" label)
       nil)))
 
@@ -286,48 +342,166 @@ start with a dot, are excluded.  Never signals."
 
 ;;;; Liveness
 
-(defun gmacs--session-pid-exists-p (pid)
-  "Return non-nil when a process with PID exists.  Never sends a signal."
-  (cond
-   ((= pid (emacs-pid)) t)
-   ((and (eq system-type 'gnu/linux) (file-directory-p "/proc/self"))
-    (file-exists-p (format "/proc/%d" pid)))
-   ;; Signal 0 performs the existence and permission checks and delivers
-   ;; nothing.  It reports failure both for "no such process" and for "not
-   ;; permitted"; the latter means the process exists, which the
-   ;; process-attributes fallback distinguishes where the OS allows it.
-   ((eq 0 (ignore-errors (signal-process pid 0))) t)
-   (t (and (ignore-errors (process-attributes pid)) t))))
+(defmacro gmacs--session-locally (&rest body)
+  "Run BODY with `default-directory' bound to the local root directory.
+`signal-process', `process-attributes' and file primitives follow a
+remote `default-directory' through its file name handler, which would
+probe the pid on another host, over the network, on the single thread.
+The root \"/\" has no handler, so every probe in BODY stays local."
+  (declare (indent 0) (debug t))
+  `(let ((default-directory "/"))
+     ,@body))
 
-(defun gmacs--session-pid-recycled-p (pid started-at)
-  "Return non-nil when PID provably started after STARTED-AT.
-STARTED-AT is the entry's registration time in seconds.  A process that
-began after its own entry was written cannot have written it, so its pid
-was recycled.  Returns nil whenever the start time is unknown."
-  (and (integerp started-at)
-       (/= pid (emacs-pid))
-       (let* ((attributes (ignore-errors (process-attributes pid)))
-              (start (alist-get 'start attributes)))
-         (and start
-              (> (float-time start)
-                 (+ started-at gmacs--session-start-slack))))))
+(defun gmacs--session-pid-exists-p (pid)
+  "Return non-nil when a process with PID exists on this machine.
+Never sends a signal and never consults a remote host."
+  (gmacs--session-locally
+    (cond
+     ((= pid (emacs-pid)) t)
+     ((and (eq system-type 'gnu/linux) (file-directory-p "/proc/self"))
+      (file-exists-p (format "/proc/%d" pid)))
+     ;; Signal 0 performs the existence and permission checks and delivers
+     ;; nothing.  It reports failure both for "no such process" and for
+     ;; "not permitted"; the latter means the process exists, which the
+     ;; process-attributes fallback distinguishes where the OS allows it.
+     ((eq 0 (ignore-errors (signal-process pid 0))) t)
+     (t (and (ignore-errors (process-attributes pid)) t)))))
+
+(defun gmacs--session-linux-start-ticks (pid)
+  "Return PID's start time in clock ticks since boot, as a digit string.
+Read from field 22 of /proc/PID/stat, which the kernel never rewrites, so
+it is immune to wall-clock steps.  Returns nil when unavailable."
+  (ignore-errors
+    (gmacs--session-locally
+      (with-temp-buffer
+        ;; A procfs file reports size 0, so it is read whole, to EOF; it is
+        ;; a single short line.
+        (insert-file-contents-literally (format "/proc/%d/stat" pid))
+        ;; Field 2, the command name, is parenthesised and may itself hold
+        ;; spaces and parentheses, so fields are counted from the last ")".
+        (goto-char (point-max))
+        (when (search-backward ")" nil t)
+          (let* ((fields (split-string
+                          (buffer-substring-no-properties (1+ (point))
+                                                          (point-max))
+                          "[ \n]+" t))
+                 ;; FIELDS starts at field 3, so field 22 is element 19.
+                 (ticks (nth 19 fields)))
+            (and ticks (string-match-p "\\`[0-9]\\{1,20\\}\\'" ticks)
+                 ticks)))))))
+
+(defun gmacs--session-process-start (pid)
+  "Return the start identity of local process PID as a string, or nil.
+On GNU/Linux it is \"ticks:N\", the raw start tick count of
+`gmacs--session-linux-start-ticks'.  Elsewhere it is \"time:SECONDS\",
+the start time the kernel recorded when the process was created, as
+reported by `process-attributes'.  GNU/Linux never uses the second form,
+because there Emacs derives `start' from the current wall clock, which
+moves with every clock step."
+  (if (eq system-type 'gnu/linux)
+      (let ((ticks (gmacs--session-linux-start-ticks pid)))
+        (and ticks (concat "ticks:" ticks)))
+    (ignore-errors
+      (gmacs--session-locally
+        (let ((start (alist-get 'start (process-attributes pid))))
+          (and start
+               (let ((seconds (float-time start)))
+                 (and (> seconds 0)
+                      (format "time:%.3f" seconds)))))))))
+
+(defun gmacs--session-parse-proc-start (value)
+  "Return (KIND . NUMBER) for the procStart string VALUE, or nil.
+KIND is the symbol `ticks' or `time'.  Tick counts stay strings, so a
+large count is compared exactly."
+  (and (stringp value)
+       (string-match gmacs--session-proc-start-regexp value)
+       (let ((kind (intern (match-string 1 value)))
+             (number (match-string 2 value)))
+         (cons kind (if (eq kind 'time) (string-to-number number) number)))))
+
+(defun gmacs--session-proc-start-differs-p (recorded current)
+  "Return non-nil when start identities RECORDED and CURRENT differ.
+Both are procStart strings.  Returns nil when either is missing or the
+two are of different kinds, since nothing can then be concluded."
+  (let ((a (gmacs--session-parse-proc-start recorded))
+        (b (gmacs--session-parse-proc-start current)))
+    (and a b (eq (car a) (car b))
+         (if (eq (car a) 'time)
+             (> (abs (- (cdr a) (cdr b)))
+                gmacs--session-time-start-tolerance)
+           (not (string= (cdr a) (cdr b)))))))
+
+(defun gmacs--session-own-start-time ()
+  "Return this process's start time in seconds, or nil.
+This is `before-init-time', the wall-clock reading Emacs stored when it
+started.  Being a stored value, it does not move with later clock steps."
+  (and (boundp 'before-init-time)
+       before-init-time
+       (ignore-errors (float-time before-init-time))))
+
+(defun gmacs--session-pid-recycled-p (pid entry)
+  "Return non-nil when PID provably is not the process that wrote ENTRY.
+When ENTRY carries :procStart, it is compared with PID's current start
+identity from the same source.  For this daemon's own pid, an ENTRY
+whose :startedAt is more than `gmacs--session-start-slack' seconds
+before this process started was written by an earlier process.  Returns
+nil whenever nothing can be proved."
+  (let ((recorded (plist-get entry :procStart))
+        (started (plist-get entry :startedAt)))
+    (or (and recorded
+             (gmacs--session-proc-start-differs-p
+              recorded (gmacs--session-process-start pid)))
+        (and (= pid (emacs-pid))
+             (integerp started)
+             (let ((own (gmacs--session-own-start-time)))
+               (and own
+                    (< (+ started gmacs--session-start-slack) own)))))))
+
+(defun gmacs--session-own-entry-p (entry &optional file)
+  "Return non-nil when ENTRY, read from FILE, is this process's registration.
+The pid must be this daemon's, and the entry must be the one
+`gmacs-session-register' last wrote: same daemon name, same startedAt
+and, when FILE is given, same path.  Before any registration, an entry
+counts as ours when it carries our pid and the current daemon name and
+sits at that name's path.  Matching the pid alone would also claim the
+entry of a dead daemon whose pid this process inherited."
+  (and (listp entry)
+       (eql (plist-get entry :pid) (emacs-pid))
+       (let ((record (gmacs--session-record
+                      (if file
+                          (file-name-directory (expand-file-name file))
+                        (gmacs--session-directory-name))))
+             (daemon (plist-get entry :daemon)))
+         (if record
+             (and (equal daemon (plist-get record :daemon))
+                  (eql (plist-get entry :startedAt)
+                       (plist-get record :startedAt))
+                  (or (null file)
+                      (string= (expand-file-name file)
+                               (plist-get record :path))))
+           (and (equal daemon (gmacs--session-daemon-name))
+                (not (gmacs--session-pid-recycled-p (emacs-pid) entry))
+                (or (null file)
+                    (string= (expand-file-name file)
+                             (gmacs-session-file daemon))))))))
 
 (defun gmacs-session-live-p (entry)
   "Return t when the daemon process recorded in ENTRY still exists.
 ENTRY is a plist with at least :pid, as returned by `gmacs-session-list'
 or read from a session file.  Existence is checked through /proc on
 GNU/Linux and with `signal-process' and signal 0 elsewhere, which never
-delivers a real signal.  When ENTRY also carries :startedAt and the
-process start time is known, a pid that started after the entry was
-written is treated as recycled and the entry as dead.  A dead entry is
-only reported, never deleted.  Returns nil for a malformed ENTRY and
-never signals."
+delivers a real signal; every probe is local even when
+`default-directory' is remote.  When ENTRY carries :procStart (written
+by `gmacs-session-register') and the pid's current start identity
+differs, the pid was recycled and the entry is dead.  An entry with this
+daemon's own pid whose :startedAt predates this process is dead too.
+A dead entry is only reported, never deleted.  Returns nil for a
+malformed ENTRY and never signals."
   (condition-case nil
       (let ((pid (and (listp entry) (plist-get entry :pid))))
         (and (gmacs--session-pid-p pid)
              (gmacs--session-pid-exists-p pid)
-             (not (gmacs--session-pid-recycled-p
-                   pid (plist-get entry :startedAt)))
+             (not (gmacs--session-pid-recycled-p pid entry))
              t))
     (error nil)))
 
@@ -378,7 +552,11 @@ arguments; the token itself never appears in the message or the log."
   (let* ((daemon (gmacs--session-daemon-name))
          (path (gmacs-session-file daemon))
          (previous (and (file-exists-p path) (gmacs--session-read-file path)))
-         (token (substring-no-properties token)))
+         (token (substring-no-properties token))
+         (started (floor (float-time)))
+         (proc-start (gmacs--session-process-start (emacs-pid)))
+         (directory (gmacs--session-directory-name))
+         (old-record (gmacs--session-record directory)))
     (when (and previous
                (/= (plist-get previous :pid) (emacs-pid))
                (gmacs-session-live-p previous))
@@ -387,30 +565,70 @@ arguments; the token itself never appears in the message or the log."
     (gmacs--session-write
      path
      (gmacs-json-encode
-      (list :daemon daemon
-            :httpPort http-port
-            :wsPort ws-port
-            :pid (emacs-pid)
-            :token token
-            :startedAt (floor (float-time))
-            :url (gmacs--session-url http-port token))))
+      (append (list :daemon daemon
+                    :httpPort http-port
+                    :wsPort ws-port
+                    :pid (emacs-pid)
+                    :token token
+                    :startedAt started
+                    :url (gmacs--session-url http-port token))
+              (and proc-start (list :procStart proc-start)))))
+    (gmacs--session-set-record
+     directory (list :path path :daemon daemon :startedAt started))
+    ;; Re-registering under a new `server-name' must not leave the old
+    ;; registration behind, advertising this process at stale ports.
+    (when (and old-record
+               (not (string= (plist-get old-record :path) path)))
+      (gmacs--session-delete-own-file old-record))
     (gmacs-log 'info "Registered Gmacs session for daemon %S" daemon)
     path))
 
+(defun gmacs--session-delete-own-file (record)
+  "Delete the file of RECORD, a former entry of `gmacs--session-registrations'.
+The file is deleted only when it still holds that registration: this
+pid, the recorded daemon name and the recorded startedAt.  Anything else
+at that path now belongs to someone else and is left alone.  Never
+signals."
+  (condition-case err
+      (let* ((path (plist-get record :path))
+             (entry (and (stringp path)
+                         (file-exists-p path)
+                         (gmacs--session-read-file path))))
+        (when (and entry
+                   (eql (plist-get entry :pid) (emacs-pid))
+                   (equal (plist-get entry :daemon) (plist-get record :daemon))
+                   (eql (plist-get entry :startedAt)
+                        (plist-get record :startedAt)))
+          (delete-file path)))
+    (error
+     (gmacs-log 'warn "Gmacs could not remove a former session entry: %s"
+                (error-message-string err)))))
+
 (defun gmacs-session-unregister (&optional daemon-name)
   "Remove a session file from the registry and return t.
-With DAEMON-NAME nil or equal to this daemon's `server-name', removes
-this daemon's own entry, but leaves it in place when it is held by a
-different process that is still alive, so a daemon never deletes a live
-peer's registration that reuses its name.  With DAEMON-NAME naming
-another daemon, removes that entry unconditionally.  See
-`gmacs-session-file' for why the argument is not called SERVER-NAME.
-Never signals: a failure is logged and t is still returned, because this
-runs from `gmacs-stop', whose every step must succeed."
+With DAEMON-NAME nil or equal to this daemon's `server-name' (or to the
+name it last registered under), removes this daemon's own entry: the
+file `gmacs-session-register' last wrote, even if `server-name' has
+changed since, and the file of the current name.  Either is left in
+place when it is held by a different process that is still alive, so a
+daemon never deletes a live peer's registration that reuses its name.
+With DAEMON-NAME naming another daemon, removes that entry
+unconditionally.  See `gmacs-session-file' for why the argument is not
+called SERVER-NAME.  Never signals: a failure is logged and t is still
+returned, because this runs from `gmacs-stop', whose every step must
+succeed."
   (condition-case err
-      (let* ((own (or (null daemon-name)
-                      (equal daemon-name (gmacs--session-daemon-name))))
+      (let* ((directory (gmacs--session-directory-name))
+             (record (gmacs--session-record directory))
+             (own (or (null daemon-name)
+                      (equal daemon-name (gmacs--session-daemon-name))
+                      (and record
+                           (equal daemon-name (plist-get record :daemon)))))
              (path (gmacs-session-file daemon-name)))
+        (when own
+          (gmacs--session-set-record directory nil)
+          (when record
+            (gmacs--session-delete-own-file record)))
         (when (or (file-exists-p path) (file-symlink-p path))
           (let ((entry (and own (gmacs--session-read-file path))))
             (if (and entry
@@ -432,24 +650,25 @@ Each element is the plist
   (:daemon S :httpPort N :wsPort N :pid N :token S :url S
    :live BOOL :self BOOL)
 where BOOL is t or `:false', so the plist can go on the wire as is.
-:self is t for this daemon's own entry.  Dead entries are included with
+:self is t only for the registration this process wrote, not for every
+entry that happens to carry its pid.  Dead entries are included with
 :live `:false'; nothing is deleted.  Malformed files, files not owned by
 the current user and symlinks are skipped.  The registry directory is not
 created.  Never signals."
   (condition-case err
-      (let ((self-pid (emacs-pid))
-            (result nil))
+      (let ((result nil))
         (dolist (cell (gmacs--session-entries))
-          (let ((entry (cdr cell)))
+          (let* ((entry (cdr cell))
+                 (own (gmacs--session-own-entry-p entry (car cell))))
             (push (list :daemon (plist-get entry :daemon)
                         :httpPort (plist-get entry :httpPort)
                         :wsPort (plist-get entry :wsPort)
                         :pid (plist-get entry :pid)
                         :token (plist-get entry :token)
                         :url (plist-get entry :url)
-                        :live (gmacs--session-bool (gmacs-session-live-p entry))
-                        :self (gmacs--session-bool
-                               (= (plist-get entry :pid) self-pid)))
+                        :live (gmacs--session-bool
+                               (or own (gmacs-session-live-p entry)))
+                        :self (gmacs--session-bool own))
                   result)))
         (sort (nreverse result)
               (lambda (a b)
@@ -489,7 +708,9 @@ so a write in progress in another daemon is never disturbed."
 Returns the number of entries removed.  Only well-formed entries whose
 process is dead are deleted; a file that cannot be parsed is left alone,
 since it may belong to a live daemon running another Gmacs version.
-This daemon's own entry is never removed.  Never signals.  When called
+This daemon's own registration is never removed, but an entry that
+merely carries this daemon's pid, left by a dead daemon whose pid was
+reused, is pruned like any other dead entry.  Never signals.  When called
 interactively, reports the count in the echo area."
   (interactive)
   (let ((count 0))
@@ -498,7 +719,7 @@ interactively, reports the count in the echo area."
           (dolist (cell (gmacs--session-entries))
             (let ((file (car cell))
                   (entry (cdr cell)))
-              (unless (or (= (plist-get entry :pid) (emacs-pid))
+              (unless (or (gmacs--session-own-entry-p entry file)
                           (gmacs-session-live-p entry))
                 (condition-case err
                     (progn
