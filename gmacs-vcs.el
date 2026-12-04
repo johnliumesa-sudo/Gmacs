@@ -21,11 +21,17 @@
 ;;   to read "--- foo" is never mistaken for a file header.
 ;;
 ;; - The magit-status extractor (`gmacs-extractor-magit-status', priority
-;;   100).  It walks the live `magit-root-section' tree into nested
-;;   "section" nodes, using only `eieio-oref' on the documented slots, and
-;;   falls back to a heading-by-blank-line reading of the text when no
-;;   section tree is present (a captured fixture, or a magit that changed
-;;   its internals).
+;;   100).  It walks the live `magit-root-section' tree, using only
+;;   `eieio-oref' on the documented slots: heading sections become nested
+;;   "section" nodes, each hunk one "code" node in the "diff" language,
+;;   each run of commits or stashes one "table", and the Head:/Tag: block
+;;   and file names plain "line" nodes.  When no section tree is present
+;;   (a captured fixture, or a magit that changed its internals) the same
+;;   shapes are read from the text and its faces: blocks between empty
+;;   lines, headings by face, hunks by their own line counts so a blank
+;;   context line never splits one.  Overlays are never read, so magit's
+;;   highlighting of the section at point cannot change the model.  The
+;;   probe claims only when magit's status mode is actually defined.
 ;;
 ;; - Two charts computed from `git log' (DESIGN.org section 12): commit
 ;;   activity over time and per-file churn.  They are derived from git
@@ -804,119 +810,523 @@ Magit stores section boundaries as markers or integers."
           (< (car (gmacs--vcs-section-range a))
              (car (gmacs--vcs-section-range b))))))
 
-(defun gmacs--vcs-magit-nodes (beg end sections parent-id level)
-  "Return nodes covering BEG..END, with magit SECTIONS as section nodes.
-Text not inside any section becomes line nodes under PARENT-ID.  A
-section whose heading lies inside BEG..END becomes a \"section\" node at
-LEVEL; one whose heading lies before BEG is flattened, so no text
-outside the range is ever emitted.  Every character of BEG..END is
-accounted for exactly once."
-  (let ((cursor beg)
-        (nodes nil))
-    (dolist (section (gmacs--vcs-sorted-sections sections))
-      (pcase-let ((`(,s-start ,_s-content ,s-end) (gmacs--vcs-section-range section)))
-        (let ((from (max s-start cursor))
-              (to (min s-end end)))
-          (when (< from to)
-            (setq nodes (nconc (nreverse (gmacs--vcs-lines cursor from parent-id))
-                               nodes))
-            (if (< s-start cursor)
-                ;; Heading out of range: keep the in-range body, unwrapped.
-                (setq nodes (nconc (nreverse
-                                    (gmacs--vcs-magit-nodes
-                                     from to (gmacs--vcs-slot section 'children)
-                                     parent-id level))
-                                   nodes))
-              (push (gmacs--vcs-magit-section section from to parent-id level)
-                    nodes))
-            (setq cursor to)))))
-    (setq nodes (nconc (nreverse (gmacs--vcs-lines cursor end parent-id)) nodes))
-    (nreverse nodes)))
+;;;; magit-status structure, shared by the live and the text readings
 
-(defun gmacs--vcs-title-end (start limit)
-  "Return the end of the heading line beginning at START, at most LIMIT."
+;; Both readings of a magit-status buffer, the live section tree and the
+;; text of a captured fixture, end in the same node shapes, decided by
+;; the same rules:
+;;
+;; - A heading line, one carrying a magit heading face (or, in a buffer
+;;   with no faces at all, reading like one), opens a "section" node.
+;;   The Head:/Tag: block has no heading face, so it is plain lines.
+;; - A hunk ("@@ -a,b +c,d @@" and the lines its counts cover) is one
+;;   "code" node in the "diff" language, one span per line, so a context
+;;   line that is only a space never ends or splits it.
+;; - A run of commit lines ("HASH [REFS] MESSAGE") or of stash lines
+;;   ("stash@{N} MESSAGE") is one "table" node.
+;; - Anything else is "line" nodes; lines that are only whitespace are
+;;   dropped, as invariant I2 compares modulo whitespace.
+
+(defvar gmacs--vcs-faced nil
+  "Non-nil while reading a magit buffer that carries face properties.
+Bound by `gmacs-vcs-extract-magit' around one extraction.  In a faced
+buffer lines are classified by their faces; in one without any faces,
+by their text.")
+
+(defconst gmacs--vcs-heading-faces
+  '(magit-section-heading magit-section-secondary-heading
+    magit-section-heading-selection)
+  "Faces magit gives the heading line of a top-level section.")
+
+(defconst gmacs--vcs-file-heading-faces
+  '(magit-diff-file-heading magit-diff-file-heading-highlight
+    magit-diff-file-heading-selection)
+  "Faces magit gives the heading line of a file section.")
+
+(defconst gmacs--vcs-heading-regexp
+  (concat "\\`"
+          (regexp-opt '("Untracked files" "Unstaged changes" "Staged changes"
+                        "Stashes" "Unpushed to" "Unpulled from" "Unmerged into"
+                        "Recent commits" "Ignored files" "Tracked files"
+                        "Assume-unchanged files" "Skip-worktree files"
+                        "Unmerged paths" "Modules" "Worktrees")))
+  "Regexp for a heading line, used only in a buffer without faces.")
+
+(defconst gmacs--vcs-commit-heading-regexp
+  (concat "\\`" (regexp-opt '("Recent commits" "Unpushed to" "Unpulled from"
+                              "Unmerged into")))
+  "Regexp for a heading whose body is commit lines, for a faceless buffer.")
+
+(defconst gmacs--vcs-file-heading-regexp
+  (concat "\\`"
+          (regexp-opt '("modified" "new file" "deleted" "renamed" "copied"
+                        "typechange" "unmerged" "unknown" "both modified"
+                        "both added" "both deleted" "added by us"
+                        "added by them" "deleted by us" "deleted by them"))
+          " +[^ \t\n]")
+  "Regexp for a file heading line, used only in a buffer without faces.")
+
+(defconst gmacs--vcs-hunk-regexp "\\`@@@* -[0-9]"
+  "Regexp for the header line of a hunk.")
+
+(defconst gmacs--vcs-hunk-counts-regexp
+  "\\`@@ -[0-9]+\\(?:,\\([0-9]+\\)\\)? \\+[0-9]+\\(?:,\\([0-9]+\\)\\)? @@"
+  "Regexp for a two-way hunk header, capturing the old and new counts.")
+
+(defconst gmacs--vcs-commit-regexp "\\`[0-9a-f]\\{4,40\\}\\(?: \\|\\'\\)"
+  "Regexp for a commit line, which starts with an abbreviated hash.")
+
+(defconst gmacs--vcs-stash-regexp "\\`stash@{[0-9]+}\\(?: \\|\\'\\)"
+  "Regexp for a stash line.")
+
+(defconst gmacs--vcs-ref-face-regexp
+  "\\`magit-\\(?:branch-[a-z-]+\\|tag\\|head\\|refname[a-z-]*\\)\\'"
+  "Regexp for the names of the faces magit gives branch and tag names.")
+
+(defconst gmacs--vcs-diff-face-classes
+  '((magit-diff-added . "gmacs-face--added")
+    (magit-diff-added-highlight . "gmacs-face--added")
+    (magit-diff-removed . "gmacs-face--removed")
+    (magit-diff-removed-highlight . "gmacs-face--removed")
+    (magit-diff-hunk-heading . "gmacs-face--diff-header")
+    (magit-diff-hunk-heading-highlight . "gmacs-face--diff-header")
+    (magit-diff-hunk-heading-selection . "gmacs-face--diff-header")
+    (magit-diff-context . nil)
+    (magit-diff-context-highlight . nil))
+  "Gmacs face classes of magit's diff faces, for the spans of a hunk.
+Every class named here is one of the closed set of gmacs-core.el; a
+context face maps to nil, plain text.")
+
+(defconst gmacs--vcs-commit-columns
+  '(("commit" . "Commit") ("refs" . "Branches and tags") ("message" . "Message"))
+  "Key and label of the columns of a commit table.")
+
+(defconst gmacs--vcs-stash-columns
+  '(("stash" . "Stash") ("message" . "Message"))
+  "Key and label of the columns of a stash table.")
+
+(defun gmacs--vcs-faces-p (beg end)
+  "Return non-nil when any character in BEG..END has a face property."
+  (and (< beg end)
+       (or (text-property-not-all beg end 'font-lock-face nil)
+           (text-property-not-all beg end 'face nil))
+       t))
+
+(defun gmacs--vcs-face-list (value)
+  "Return the face symbols named by the face property VALUE, in order.
+VALUE is a symbol, a list of symbols, or an anonymous face plist, which
+names none."
+  (cond
+   ((and value (symbolp value) (not (keywordp value))) (list value))
+   ((and (consp value) (not (keywordp (car value))) (proper-list-p value))
+    (seq-filter (lambda (face) (and face (symbolp face) (not (keywordp face))))
+                value))
+   (t nil)))
+
+(defun gmacs--vcs-text-faces (pos)
+  "Return the faces of the text at POS: its `face', then `font-lock-face'.
+Overlays are ignored on purpose.  Magit highlights the section at point
+with an overlay, so reading overlays would make the structure, and the
+model, change with point."
+  (append (gmacs--vcs-face-list (get-text-property pos 'face))
+          (gmacs--vcs-face-list (get-text-property pos 'font-lock-face))))
+
+(defun gmacs--vcs-face-in-p (pos faces)
+  "Return non-nil when a text face at POS is a member of FACES."
+  (and (seq-some (lambda (face) (memq face faces)) (gmacs--vcs-text-faces pos)) t))
+
+(defun gmacs--vcs-line-end (pos limit)
+  "Return the end of the line holding POS, at most LIMIT."
   (save-excursion
-    (goto-char start)
+    (goto-char pos)
     (min limit (line-end-position))))
 
+(defun gmacs--vcs-text (beg end)
+  "Return the text of BEG..END without properties."
+  (buffer-substring-no-properties beg end))
+
+(defun gmacs--vcs-classify (bol eol)
+  "Return the kind of the line BOL..EOL of a magit buffer.
+One of `blank', `hunk', `heading', `file', `commit', `commit-text',
+`stash' or `line'.  `commit-text' is a line that reads like a commit
+in a buffer without faces; only a commit section's body takes it as one."
+  (let ((text (gmacs--vcs-text bol eol)))
+    (cond
+     ((gmacs--vcs-blank-p text) 'blank)
+     ((string-match-p gmacs--vcs-hunk-regexp text) 'hunk)
+     (gmacs--vcs-faced
+      (cond
+       ((gmacs--vcs-face-in-p bol gmacs--vcs-heading-faces) 'heading)
+       ((gmacs--vcs-face-in-p bol gmacs--vcs-file-heading-faces) 'file)
+       ((not (gmacs--vcs-face-in-p bol '(magit-hash))) 'line)
+       ((string-match-p gmacs--vcs-stash-regexp text) 'stash)
+       ((string-match-p gmacs--vcs-commit-regexp text) 'commit)
+       (t 'line)))
+     ((string-match-p gmacs--vcs-heading-regexp text) 'heading)
+     ((string-match-p gmacs--vcs-file-heading-regexp text) 'file)
+     ((string-match-p gmacs--vcs-stash-regexp text) 'stash)
+     ((string-match-p gmacs--vcs-commit-regexp text) 'commit-text)
+     (t 'line))))
+
+(defun gmacs--vcs-hunk-end (bol limit)
+  "Return the end of the hunk whose header line starts at BOL.
+The hunk's lines are those its header's counts cover, so a context line
+that is empty or only a space is inside it; a \"\\\" line is too.  A
+combined (\"@@@\") hunk runs while lines start with a space, + or -.
+The result is the end of the last line, without its newline, and never
+beyond LIMIT."
+  (save-excursion
+    (goto-char bol)
+    (let* ((last (min limit (line-end-position)))
+           (header (gmacs--vcs-text bol last))
+           (counted (string-match gmacs--vcs-hunk-counts-regexp header))
+           (old (and counted (if (match-beginning 1)
+                                 (string-to-number (match-string 1 header))
+                               1)))
+           (new (and counted (if (match-beginning 2)
+                                 (string-to-number (match-string 2 header))
+                               1)))
+           (more t))
+      (forward-line 1)
+      (while (and more (< (point) limit) (> (point) bol))
+        (let* ((eol (min limit (line-end-position)))
+               (char (and (< (point) eol) (char-after))))
+          (setq more
+                (cond
+                 ((eql char ?\\) t)
+                 ((not counted) (memq char '(?\s ?+ ?-)))
+                 ((and (or (null char) (eql char ?\s)) (> old 0) (> new 0))
+                  (setq old (1- old) new (1- new))
+                  t)
+                 ((and (eql char ?+) (> new 0)) (setq new (1- new)) t)
+                 ((and (eql char ?-) (> old 0)) (setq old (1- old)) t)
+                 (t nil)))
+          (when more
+            (setq last eol)
+            (forward-line 1))))
+      last)))
+
+(defun gmacs--vcs-units (beg end)
+  "Return the lines of BEG..END as a list of (KIND START END).
+KIND is as for `gmacs--vcs-classify'.  A hunk is one unit spanning all
+its lines.  END of a unit is the end of its last line, without the
+newline."
+  (let ((units nil))
+    (save-excursion
+      (goto-char beg)
+      (while (< (point) end)
+        (let* ((bol (point))
+               (eol (gmacs--vcs-line-end bol end))
+               (kind (gmacs--vcs-classify bol eol)))
+          (when (eq kind 'hunk)
+            (setq eol (gmacs--vcs-hunk-end bol end)))
+          (push (list kind bol eol) units)
+          (goto-char eol)
+          (forward-line 1)
+          (when (<= (point) bol)
+            (goto-char end)))))
+    (nreverse units)))
+
+(defun gmacs--vcs-span-face (pos)
+  "Return the Gmacs face class of the diff line starting at POS, or nil."
+  (let* ((faces (gmacs--vcs-text-faces pos))
+         (known (seq-find (lambda (face) (assq face gmacs--vcs-diff-face-classes))
+                          faces)))
+    (cond
+     (known (cdr (assq known gmacs--vcs-diff-face-classes)))
+     (faces (gmacs-face-class faces))
+     (t (pcase (char-after pos)
+          (?+ "gmacs-face--added")
+          (?- "gmacs-face--removed")
+          (?@ "gmacs-face--diff-header")
+          (_ nil))))))
+
+(defun gmacs--vcs-code-node (beg end parent-id)
+  "Return a \"code\" node in the \"diff\" language for the hunk BEG..END.
+One span per line, each holding its line and newline, the last without
+it; a trailing newline at END is not part of the node."
+  (let* ((end (if (and (> end beg) (eq (char-before end) ?\n)) (1- end) end))
+         (id (gmacs-make-id parent-id (gmacs-pos-key beg)))
+         (spans nil))
+    (save-excursion
+      (goto-char beg)
+      (while (< (point) end)
+        (let* ((start (point))
+               (stop (min end (1+ (line-end-position)))))
+          (push (gmacs-span :id (gmacs-make-id id (format "s%d" start))
+                            :pos start
+                            :text (gmacs--vcs-text start stop)
+                            :face (gmacs--vcs-span-face start)
+                            :link nil)
+                spans)
+          (goto-char stop)
+          (when (<= (point) start)
+            (goto-char end)))))
+    (gmacs-node-code :id id :pos beg :language "diff"
+                     :spans (vconcat (nreverse spans)))))
+
+(defun gmacs--vcs-ref-at-p (pos)
+  "Return non-nil when POS carries a magit branch or tag face."
+  (and gmacs--vcs-faced
+       (seq-some (lambda (face)
+                   (string-match-p gmacs--vcs-ref-face-regexp (symbol-name face)))
+                 (gmacs--vcs-text-faces pos))
+       t))
+
+(defun gmacs--vcs-skip-blanks (pos limit)
+  "Return the first position at or after POS, before LIMIT, that is not a blank."
+  (while (and (< pos limit) (memq (char-after pos) '(?\s ?\t)))
+    (setq pos (1+ pos)))
+  pos)
+
+(defun gmacs--vcs-token-end (pos limit)
+  "Return the end of the blank-delimited token starting at POS, at most LIMIT."
+  (while (and (< pos limit) (not (memq (char-after pos) '(?\s ?\t))))
+    (setq pos (1+ pos)))
+  pos)
+
+(defun gmacs--vcs-row-cells (kind bol eol)
+  "Return the cells of the commit or stash line BOL..EOL as a list.
+KIND is `commit' or `stash'.  A commit's cells are its hash, the branch
+and tag names magit shows after it (recognised by face) and its
+message; a stash's are its name and message."
+  (let* ((first-end (gmacs--vcs-token-end bol eol))
+         (first (gmacs--vcs-text bol first-end))
+         (pos (gmacs--vcs-skip-blanks first-end eol)))
+    (if (eq kind 'stash)
+        (list first (string-trim (gmacs--vcs-text pos eol)))
+      (let ((refs-start pos)
+            (refs-end pos))
+        (while (and (< pos eol) (gmacs--vcs-ref-at-p pos))
+          (setq refs-end (gmacs--vcs-token-end pos eol))
+          (setq pos (gmacs--vcs-skip-blanks refs-end eol)))
+        (list first
+              (string-trim (gmacs--vcs-text refs-start refs-end))
+              (string-trim (gmacs--vcs-text pos eol)))))))
+
+(defun gmacs--vcs-table-node (kind lines parent-id)
+  "Return a \"table\" node of KIND for LINES under PARENT-ID.
+KIND is `commit' or `stash'; LINES is a non-empty list of (BOL . EOL),
+one row each, in buffer order.  A row's id is keyed by its first cell,
+the hash or stash name, as API.org 4.5 requires."
+  (let* ((id (gmacs-make-id parent-id "tbl"))
+         (specs (if (eq kind 'stash)
+                    gmacs--vcs-stash-columns
+                  gmacs--vcs-commit-columns))
+         (index 0)
+         (rows (mapcar
+                (lambda (line)
+                  (let* ((cells (gmacs--vcs-row-cells kind (car line) (cdr line)))
+                         (key (if (string-empty-p (car cells))
+                                  (format "r%d" index)
+                                (car cells))))
+                    (setq index (1+ index))
+                    (gmacs-row :id (gmacs-make-id id key)
+                               :pos (car line)
+                               :cells (vconcat cells)
+                               :values (make-vector (length cells) :null))))
+                lines)))
+    (gmacs-node-table
+     :id id
+     :pos (caar lines)
+     :columns (vconcat (mapcar (lambda (spec)
+                                 (gmacs-column :key (car spec) :label (cdr spec)
+                                               :type "text"))
+                               specs))
+     :rows (vconcat rows)
+     :sortable nil)))
+
+(defun gmacs--vcs-title (bol eol)
+  "Return the section title held by the heading line BOL..EOL."
+  (string-trim-right (gmacs--vcs-text bol eol)))
+
+(defun gmacs--vcs-section-id (parent-id title pos)
+  "Return the id of a section titled TITLE at POS under PARENT-ID."
+  (gmacs-make-id parent-id (if (string-empty-p title) (gmacs-pos-key pos) title)))
+
+(defun gmacs--vcs-unit-nodes (units parent-id level title)
+  "Return the nodes for the line UNITS of a body under PARENT-ID.
+LEVEL is the level of the enclosing section, 0 at the root, and TITLE
+its title or nil.  A heading or file unit opens a section at LEVEL plus
+one that runs to the next heading (or, for a file, the next file); a
+hunk becomes a code node; a run of commit or stash lines becomes a
+table; blank units are dropped; everything else becomes line nodes."
+  (let ((nodes nil)
+        (commits (and title (string-match-p gmacs--vcs-commit-heading-regexp title))))
+    (while units
+      (pcase-let* ((`(,kind ,bol ,eol) (car units))
+                   (kind (if (eq kind 'commit-text)
+                             (if commits 'commit 'line)
+                           kind)))
+        (setq units (cdr units))
+        (pcase kind
+          ('blank nil)
+          ((or 'heading 'file)
+           (let ((body nil))
+             (while (and units
+                         (not (memq (caar units)
+                                    (if (eq kind 'file) '(heading file) '(heading)))))
+               (push (car units) body)
+               (setq units (cdr units)))
+             (let* ((sub-title (gmacs--vcs-title bol eol))
+                    (id (gmacs--vcs-section-id parent-id sub-title bol)))
+               (push (gmacs-node-section
+                      :id id :pos bol :level (1+ level) :title sub-title
+                      :collapsed nil
+                      :children (vconcat (gmacs--vcs-unit-nodes
+                                          (nreverse body) id (1+ level) sub-title)))
+                     nodes))))
+          ('hunk (push (gmacs--vcs-code-node bol eol parent-id) nodes))
+          ((or 'commit 'stash)
+           (let ((lines (list (cons bol eol))))
+             (while (and units
+                         (eq (if (eq (caar units) 'commit-text)
+                                 (and commits 'commit)
+                               (caar units))
+                             kind))
+               (push (cons (nth 1 (car units)) (nth 2 (car units))) lines)
+               (setq units (cdr units)))
+             (push (gmacs--vcs-table-node kind (nreverse lines) parent-id) nodes)))
+          (_ (dolist (line (gmacs--vcs-lines bol eol parent-id))
+               (push line nodes))))))
+    (nreverse nodes)))
+
+(defun gmacs--vcs-text-nodes (beg end parent-id level title)
+  "Return the nodes for BEG..END of a body, read from its text alone.
+PARENT-ID, LEVEL and TITLE are as for `gmacs--vcs-unit-nodes'."
+  (if (>= beg end)
+      nil
+    (gmacs--vcs-unit-nodes (gmacs--vcs-units beg end) parent-id level title)))
+
+(defun gmacs--vcs-magit-fallback-nodes (beg end)
+  "Return the root nodes for BEG..END read from text alone.
+Used when no live section tree exists (a captured fixture, or a magit
+whose internals changed).  Magit separates its top-level sections with
+an empty line, so the text is read as blocks between blank lines; a
+hunk is a single unit, so a blank context line inside it never ends a
+block.  A block that opens with a heading is a level-1 section holding
+the rest of the block; any other block is read as root-level body."
+  (let ((blocks nil)
+        (block nil)
+        (nodes nil))
+    (dolist (unit (gmacs--vcs-units beg end))
+      (if (eq (car unit) 'blank)
+          (when block (push (nreverse block) blocks) (setq block nil))
+        (push unit block)))
+    (when block (push (nreverse block) blocks))
+    (dolist (units (nreverse blocks))
+      (setq nodes (nconc (nreverse (gmacs--vcs-unit-nodes
+                                    units gmacs--vcs-root-id 0 nil))
+                         nodes)))
+    (nreverse nodes)))
+
+;;;; The live section tree
+
+(defun gmacs--vcs-heading-section-p (start limit)
+  "Return non-nil when the line at START, ending by LIMIT, is a heading.
+That is, it opens a section node rather than plain lines."
+  (memq (gmacs--vcs-classify start (gmacs--vcs-line-end start limit))
+        '(heading file)))
+
+(defun gmacs--vcs-row-section-kind (section start end limit)
+  "Return `commit' or `stash' when SECTION is a one-line row, else nil.
+START and END are its range, which must lie before LIMIT."
+  (let ((type (gmacs--vcs-slot section 'type)))
+    (and (memq type '(commit stash))
+         (<= end limit)
+         (<= end (1+ (gmacs--vcs-line-end start end)))
+         type)))
+
+(defun gmacs--vcs-magit-nodes (beg end sections parent-id level)
+  "Return nodes covering BEG..END, with the magit SECTIONS nested.
+PARENT-ID is the parent's id and LEVEL the parent section's level, 0 at
+the root.  A hunk section becomes a code node, a run of one-line commit
+or stash sections a table, a section whose heading is a heading a
+\"section\" node at LEVEL plus one, and any other section (the Head:
+block, an untracked file) its lines.  Text outside every section is
+read by `gmacs--vcs-text-nodes'.  A section whose heading lies before
+BEG is unwrapped, so no text outside the range is ever emitted."
+  (let ((cursor beg)
+        (nodes nil)
+        (pending (gmacs--vcs-sorted-sections sections)))
+    (cl-flet ((emit (list) (setq nodes (nconc (nreverse list) nodes))))
+      (while pending
+        (let* ((section (car pending))
+               (range (gmacs--vcs-section-range section))
+               (s-start (nth 0 range))
+               (s-end (nth 2 range))
+               (from (max s-start cursor))
+               (to (min s-end end))
+               (row-kind (and (>= s-start cursor)
+                              (gmacs--vcs-row-section-kind section s-start s-end end))))
+          (setq pending (cdr pending))
+          (when (< from to)
+            (emit (gmacs--vcs-text-nodes cursor from parent-id level nil))
+            (cond
+             ((< s-start cursor)
+              ;; Heading out of range: keep the in-range body, unwrapped.
+              (emit (gmacs--vcs-magit-nodes
+                     from to (gmacs--vcs-slot section 'children) parent-id level)))
+             ((eq (gmacs--vcs-slot section 'type) 'hunk)
+              (push (gmacs--vcs-code-node from to parent-id) nodes))
+             (row-kind
+              (let ((lines (list (cons s-start (gmacs--vcs-line-end s-start s-end)))))
+                (while (and pending
+                            (let* ((next (car pending))
+                                   (next-range (gmacs--vcs-section-range next)))
+                              (and (= (nth 0 next-range) to)
+                                   (eq row-kind (gmacs--vcs-row-section-kind
+                                                 next (nth 0 next-range)
+                                                 (nth 2 next-range) end)))))
+                  (let ((next-range (gmacs--vcs-section-range (car pending))))
+                    (push (cons (nth 0 next-range)
+                                (gmacs--vcs-line-end (nth 0 next-range) (nth 2 next-range)))
+                          lines)
+                    (setq to (nth 2 next-range))
+                    (setq pending (cdr pending))))
+                (push (gmacs--vcs-table-node row-kind (nreverse lines) parent-id) nodes)))
+             ((gmacs--vcs-heading-section-p from to)
+              (push (gmacs--vcs-magit-section section from to parent-id level) nodes))
+             (t
+              ;; Not a heading: its first line is plain, its body is
+              ;; read at the same depth.
+              (let ((title-end (gmacs--vcs-line-end from to)))
+                (emit (gmacs--vcs-lines from title-end parent-id))
+                (emit (gmacs--vcs-magit-nodes
+                       (min to (1+ title-end)) to
+                       (gmacs--vcs-slot section 'children) parent-id level)))))
+            (setq cursor to)))))
+    (setq nodes (nconc (nreverse (gmacs--vcs-text-nodes cursor end parent-id level nil))
+                       nodes))
+    (nreverse nodes)))
+
 (defun gmacs--vcs-magit-section (section start end parent-id level)
-  "Return a section node for the magit SECTION clipped to START..END.
-Its title is the heading line; the rest of the heading and the body,
-with child sections nested at LEVEL plus one, become its children."
-  (let* ((title-end (gmacs--vcs-title-end start end))
-         (title (string-trim-right
-                 (buffer-substring-no-properties start title-end)))
-         (id (gmacs-make-id parent-id (if (string-empty-p title)
-                                          (gmacs-pos-key start)
-                                        title)))
+  "Return a section node at LEVEL plus one for the magit SECTION.
+START..END is its range clipped to the region.  Its title is the
+heading line; the rest is its children, read by `gmacs--vcs-magit-nodes'."
+  (let* ((title-end (gmacs--vcs-line-end start end))
+         (title (gmacs--vcs-title start title-end))
+         (id (gmacs--vcs-section-id parent-id title start))
          (body-start (if (and (< title-end end) (eq (char-after title-end) ?\n))
                          (1+ title-end)
                        title-end)))
     (gmacs-node-section
      :id id
      :pos start
-     :level level
+     :level (1+ level)
      :title title
      :collapsed (gmacs--vcs-slot section 'hidden)
      :children (vconcat (gmacs--vcs-magit-nodes
                          body-start end (gmacs--vcs-slot section 'children)
                          id (1+ level))))))
 
-(defun gmacs--vcs-magit-fallback-nodes (beg end)
-  "Return level-1 sections for BEG..END read from text alone.
-Used when no live section tree exists.  Magit separates its top-level
-sections with a blank line and starts each with a heading line at column
-0, so a non-blank line that follows a blank line (or the start) opens a
-section, and the lines up to the next such heading are its children."
-  (let ((nodes nil)
-        (current nil)
-        (previous-blank t))
-    (cl-flet ((finish ()
-                (when current
-                  (push (gmacs-node-section
-                         :id (plist-get current :id)
-                         :pos (plist-get current :pos)
-                         :level 1
-                         :title (plist-get current :title)
-                         :children (vconcat (nreverse (plist-get current :children))))
-                        nodes)
-                  (setq current nil))))
-      (save-excursion
-        (goto-char beg)
-        (while (< (point) end)
-          (let* ((line-start (point))
-                 (line-end (min end (line-end-position)))
-                 (text (buffer-substring-no-properties line-start line-end))
-                 (blank (gmacs--vcs-blank-p text)))
-            (cond
-             (blank nil)
-             ((and previous-blank (not (string-match-p "\\`[ \t]" text)))
-              (finish)
-              (let ((title (string-trim-right text)))
-                (setq current
-                      (list :id (gmacs-make-id gmacs--vcs-root-id title)
-                            :pos line-start :title title :children nil))))
-             (current
-              (dolist (line (gmacs--vcs-lines line-start line-end
-                                              (plist-get current :id)))
-                (plist-put current :children
-                           (cons line (plist-get current :children)))))
-             (t
-              (dolist (line (gmacs--vcs-lines line-start line-end gmacs--vcs-root-id))
-                (push line nodes))))
-            (setq previous-blank blank)
-            (goto-char (min end (1+ line-end)))
-            (when (<= (point) line-start)
-              (goto-char end)))))
-      (finish))
-    (nreverse nodes)))
-
-(defconst gmacs--vcs-magit-features '(magit magit-status magit-mode magit-section)
-  "Features any one of which means magit is loaded.")
-
 (defun gmacs--vcs-magit-loaded-p ()
-  "Return non-nil when magit is loaded, without loading it."
-  (seq-some #'featurep gmacs--vcs-magit-features))
+  "Return non-nil when magit's status mode is loaded, without loading it.
+The feature guard of API.org 1 comes first: magit-section alone (which
+other packages load without magit) does not count, and neither does a
+`magit-status-mode' that is named but not defined."
+  (and (or (featurep 'magit) (featurep 'magit-status))
+       (fboundp 'magit-status-mode)))
 
 (defun gmacs-vcs-probe-magit (buffer)
   "Return 0.95 when BUFFER is in `magit-status-mode', else nil.
@@ -1011,9 +1421,11 @@ not a git work tree.  A churn chart with no data is omitted."
   "Return the extraction result for the magit-status BUFFER over REGION.
 The category is \"outline\".  The live `magit-root-section' tree becomes
 nested \"section\" nodes whose titles are the heading lines and whose
-:collapsed mirrors magit's hidden state; text between sections becomes
-\"line\" nodes.  Without a section tree the text is read by blank-line
-blocks instead.  The git-log charts of DESIGN.org section 12 follow the
+:collapsed mirrors magit's hidden state; a hunk becomes a \"code\" node
+in the \"diff\" language, a run of commits or stashes a \"table\", and
+other text \"line\" nodes.  Without a section tree the same shapes are
+read from the text and faces alone (see `gmacs--vcs-magit-fallback-nodes').
+The git-log charts of DESIGN.org section 12 follow the
 content when the buffer is live and its repository is local."
   (let ((buf (gmacs--vcs-buffer buffer)))
     (unless buf
@@ -1026,10 +1438,11 @@ content when the buffer is live and its repository is local."
                  (start (plist-get reg :start))
                  (end (plist-get reg :end))
                  (root (bound-and-true-p magit-root-section))
+                 (gmacs--vcs-faced (gmacs--vcs-faces-p start end))
                  (children (if root
                                (gmacs--vcs-magit-nodes
                                 start end (gmacs--vcs-slot root 'children)
-                                gmacs--vcs-root-id 1)
+                                gmacs--vcs-root-id 0)
                              (gmacs--vcs-magit-fallback-nodes start end)))
                  (charts (and root (gmacs--vcs-repo-charts default-directory start))))
             (gmacs-extraction
