@@ -216,6 +216,15 @@ Returns the three file names as (:untracked F :unstaged F :staged F)."
   "Return non-nil when magit is loaded or can be loaded."
   (or (featurep 'magit) (require 'magit nil t)))
 
+(defun gmacs-test-vcs--require-magit ()
+  "Fail the running test unless magit is loaded or can be loaded.
+TESTING.org 7 requires section harvest from a real `magit-status' and
+forbids skips, so on a machine without magit the live tests fail; they
+do not pass having asserted nothing about magit."
+  (unless (gmacs-test-vcs--magit-available-p)
+    (ert-fail (list "magit is not installed, and section harvest from a \
+live magit-status cannot be checked without it"))))
+
 (defun gmacs-test-vcs--magit-status-buffer (repo)
   "Return a live, refreshed `magit-status' buffer for REPO.
 It is never displayed: the display function hands back the selected
@@ -708,15 +717,16 @@ comint; a wrong category mislabels the GUI's extractor picker."
 
 (ert-deftest gmacs-test-vcs-probe-magit-claims-only-magit-status ()
   "`gmacs-vcs-probe-magit' answers 0.95 in magit-status-mode, else nil.
-Without magit installed, the magit-status case is not reachable and only
-the refusals are asserted."
+Without magit installed the magit-status case is not reachable, and the
+test fails after the refusals: it does not pass on the refusals alone."
   (gmacs-test-require-api 'gmacs-vcs-probe-magit)
   (with-temp-buffer
     (insert "Head:     main Add c\n\nUntracked files (1)\nfoo\n")
     (should-not (gmacs-test-call 'gmacs-vcs-probe-magit (current-buffer)))
     (setq major-mode 'diff-mode)
     (should-not (gmacs-test-call 'gmacs-vcs-probe-magit (current-buffer)))
-    (when (gmacs-test-vcs--magit-available-p)
+    (gmacs-test-vcs--require-magit)
+    (progn
       ;; Other magit buffers share `magit-mode' as parent; a probe that
       ;; tests for `magit-mode' instead of `magit-status-mode' claims them.
       (dolist (other '(magit-log-mode magit-diff-mode magit-revision-mode))
@@ -1152,15 +1162,18 @@ text magit shows under them."
 On a temporary repository with an untracked, an unstaged and a staged
 change and some history: Untracked files, Unstaged changes, Staged
 changes and Recent commits appear as section titles in that order, and
-each section holds the file or commit that belongs to it.  Without magit,
-the probe must simply decline without signalling."
+each section holds the file or commit that belongs to it.  The probe
+declines a buffer that is not magit's without signalling.  Without magit
+installed the test fails: section harvest from a real `magit-status' is
+required (TESTING.org 7) and cannot be shown without it."
   (gmacs-test-require-api 'gmacs-extract 'gmacs-model-view
                           'gmacs-model-extractor 'gmacs-node-walk
                           'gmacs-node-text 'gmacs-vcs-probe-magit)
-  (if (not (gmacs-test-vcs--magit-available-p))
-      (with-temp-buffer
-        (should-not (gmacs-test-call 'gmacs-vcs-probe-magit
-                                     (current-buffer))))
+  (progn
+    (with-temp-buffer
+      (should-not (gmacs-test-call 'gmacs-vcs-probe-magit
+                                   (current-buffer))))
+    (gmacs-test-vcs--require-magit)
     (gmacs-test-vcs-with-repo repo
       (gmacs-test-vcs--build-history repo)
       (let* ((state (gmacs-test-vcs--make-status-state repo))
@@ -1211,14 +1224,16 @@ four expected sections" :shown phrases)))
 (ert-deftest gmacs-test-vcs-magit-live-no-content-loss ()
   "Invariant I2 on a live `magit-status' buffer, hidden sections included.
 magit hides diff bodies under collapsed sections; the text is still in
-the buffer and must still be in the model."
+the buffer and must still be in the model.  Fails without magit, as
+`gmacs-test-vcs-magit-live-sections' does."
   (gmacs-test-require-api 'gmacs-extract 'gmacs-model-text
                           'gmacs-text-normalize 'gmacs-model-region
                           'gmacs-model-opaque-ranges 'gmacs-vcs-probe-magit)
-  (if (not (gmacs-test-vcs--magit-available-p))
-      (with-temp-buffer
-        (should-not (gmacs-test-call 'gmacs-vcs-probe-magit
-                                     (current-buffer))))
+  (progn
+    (with-temp-buffer
+      (should-not (gmacs-test-call 'gmacs-vcs-probe-magit
+                                   (current-buffer))))
+    (gmacs-test-vcs--require-magit)
     (gmacs-test-vcs-with-repo repo
       (gmacs-test-vcs--build-history repo)
       (gmacs-test-vcs--make-status-state repo)
@@ -1606,7 +1621,8 @@ nowhere else."
     (let ((model (gmacs-test-vcs--extract)))
       (should (equal "outline" (gmacs-test-model-category model)))
       (should-not (gmacs-test-vcs--charts model))))
-  (when (gmacs-test-vcs--magit-available-p)
+  (gmacs-test-vcs--require-magit)
+  (progn
     (gmacs-test-vcs-with-repo repo
       (gmacs-test-vcs--build-history repo)
       (with-current-buffer (gmacs-test-vcs--magit-status-buffer repo)
@@ -1629,6 +1645,52 @@ chart node, even though `gmacs-vcs-chartable-p' would accept it."
      (let ((model (gmacs-test-vcs--extract)))
        (should (equal "table" (gmacs-test-model-category model)))
        (should-not (gmacs-test-vcs--charts model))))))
+
+;;;; Regression: a missing value is left out of the chart
+
+(ert-deftest gmacs-test-vcs-table-to-chart-omits-missing-values ()
+  "A cell that is not numeric yields no point, never a point at zero.
+API.org 4.2: a row's :values entry is :null when the cell is not
+numeric.  Plotting it as 0 would draw a bar of height 0 for a cell that
+holds \"x\".  Each series drops only its own missing rows, and a real 0
+is still plotted."
+  (gmacs-test-require-api 'gmacs-vcs-table-to-chart 'gmacs-node-table
+                          'gmacs-column 'gmacs-row)
+  (let* ((table (gmacs-test-vcs--table
+                 '(("n" "Name" "text") ("v" "V" "number") ("w" "W" "number"))
+                 '((("a" "1" "5") (:null 1 5))
+                   (("b" "2" "x") (:null 2 :null))
+                   (("c" "" "0") (:null :null 0)))))
+         (chart (gmacs-test-call 'gmacs-vcs-table-to-chart table))
+         (series (gmacs-test-vcs--series chart))
+         (v (gmacs-test-vcs--points (nth 0 series)))
+         (w (gmacs-test-vcs--points (nth 1 series))))
+    (should (= 2 (length series)))
+    (should (equal (gmacs-test-vcs--sorted-pairs '(("a" . 1) ("b" . 2)))
+                   (gmacs-test-vcs--sorted-pairs v)))
+    (should (equal (gmacs-test-vcs--sorted-pairs '(("a" . 5) ("c" . 0)))
+                   (gmacs-test-vcs--sorted-pairs w)))
+    (should-not (assoc "c" v))
+    (should-not (assoc "b" w))))
+
+;;;; Regression: the live magit tests are not satisfied without magit
+
+(ert-deftest gmacs-test-vcs-live-magit-tests-fail-without-magit ()
+  "Without magit, the tests that need a live magit fail; they do not pass.
+They used to reduce to one probe refusal on a temporary buffer and pass,
+which reported section harvest as tested on a machine that never ran it.
+magit's absence is simulated by making it unavailable to the helper."
+  (cl-letf (((symbol-function 'gmacs-test-vcs--magit-available-p) #'ignore))
+    (should-error (gmacs-test-vcs--require-magit) :type 'ert-test-failed)
+    (dolist (name '(gmacs-test-vcs-magit-live-sections
+                    gmacs-test-vcs-magit-live-no-content-loss
+                    gmacs-test-vcs-probe-magit-claims-only-magit-status))
+      (ert-info ((symbol-name name))
+        (let ((failure (should-error (funcall (ert-test-body
+                                               (ert-get-test name)))
+                                     :type 'ert-test-failed)))
+          (should (string-search "magit is not installed"
+                                 (format "%S" failure))))))))
 
 (provide 'gmacs-test-vcs)
 

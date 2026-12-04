@@ -1921,6 +1921,100 @@ golden."
         (should (> procedural 0)))
       (should-not (nreverse mismatches)))))
 
+;;;; Regression: a span's :link is a target, never a tooltip
+;;
+;; The agent-shell-convo golden once pinned "mouse-2, RET: Push this
+;; button", a button's `help-echo', as the link of the span "sponsoring".
+;; Clicking it sent that sentence to `gmacs-follow-link', which can only
+;; refuse it.  API.org 10.x: a span's :link is "the target string".
+
+(defun gmacs-test-procedural--span-links (value)
+  "Return (TEXT . LINK) for every span in VALUE, a model or a part of one.
+LINK is the span's :link as decoded: a string or :null."
+  (let ((found nil) (stack (list value)))
+    (while stack
+      (let ((item (pop stack)))
+        (cond
+         ((vectorp item)
+          (dotimes (i (length item)) (push (aref item i) stack)))
+         ((and (consp item) (keywordp (car item)))
+          (when (equal "span" (plist-get item :type))
+            (push (cons (plist-get item :text) (plist-get item :link)) found))
+          (cl-loop for (_key child) on item by #'cddr
+                   when (or (vectorp child) (consp child))
+                   do (push child stack))))))
+    found))
+
+(ert-deftest gmacs-test-procedural-span-link-is-never-a-help-echo ()
+  "A button with no target is not a link; its tooltip is not a target.
+`gmacs-spans-in-region' gives :link :null to a button that has only a
+`help-echo' and an action, and the button's `url' to one that has it."
+  (gmacs-test-require-api 'gmacs-spans-in-region)
+  (with-temp-buffer
+    (insert "push me, then visit the site")
+    (make-text-button 1 8 'action #'ignore
+                      'help-echo "mouse-2, RET: Push this button")
+    (make-text-button 25 29 'action #'ignore
+                      'url "https://example.invalid/site"
+                      'help-echo "mouse-2, RET: Push this button")
+    (let* ((spans (append (gmacs-test-call 'gmacs-spans-in-region
+                                           (point-min) (point-max) "r")
+                          nil))
+           (links (mapcar (lambda (span) (cons (plist-get span :text)
+                                               (plist-get span :link)))
+                          spans)))
+      (should (equal "push me, then visit the site"
+                     (mapconcat #'car links "")))
+      (should (eq :null (cdr (assoc "push me" links))))
+      (should (equal "https://example.invalid/site"
+                     (cdr (assoc "site" links))))
+      (dolist (link links)
+        (should-not (and (stringp (cdr link))
+                         (string-search "Push this button" (cdr link))))))))
+
+(ert-deftest gmacs-test-procedural-no-golden-pins-a-tooltip-as-a-link ()
+  "No golden, and no live model of a fixture, links a span to a tooltip.
+The \"sponsoring\" button of agent-shell-convo has an `ignore' action, no
+`url' and a `help-echo'; it is in the model as text and is not a link.
+Every string :link in a golden is also absent from the `help-echo'
+values of its fixture, so regenerating a golden cannot pin this again
+unseen."
+  (gmacs-test-require-api 'gmacs-extract 'gmacs-json-encode)
+  (let ((checked 0))
+    (dolist (name (gmacs-test-procedural--golden-names))
+      (when (gmacs-test-fixture-exists-p name)
+        (let* ((text (plist-get (gmacs-test-read-fixture name) :text))
+               (echoes nil)
+               (pos 0))
+          (while (and pos (< pos (length text)))
+            (let ((echo (get-text-property pos 'help-echo text)))
+              (when (stringp echo) (cl-pushnew echo echoes :test #'equal)))
+            (setq pos (next-single-property-change pos 'help-echo text)))
+          (let ((live (gmacs-test-with-fixture name
+                        (gmacs-test-schema-model
+                         (gmacs-test-json-encode
+                          (gmacs-test-extract (current-buffer)))))))
+            (dolist (model (list (gmacs-test-expected name) live))
+              (dolist (link (gmacs-test-procedural--span-links model))
+                (cl-incf checked)
+                (when (stringp (cdr link))
+                  (ert-info ((format "%s: span %S" name (car link)))
+                    (should-not (member (cdr link) echoes))
+                    (should-not (string-match-p "\\`mouse-[0-9]"
+                                                (cdr link)))))))
+            (when (equal name "agent-shell-convo")
+              ;; Precondition: the fixture still has the tooltip.
+              (should (member "mouse-2, RET: Push this button" echoes))
+              (dolist (model (list (gmacs-test-expected name) live))
+                (let ((span (assoc "sponsoring"
+                                   (gmacs-test-procedural--span-links
+                                    model))))
+                  ;; The text is kept; only the false link is gone.
+                  (should span)
+                  (should (eq :null (cdr span))))))))))
+    ;; The walk did find spans to look at.
+    (should (> checked 0))))
+
 (provide 'gmacs-test-procedural)
 
 ;;; gmacs-test-procedural.el ends here

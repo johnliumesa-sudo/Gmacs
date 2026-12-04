@@ -96,6 +96,12 @@ Each is (:ws WEBSOCKET :id STRING :buffer BUFFER-OR-NIL :model MODEL-OR-NIL
 (defvar gmacs--ws-pending nil
   "List of (:ws WEBSOCKET :timer TIMER :opened FLOAT) awaiting `hello'.")
 
+(defvar gmacs--ws-upgrading nil
+  "List of (WEBSOCKET . TIMER) for connections that have not upgraded yet.
+A connection is here from the moment the WebSocket listener accepts it
+until its HTTP upgrade request is complete, when it moves to
+`gmacs--ws-pending', or until TIMER closes it.")
+
 (defvar gmacs--client-counter 0
   "Counter used to mint client ids such as \"c3\".")
 
@@ -311,7 +317,9 @@ already been verified at accept time."
     (cond
      ((not (integerp port)) nil)
      ;; Only a wholly absent Origin or the literal "null" counts as "no
-     ;; origin".  An empty header value is neither, and is refused.
+     ;; origin".  An empty string is neither, and is refused here; an empty
+     ;; `Origin:' header never arrives as one, because the websocket library
+     ;; reports a header with no value as nil.
      ((or (null origin) (equal origin "null"))
       (if process (gmacs-server-loopback-peer-p process) t))
      ((not (stringp origin)) nil)
@@ -856,8 +864,10 @@ REASON is a short string used only in the log."
     (error (gmacs-log 'warn "Gmacs hello deadline failed: %S" err)))
   nil)
 
-(defun gmacs--ws-reject (ws code message)
-  "Send one fatal error with CODE and MESSAGE to WS, then close it."
+(defun gmacs--ws-reject (ws code message &optional seq)
+  "Send one fatal error with CODE and MESSAGE to WS, then close it.
+SEQ, when an integer, is the `seq' of the message being refused and is
+echoed; a refusal that answers no message carries a null `seq'."
   (condition-case nil
       (when (websocket-openp ws)
         (websocket-send-text
@@ -865,12 +875,80 @@ REASON is a short string used only in the log."
                                      :code code
                                      :message message
                                      :detail :null
-                                     :seq :null
+                                     :seq (if (integerp seq) seq :null)
                                      :fatal t))))
     (error nil))
   (gmacs--ws-forget-pending ws)
   (ignore-errors (websocket-close ws))
   nil)
+
+;; The hello deadline starts in `gmacs--ws-open', which the websocket
+;; library calls only once a complete, valid upgrade request has arrived.  A
+;; connection that never finishes that request never gets there.  The three
+;; functions below cover the time before it: a deadline from the moment of
+;; accept, and a cap on how much an unfinished request may send.
+;;
+;; The library offers no accept callback, so the accept is seen through the
+;; one thing it does at that moment, which is add the new websocket to
+;; `websocket-server-websockets'.
+
+(defun gmacs--ws-drop-upgrading (ws reason)
+  "Close WS, which never completed its upgrade, and forget it.
+REASON is a short string for the log."
+  (condition-case err
+      (let ((entry (assq ws gmacs--ws-upgrading)))
+        (when entry
+          (when (timerp (cdr entry)) (cancel-timer (cdr entry)))
+          (setq gmacs--ws-upgrading (delq entry gmacs--ws-upgrading)))
+        (when (eq (websocket-ready-state ws) 'connecting)
+          (gmacs-log 'warn "Gmacs closed a websocket connection: %s" reason)
+          (ignore-errors (websocket-close ws))
+          (let ((conn (websocket-conn ws)))
+            (when (and (processp conn) (process-live-p conn))
+              (ignore-errors (delete-process conn))))))
+    (error (gmacs-log 'warn "Gmacs upgrade deadline failed: %S" err)))
+  nil)
+
+(defun gmacs--ws-upgrade-expired (ws)
+  "Close WS if it still has not completed its upgrade request."
+  (gmacs--ws-drop-upgrading ws "no upgrade request in time"))
+
+(defun gmacs--ws-watch-accepts (_symbol newval operation where)
+  "Start the upgrade deadline for each websocket just accepted.
+A variable watcher on `websocket-server-websockets'; NEWVAL is the list
+about to be stored, OPERATION and WHERE as for `add-variable-watcher'.
+Only connections accepted by the Gmacs listener are touched."
+  (condition-case err
+      (when (and (eq operation 'set) (null where)
+                 (processp gmacs--ws-process))
+        (dolist (ws newval)
+          (when (and (eq (websocket-server-conn ws) gmacs--ws-process)
+                     (eq (websocket-ready-state ws) 'connecting)
+                     (not (assq ws gmacs--ws-upgrading)))
+            (push (cons ws (run-at-time (gmacs--hello-timeout) nil
+                                        #'gmacs--ws-upgrade-expired ws))
+                  gmacs--ws-upgrading))))
+    (error (gmacs-log 'warn "Gmacs could not arm an upgrade deadline: %S" err)))
+  nil)
+
+(defun gmacs--ws-filter (process output)
+  "Hand OUTPUT from the connection PROCESS to the websocket library.
+Before the upgrade is complete the request is held to
+`gmacs-http-max-header-bytes', the same cap the HTTP listener applies;
+a longer one is closed unanswered.  Afterwards this adds nothing."
+  (let ((ws (process-get process :websocket)))
+    (if (and ws
+             (eq (websocket-ready-state ws) 'connecting)
+             (> (+ (length (websocket-inflight-input ws)) (length output))
+                (gmacs--http-max-header-bytes))
+             ;; A request that is complete within the cap is the library's
+             ;; to judge, whatever follows it in the same read.
+             (not (let ((end (string-match "\r\n\r\n"
+                                           (concat (websocket-inflight-input ws)
+                                                   output))))
+                    (and end (<= (+ end 4) (gmacs--http-max-header-bytes))))))
+        (gmacs--ws-drop-upgrading ws "upgrade request too large")
+      (websocket-server-filter process output))))
 
 (defun gmacs--ws-open (ws)
   "Admit the websocket WS as a pending, unauthenticated connection.
@@ -878,7 +956,13 @@ The peer is re-checked for loopback here, independently of the bind, and the
 Origin is checked because the Host header of the upgrade request is not
 reachable through the websocket library.  A connection that does not send a
 valid `hello' within `gmacs-hello-timeout' seconds is closed with no reply,
-which makes the deadline equivalent to rejecting at upgrade time."
+which makes the deadline equivalent to rejecting at upgrade time.  The time
+before this function runs, while the upgrade request is still arriving, has
+its own deadline; see `gmacs--ws-watch-accepts'."
+  (let ((entry (assq ws gmacs--ws-upgrading)))
+    (when entry
+      (when (timerp (cdr entry)) (cancel-timer (cdr entry)))
+      (setq gmacs--ws-upgrading (delq entry gmacs--ws-upgrading))))
   (condition-case err
       (cond
        ((not (gmacs-server-loopback-peer-p (websocket-conn ws)))
@@ -912,11 +996,13 @@ and `buffers' in that order."
      ;; schema version this daemon speaks (API.org 6.3).
      ((not (gmacs-server-token-valid-p token))
       (gmacs-log 'warn "Gmacs refused a websocket with an invalid token")
-      (gmacs--ws-reject ws "bad-token" "Session token rejected."))
+      (gmacs--ws-reject ws "bad-token" "Session token rejected."
+                        (plist-get message :seq)))
      ((not (equal version 1))
       (gmacs-log 'warn "Gmacs refused a client with schemaVersion %S" version)
       (gmacs--ws-reject ws "schema-mismatch"
-                        "This browser speaks a different schema version."))
+                        "This browser speaks a different schema version."
+                        (plist-get message :seq)))
      (t
       (gmacs--ws-forget-pending ws)
       (setq gmacs--client-counter (1+ gmacs--client-counter))
@@ -994,7 +1080,11 @@ the protocol layer, which owns dispatch."
 (defun gmacs--ws-close (ws)
   "Deregister the websocket WS after it has closed."
   (condition-case err
-      (let ((client (gmacs-server-client-for-websocket ws)))
+      (let ((client (gmacs-server-client-for-websocket ws))
+            (upgrading (assq ws gmacs--ws-upgrading)))
+        (when upgrading
+          (when (timerp (cdr upgrading)) (cancel-timer (cdr upgrading)))
+          (setq gmacs--ws-upgrading (delq upgrading gmacs--ws-upgrading)))
         (gmacs--ws-forget-pending ws)
         (when client
           (setq gmacs--clients (delq client gmacs--clients))
@@ -1112,6 +1202,16 @@ variable, so no configuration can move the bind off loopback."
                     err)))
     (set-process-query-on-exit-flag gmacs--http-process nil)
     (ignore-errors (set-process-query-on-exit-flag gmacs--ws-process nil))
+    ;; Accepted connections inherit the listener's filter, so this is what
+    ;; every one of them runs.  Neither step is what makes the listener
+    ;; safe to reach -- the token is -- so a failure is logged, not fatal.
+    (condition-case err
+        (progn
+          (set-process-filter gmacs--ws-process #'gmacs--ws-filter)
+          (add-variable-watcher 'websocket-server-websockets
+                                #'gmacs--ws-watch-accepts))
+      (error (gmacs-log 'warn "Gmacs could not guard websocket upgrades: %S"
+                        err)))
     ;; The registry is how the other daemons' GUIs find this one.  Failing to
     ;; write it costs the daemon switcher, not the server, so it warns rather
     ;; than aborting a listener that is already up.
@@ -1143,6 +1243,13 @@ without restarting the daemon."
         (when (timerp timer) (cancel-timer timer)))
       (websocket-close (plist-get entry :ws))))
   (setq gmacs--ws-pending nil)
+  (ignore-errors
+    (remove-variable-watcher 'websocket-server-websockets
+                             #'gmacs--ws-watch-accepts))
+  (dolist (entry (copy-sequence gmacs--ws-upgrading))
+    (ignore-errors
+      (when (timerp (cdr entry)) (cancel-timer (cdr entry)))))
+  (setq gmacs--ws-upgrading nil)
   (ignore-errors
     (when (processp gmacs--ws-process)
       (websocket-server-close gmacs--ws-process)))

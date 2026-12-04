@@ -32,6 +32,8 @@
 (defvar gmacs-test-dir)
 (declare-function gmacs-test-resolve-package-root "gmacs-test-helper")
 (declare-function gmacs-test-snapshot-config "gmacs-test-helper")
+(declare-function gmacs-test-note-new-processes "gmacs-test-helper")
+(declare-function gmacs-test-settle-host "gmacs-test-helper")
 
 (defconst gmacs-test--modules
   '(gmacs-core gmacs-settings gmacs-session gmacs-server gmacs-actions
@@ -153,7 +155,13 @@ SELECTOR is an ert selector; a string is a regexp on the test name, so a
 name prefix works too.  Only tests named gmacs-test-* are ever run.  The
 summary is \"N tests: P passed, F failed, S skipped\" followed by one
 line per failure or skip, and one per package module that failed to load.
-Never calls `kill-emacs'."
+Never calls `kill-emacs'.
+
+The host Emacs is first given the chance to finish any start-up work it
+deferred to an idle timer (`gmacs-test-settle-host'), so that the work
+does not land inside a test that measures time, and so that what it
+starts is not taken for something a test left behind."
+  (gmacs-test-settle-host)
   (gmacs-test-snapshot-config)
   (let* ((tests (gmacs-test--ordered
                  (ert-select-tests (list 'and "\\`gmacs-test-"
@@ -162,6 +170,7 @@ Never calls `kill-emacs'."
          (failed 0) (skipped 0) lines)
     (dolist (test tests)
       (ert-run-test test)
+      (gmacs-test-note-new-processes (ert-test-name test))
       (let ((result (ert-test-most-recent-result test)))
         (cond ((ert-test-passed-p result))
               ((ert-test-skipped-p result) (cl-incf skipped)

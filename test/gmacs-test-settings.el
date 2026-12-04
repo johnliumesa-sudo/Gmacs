@@ -41,6 +41,7 @@
 (defvar gmacs-command-filter-functions)
 (defvar browse-url-browser-function)
 (defvar browse-url-secondary-browser-function)
+(defvar recentf-exclude)
 
 (declare-function websocket-open "websocket")
 (declare-function websocket-openp "websocket")
@@ -170,7 +171,10 @@ configuration stamps (`gmacs-test-config-stamps') must be unchanged.
 The plist passed to FN has :root, :home (the temporary
 `user-emacs-directory'), :init (the temporary `user-init-file'),
 :init-bytes and :init-mtime (its state before FN ran), :custom (the
-temporary `gmacs-custom-file') and :conf (its directory)."
+temporary `gmacs-custom-file') and :conf (its directory).
+
+`recentf-exclude' rejects every file for the whole call, cleanup
+included, so no throwaway file reaches the user's recent-files list."
   (gmacs-test-require-api 'gmacs-settings-save 'gmacs-settings-get)
   (let* ((real-stamps (gmacs-test-config-stamps))
          (root (file-name-as-directory
@@ -179,7 +183,11 @@ temporary `gmacs-custom-file') and :conf (its directory)."
          (conf (file-name-as-directory (expand-file-name "conf" root)))
          (init (expand-file-name "init.el" home))
          (custom (expand-file-name "gmacs-settings.el" conf))
-         (snapshot (gmacs-test-settings--snapshot-settings)))
+         (snapshot (gmacs-test-settings--snapshot-settings))
+         ;; Bound around the cleanup too: recentf also records a file
+         ;; when its buffer is saved or killed, and what it records it
+         ;; later saves under the real ~/.emacs.d.
+         (recentf-exclude (list ".")))
     (unwind-protect
         (progn
           (make-directory home t)

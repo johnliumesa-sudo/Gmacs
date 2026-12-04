@@ -55,6 +55,21 @@
   var PREFIX_TIMEOUT_MS = 2500;
   var RESYNC_MIN_INTERVAL_MS = 1500;
   var COMPOSER_MAX_KEYS = 2000;
+  /* How long patches may keep arriving before the buffer listing is asked
+   * for again; see scheduleBufferRefresh. */
+  var BUFFER_REFRESH_MS = 250;
+  var BUFFER_REFRESH_MAX_MS = 2000;
+  /*
+   * The composer inserts its text with one `invoke' of an interactive command
+   * that takes the text as an argument. `string-rectangle' START END STRING
+   * with START equal to END inserts STRING at that position, and Emacs clamps
+   * a position past the end of the buffer to the end, so this one constant
+   * means "at the end of the buffer as it is now" without the page having to
+   * know where that is. It is Number.MAX_SAFE_INTEGER, which is an Emacs
+   * fixnum.
+   */
+  var COMPOSER_INSERT_COMMAND = 'string-rectangle';
+  var BUFFER_END_POSITION = 9007199254740991;
   var OVERFLOW_ACTION_LIMIT = 24;
   var CHART_POINT_LIMIT = 80;
 
@@ -129,6 +144,11 @@
     ]
   };
 
+  /* An outline exports through org-export, so only an Org buffer has any
+   * formats at all; every other outline (Magit, imenu, outline-mode) has
+   * none, exactly as gmacs-export-formats answers for it. */
+  var ORG_EXPORT_MODES = { 'org-mode': true, 'org-journal-mode': true };
+
   /* Key sequences that are prefixes in stock Emacs. A key that lands here is
    * held back until the rest of the sequence arrives or the timeout fires. */
   var PREFIX_KEYS = {
@@ -186,6 +206,12 @@
     pending: Object.create(null),
 
     model: null,
+    /* True once a patch has arrived since the last full model. A patch
+     * carries ops only (API.org 7.3), so the model's point and region are
+     * then of unknown age and must not be shown or sent as if current. */
+    metaStale: false,
+    bufferRefreshTimer: null,
+    bufferRefreshSince: 0,
     nodes: null,          /* id -> { node, kind, parentId } (the model index) */
     dom: null,            /* id -> { element, host, offset, kind } */
     dirty: null,
@@ -631,15 +657,76 @@
     }
   }
 
-  function sendKey(keys, pos) {
-    if (!keys) { return; }
-    send({
-      type: 'key',
-      keys: keys,
-      buffer: state.activeBuffer,
-      pos: typeof pos === 'number' ? pos : null,
-      seq: nextSeq('key:' + keys)
+  /*
+   * One spelling per key, so a sequence typed in the browser can be compared
+   * with an action's :binding, which is `key-description' output. Emacs has
+   * two names for several keys and translates one into the other itself.
+   */
+  function canonicalKeys(keys) {
+    var out = [];
+    String(keys).split(/\s+/).forEach(function (key) {
+      if (!key) { return; }
+      var at = key.search(/(?:<[^<>]+>|.)$/);
+      var mods = key.slice(0, at);
+      var base = key.slice(at);
+      var lower = base.toLowerCase();
+      if (lower === '<return>') { base = 'RET'; }
+      else if (lower === '<tab>') { base = 'TAB'; }
+      else if (lower === '<backspace>') { base = 'DEL'; }
+      else if (lower === '<escape>') { base = 'ESC'; }
+      if (mods.indexOf('C-') >= 0 && (base === 'm' || base === 'i' || base === '[')) {
+        mods = mods.replace('C-', '');
+        base = base === 'm' ? 'RET' : (base === 'i' ? 'TAB' : 'ESC');
+      }
+      out.push(mods + base);
     });
+    /* ESC x and M-x are one key to Emacs. */
+    for (var i = 0; i < out.length - 1; i += 1) {
+      if (out[i] === 'ESC' && out[i + 1].indexOf('M-') < 0) {
+        out.splice(i, 2, 'M-' + out[i + 1]);
+      }
+    }
+    return out.join(' ');
+  }
+
+  /* The destructive action KEYS is bound to in this buffer, or null. The
+   * daemon's verdict and the binding both come with the model's actions. */
+  function destructiveActionForKeys(keys) {
+    var wanted = canonicalKeys(keys);
+    var found = null;
+    modelActions().forEach(function (action) {
+      if (found || !action || action.destructive !== true) { return; }
+      if (typeof action.binding !== 'string' || !action.binding.length) { return; }
+      if (canonicalKeys(action.binding) === wanted) { found = action; }
+    });
+    return found;
+  }
+
+  /*
+   * A keystroke is a gesture like any other: when it is the binding of a
+   * destructive action it opens #gmacs-confirm first and never sends its
+   * message directly (API.org 8.8). OPTIONS.literal marks text being typed
+   * through the composer into a terminal, which is input and not a binding.
+   */
+  function sendKey(keys, pos, options) {
+    var opts = options || {};
+    if (!keys) { return; }
+    var buffer = state.activeBuffer;
+    var fire = function () {
+      send({
+        type: 'key',
+        keys: keys,
+        buffer: buffer,
+        pos: typeof pos === 'number' ? pos : null,
+        seq: nextSeq('key:' + keys)
+      });
+    };
+    var action = opts.literal === true ? null : destructiveActionForKeys(keys);
+    if (action && confirmEnabled()) {
+      confirmThen(str(action.label, prettyCommandName(action.id)) + ' (' + keys + ')', fire);
+    } else {
+      fire();
+    }
   }
 
   function confirmEnabled() {
@@ -721,6 +808,7 @@
     var model = msg.model;
     if (!model || typeof model !== 'object') { return; }
     state.model = model;
+    state.metaStale = false;
     var buffer = model.buffer || {};
     if (buffer.name) {
       state.activeBuffer = buffer.name;
@@ -743,11 +831,78 @@
        * corrupt the tree we hold. */
       return;
     }
-    applyPatch(arr(msg.ops));
+    /* Even a patch with no ops says a command ran: point may have moved and
+     * the buffer may have been modified or saved, and none of that is in a
+     * patch. Stop presenting the old point and region as current, and ask
+     * for the listing, which does carry modified and readOnly. */
+    state.metaStale = true;
+    scheduleBufferRefresh();
+    var ops = arr(msg.ops);
+    if (ops.length) {
+      applyPatch(ops);
+    } else {
+      renderStatusBar();
+      renderInspector();
+    }
+  }
+
+  /*
+   * One `list-buffers' once patches stop arriving, so a streaming buffer does
+   * not turn every patch into a listing; while they keep arriving, one every
+   * BUFFER_REFRESH_MAX_MS at most.
+   */
+  function scheduleBufferRefresh() {
+    var t = now();
+    if (state.bufferRefreshTimer !== null) {
+      if (t - state.bufferRefreshSince >= BUFFER_REFRESH_MAX_MS) { return; }
+      window.clearTimeout(state.bufferRefreshTimer);
+    } else {
+      state.bufferRefreshSince = t;
+    }
+    state.bufferRefreshTimer = window.setTimeout(function () {
+      state.bufferRefreshTimer = null;
+      if (socketOpen() && state.authenticated) {
+        sendRaw({ type: 'list-buffers', seq: nextSeq('list-buffers') });
+      }
+    }, BUFFER_REFRESH_MS);
+  }
+
+  /*
+   * Coming back to the page usually means the user was in Emacs meanwhile. A
+   * save there changes no node, so no patch is sent for it and nothing else
+   * would tell this page the buffer is no longer modified. Ask once.
+   */
+  function refreshBuffersOnReturn() {
+    if (!state.model || !socketOpen() || !state.authenticated) { return; }
+    if (state.bufferRefreshTimer !== null) { return; }
+    state.bufferRefreshSince = now();
+    state.bufferRefreshTimer = window.setTimeout(function () {
+      state.bufferRefreshTimer = null;
+      if (socketOpen() && state.authenticated) {
+        sendRaw({ type: 'list-buffers', seq: nextSeq('list-buffers') });
+      }
+    }, BUFFER_REFRESH_MS);
+  }
+
+  /*
+   * The listing is newer than the model whenever it arrives after it, and it
+   * is the only message besides `model' that says whether a buffer is
+   * modified or read-only. Carry those two onto the model we hold so the
+   * status bar, the tab and the Save button agree with Emacs.
+   */
+  function syncActiveBufferMeta() {
+    var held = state.model && state.model.buffer ? state.model.buffer : null;
+    if (!held || !held.name) { return; }
+    state.buffers.forEach(function (b) {
+      if (!b || b.name !== held.name) { return; }
+      if (typeof b.modified === 'boolean') { held.modified = b.modified; }
+      if (typeof b.readOnly === 'boolean') { held.readOnly = b.readOnly; }
+    });
   }
 
   function onBuffers(msg) {
     state.buffers = arr(msg.buffers);
+    syncActiveBufferMeta();
     renderSidebar();
     renderTabs();
     renderStatusBar();
@@ -805,6 +960,7 @@
       /* The daemon names the buffer it could not find in `detail'. */
       removeTab(detail || state.activeBuffer);
     }
+    if (entry && entry.composer) { restoreComposerText(entry.composer); }
     toast('error', beginnerMessage(code, message), code + (detail ? ' - ' + detail : ''));
     if (msg.fatal === true) {
       /* The daemon is closing us. Let the close handler back off properly. */
@@ -2252,7 +2408,10 @@
     clear(host);
 
     var actions = modelActions();
-    var pos = state.model && state.model.buffer ? state.model.buffer.point : null;
+    /* An action-bar click happens at no place in the text, so it leaves point
+     * alone (API.org 7.2: a null pos). The point this page remembers is only
+     * as new as the last full model and must never be sent back. */
+    var pos = null;
 
     var primary = el('div', 'gmacs-actionbar__group');
     var overflow = el('div', 'gmacs-actionbar__overflow');
@@ -2313,13 +2472,16 @@
 
     var position = byId('gmacs-status-position');
     if (position) {
-      if (buffer && region) {
+      if (buffer && region && !state.metaStale) {
         setText(position, 'Position ' + num(buffer.point, 0) + ' of ' + num(region.bufferEnd, 0));
         position.setAttribute('title',
           'Showing characters ' + num(region.start, 0) + ' to ' + num(region.end, 0) +
           ' of ' + num(region.bufferEnd, 0) + '.');
       } else {
+        /* After a patch the position is unknown; say nothing rather than
+         * repeat a number that Emacs has since moved away from. */
         setText(position, '');
+        position.removeAttribute('title');
       }
     }
 
@@ -2360,6 +2522,7 @@
       clear(metaHost);
       var buffer = state.model && state.model.buffer ? state.model.buffer : {};
       var region = state.model && state.model.region ? state.model.region : {};
+      var staleNote = state.metaStale ? ' (as of the last full model)' : '';
       var rows = [
         ['Buffer', str(buffer.name, '-')],
         ['File', str(buffer.file, '-')],
@@ -2367,9 +2530,9 @@
         ['Category', str(buffer.category, '-')],
         ['Extractor', str(buffer.extractor, '-')],
         ['Confidence', isNil(buffer.confidence) ? '-' : String(buffer.confidence)],
-        ['Point', isNil(buffer.point) ? '-' : String(buffer.point)],
+        ['Point', isNil(buffer.point) ? '-' : String(buffer.point) + staleNote],
         ['Region', str(region.start, '-') + ' to ' + str(region.end, '-') +
-         ' of ' + str(region.bufferEnd, '-')],
+         ' of ' + str(region.bufferEnd, '-') + staleNote],
         ['Nodes', String(countNodes())],
         ['Schema version', str(state.model && state.model.schemaVersion, '-')],
         ['Daemon', str(state.boot.daemon)],
@@ -2603,8 +2766,7 @@
     var action = state.paletteItems[index];
     if (!action) { return; }
     closePalette();
-    var pos = state.model && state.model.buffer ? state.model.buffer.point : null;
-    invokeCommand(action.id, [], pos, {
+    invokeCommand(action.id, [], null, {
       destructive: action.destructive === true,
       label: str(action.label, prettyCommandName(action.id))
     });
@@ -2712,8 +2874,10 @@
       var formats = [];
       if (buffer) {
         var category = str(buffer.category);
-        if (category === 'outline' && str(buffer.majorMode) === 'org-mode') {
-          formats = EXPORT_FORMATS.outline;
+        if (category === 'outline') {
+          if (ORG_EXPORT_MODES[str(buffer.majorMode)] === true) {
+            formats = EXPORT_FORMATS.outline;
+          }
         } else if (EXPORT_FORMATS[category]) {
           formats = EXPORT_FORMATS[category];
         }
@@ -2899,9 +3063,7 @@
       var value = parseInt(owner.getAttribute('data-gmacs-pos'), 10);
       if (isFinite(value)) { return value; }
     }
-    if (state.model && state.model.buffer && typeof state.model.buffer.point === 'number') {
-      return state.model.buffer.point;
-    }
+    /* Nowhere in particular: leave point where Emacs has it. */
     return null;
   }
 
@@ -3001,8 +3163,8 @@
     case 'gmacs-settings-close':
       closeDialog('gmacs-settings-panel'); return;
     case 'gmacs-save-button':
-      invokeCommand('save-buffer', [],
-                    state.model && state.model.buffer ? state.model.buffer.point : null, {});
+      /* Saving happens at no position; a null pos leaves point alone. */
+      invokeCommand('save-buffer', [], null, {});
       return;
     case 'gmacs-confirm-cancel':
       state.confirmAccept = null; closeDialog('gmacs-confirm'); return;
@@ -3210,10 +3372,15 @@
 
   /*
    * The composer. Emacs decides what the text means: in a comint or
-   * agent-shell buffer the text is inserted at the prompt and RET is resolved
-   * by `key-binding' in that buffer; in a terminal buffer nothing is inserted
-   * into the buffer at all and the characters are delivered as keys, which is
-   * what typing into a terminal actually is.
+   * agent-shell buffer the text is inserted at the end of the buffer, where
+   * the prompt is, by one `invoke' of COMPOSER_INSERT_COMMAND, and RET is then
+   * resolved by `key-binding' in that buffer; in a terminal buffer nothing is
+   * inserted into the buffer at all and the characters are delivered as keys,
+   * which is what typing into a terminal actually is.
+   *
+   * The command must be an interactive command: `gmacs-actions-invoke'
+   * refuses anything else, so a plain function such as `insert' would drop
+   * the text and leave RET to submit an empty line.
    */
   function sendComposer(button) {
     var composer = button.closest('.gmacs-chat__composer');
@@ -3224,20 +3391,46 @@
 
     var mode = state.model && state.model.buffer ? str(state.model.buffer.majorMode) : '';
     var terminal = /eat|term|vterm/.test(mode);
-    var end = state.model && state.model.region ? num(state.model.region.bufferEnd, null) : null;
 
     if (terminal) {
       var characters = Array.from(text).slice(0, COMPOSER_MAX_KEYS);
       characters.forEach(function (ch) {
-        sendKey(ch === ' ' ? 'SPC' : ch, null);
+        sendKey(ch === ' ' ? 'SPC' : ch, null, { literal: true });
       });
-      sendKey('RET', null);
+      sendKey('RET', null, { literal: true });
     } else {
-      invokeCommand('insert', [text], end, {});
-      sendKey('RET', null);
+      if (state.deniedCommands[COMPOSER_INSERT_COMMAND]) {
+        toast('warning', 'Typing into this buffer is not allowed here.', COMPOSER_INSERT_COMMAND);
+        return;
+      }
+      var seq = nextSeq('invoke:' + COMPOSER_INSERT_COMMAND);
+      /* If Emacs refuses the text, the error handler puts it back. */
+      state.pending[seq].composer = { buffer: state.activeBuffer || '', text: text };
+      var sent = send({
+        type: 'invoke',
+        command: COMPOSER_INSERT_COMMAND,
+        args: [BUFFER_END_POSITION, BUFFER_END_POSITION, text],
+        pos: null,
+        buffer: state.activeBuffer,
+        seq: seq
+      });
+      if (!sent) { resolveSeq(seq); return; }
+      sendKey('RET', null, { literal: true });
     }
     input.value = '';
     state.composerText[state.activeBuffer || ''] = '';
+  }
+
+  /* Emacs did not take what the composer sent: give the text back so it is
+   * not lost, unless something new has been typed in the meantime. */
+  function restoreComposerText(lost) {
+    if (!lost || !lost.text) { return; }
+    if (state.composerText[lost.buffer]) { return; }
+    state.composerText[lost.buffer] = lost.text;
+    if ((state.activeBuffer || '') !== lost.buffer) { return; }
+    var view = byId('gmacs-view');
+    var input = view ? view.querySelector('.gmacs-chat__composer textarea') : null;
+    if (input && !input.value) { input.value = lost.text; }
   }
 
   function onInput(event) {
@@ -3311,7 +3504,10 @@
           !state.halted) {
         reconnectNow();
       }
+      if (!document.hidden) { refreshBuffersOnReturn(); }
     });
+
+    window.addEventListener('focus', function () { refreshBuffersOnReturn(); });
 
     window.addEventListener('online', function () {
       if (!socketOpen() && !state.halted) { reconnectNow(); }

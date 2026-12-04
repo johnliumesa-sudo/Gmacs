@@ -678,8 +678,152 @@ are recorded."
     (nreverse stamps)))
 
 (defun gmacs-test-snapshot-config ()
-  "Record `gmacs-test-config-stamps' as the suite-start baseline."
-  (setq gmacs-test--config-snapshot (gmacs-test-config-stamps)))
+  "Record `gmacs-test-config-stamps' as the suite-start baseline.
+Also records the processes and the recentf list as they are now, see
+`gmacs-test-snapshot-state'."
+  (setq gmacs-test--config-snapshot (gmacs-test-config-stamps))
+  (gmacs-test-snapshot-state))
+
+;;;; Processes and recent files the suite must not leave behind
+;;
+;; TESTING.org section 8 rules 3 to 5.  A test that visits a temporary
+;; file with the user's hooks live puts its path on `recentf-list', which
+;; the user's Emacs later saves under ~/.emacs.d; a test that runs a major
+;; mode with the user's hooks live may start a spell checker or a language
+;; server.  Neither carries a gmacs name, so both are looked for by
+;; comparing with the state at suite start.
+
+(defvar recentf-list)
+(defvar recentf-exclude)
+(defvar gmacs-test--process-snapshot nil
+  "The processes alive at suite start, see `gmacs-test-snapshot-state'.")
+
+(defvar gmacs-test--recentf-snapshot nil
+  "A copy of `recentf-list' at suite start, or the symbol `unbound'.")
+
+(defvar gmacs-test--process-births nil
+  "Alist of (PROCESS . TEST-NAME) for processes first seen after a test.
+Filled by `gmacs-test-note-new-processes'; only used to name the test in
+a failure message.")
+
+(defun gmacs-test-snapshot-state ()
+  "Record the live processes and `recentf-list' as the suite-start baseline."
+  (setq gmacs-test--process-snapshot (copy-sequence (process-list)))
+  (setq gmacs-test--process-births nil)
+  (setq gmacs-test--recentf-snapshot
+        (if (boundp 'recentf-list) (copy-sequence recentf-list) 'unbound)))
+
+(defun gmacs-test-new-processes ()
+  "Return the live processes that were not there at suite start.
+The Emacs server's own processes are left out: an emacsclient may connect
+while the suite runs, and that is the user, not a test."
+  (seq-remove (lambda (process)
+                (or (memq process gmacs-test--process-snapshot)
+                    (not (process-live-p process))
+                    (gmacs-test--emacs-server-process-p process)))
+              (process-list)))
+
+(defun gmacs-test-note-new-processes (test-name)
+  "Remember TEST-NAME as the origin of every process new since the last call."
+  (dolist (process (gmacs-test-new-processes))
+    (unless (assq process gmacs-test--process-births)
+      (push (cons process test-name) gmacs-test--process-births))))
+
+(defun gmacs-test-describe-new-processes ()
+  "Return (NAME COMMAND TEST) for each of `gmacs-test-new-processes'.
+TEST is the test after which the process was first seen, when known."
+  (mapcar (lambda (process)
+            (list (process-name process)
+                  (car (ensure-list (ignore-errors (process-command process))))
+                  (cdr (assq process gmacs-test--process-births))))
+          (gmacs-test-new-processes)))
+
+(defun gmacs-test--under-directory-p (file directory)
+  "Return non-nil when FILE names something inside DIRECTORY.
+Both are compared as given and with symbolic links resolved, because
+the temporary directory is a link on macOS."
+  (let ((file (expand-file-name file))
+        (directory (file-name-as-directory (expand-file-name directory))))
+    (or (string-prefix-p directory file)
+        (string-prefix-p (file-truename directory) file)
+        (string-prefix-p (file-truename directory)
+                         (ignore-errors (file-truename file))))))
+
+(defun gmacs-test-new-recentf-entries ()
+  "Return the `recentf-list' entries the suite added.
+Those are the entries absent at suite start that name a file under
+`temporary-file-directory' or under the test directory, the only places
+a test may write."
+  (and (boundp 'recentf-list)
+       (listp gmacs-test--recentf-snapshot)
+       (seq-filter
+        (lambda (file)
+          (and (stringp file)
+               (not (file-remote-p file))
+               (not (member file gmacs-test--recentf-snapshot))
+               (or (gmacs-test--under-directory-p file temporary-file-directory)
+                   (gmacs-test--under-directory-p file gmacs-test-dir))))
+        recentf-list)))
+
+(defmacro gmacs-test-without-user-hooks (&rest body)
+  "Run BODY so that nothing in it runs the user's mode or file hooks.
+Major modes entered inside BODY delay their hooks and never run them,
+files visited there run no `find-file-hook', and no file is offered to
+recentf.  The user's `text-mode-hook' may start a spell checker and
+their `prog-mode-hook' a language server; a test must start neither,
+and must not put a temporary file on the list recentf saves under the
+real ~/.emacs.d (TESTING.org section 8 rules 3 to 5)."
+  (declare (indent 0) (debug t))
+  `(let ((delay-mode-hooks t)
+         (find-file-hook nil)
+         (recentf-exclude (list ".")))
+     ,@body))
+
+;;;; Letting the host Emacs finish starting up
+;;
+;; A configuration commonly defers part of its start-up to a one-shot idle
+;; timer.  In a daemon that has only just started, that timer first gets
+;; its chance when a test waits: it was seen to load two dozen libraries
+;; over ten seconds inside a one-second wait, which made a test with an
+;; eight-second bound report the wrong cause and a fontification test
+;; measure a thirteen-second stall.  It can also start processes of the
+;; user's own, which the leak check would then lay at a test's door.
+
+(defun gmacs-test--pending-one-shot-idle-timers (longest)
+  "Return the one-shot idle timers that fire within LONGEST seconds of idleness."
+  (seq-filter (lambda (timer)
+                (and (timerp timer)
+                     (not (timer--repeat-delay timer))
+                     (not (timer--triggered timer))
+                     (<= (float-time (timer--time timer)) longest)))
+              timer-idle-list))
+
+(defun gmacs-test-settle-host (&optional limit longest)
+  "Wait, idle, until the host's pending one-shot idle timers have run.
+Timers whose idle delay exceeds LONGEST seconds (default 10) are not
+waited for, and the whole wait is cut off after LIMIT seconds (default
+45).  Stops at once when input arrives: then a person is using this
+Emacs, the idle clock starts again, and the input is left for them.
+Returns the seconds spent."
+  (let* ((start (float-time))
+         (deadline (+ start (or limit 45)))
+         (longest (or longest 10)))
+    (while (and (< (float-time) deadline)
+                (gmacs-test--pending-one-shot-idle-timers longest)
+                (sit-for 0.25 t)))
+    (- (float-time) start)))
+
+;;;; Optional packages a required test needs
+
+(defun gmacs-test-require-library (library)
+  "Fail the running test unless LIBRARY is on `load-path'.
+TESTING.org forbids skips, so a test that needs a package the machine
+lacks must say so by failing.  Guarding its definition with
+`locate-library', or letting it pass having asserted nothing, would
+report a suite that never ran the test as green."
+  (unless (locate-library library)
+    (ert-fail (list (format "The %s library is not installed, and this \
+test cannot check what it is required to check without it" library)))))
 
 (unless gmacs-test--config-snapshot
   (gmacs-test-snapshot-config))

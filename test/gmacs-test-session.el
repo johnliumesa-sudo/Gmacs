@@ -1287,6 +1287,184 @@ file path creates nothing in either."
       (dolist (home homes)
         (delete-directory home t)))))
 
+;;;; Regression: a recycled pid is a dead entry
+;;
+;; `gmacs-session-live-p' must not call an entry live merely because its
+;; pid names some running process.  The check was unprotected: replacing
+;; it with t left every other test in this file green.
+
+(defun gmacs-test-session--write-entry (dir daemon fields)
+  "Write a registry entry for DAEMON into DIR and return its file.
+FIELDS is a plist merged over a well-formed entry, so a test can set
+:pid, :startedAt and :procStart."
+  (make-directory dir t)
+  (set-file-modes dir #o700)
+  (let* ((token (gmacs-test-session--random-token))
+         (entry (list :daemon daemon :httpPort 50001 :wsPort 50002
+                      :pid (emacs-pid) :token token
+                      :startedAt (truncate (float-time))
+                      :url (format "http://127.0.0.1:50001/?token=%s" token)))
+         (file (expand-file-name (concat daemon ".json") dir)))
+    (cl-loop for (key value) on fields by #'cddr
+             do (setq entry (plist-put entry key value)))
+    (with-temp-file file (insert (json-serialize entry)))
+    (set-file-modes file #o600)
+    file))
+
+(defun gmacs-test-session--other-proc-start (proc-start)
+  "Return a procStart of the same kind as PROC-START naming another start.
+A \"time:\" identity is moved an hour back, far outside any tolerance; a
+\"ticks:\" identity gets another tick count."
+  (should (string-match "\\`\\(time\\|ticks\\):\\([0-9.]+\\)\\'" proc-start))
+  (let ((kind (match-string 1 proc-start))
+        (number (match-string 2 proc-start)))
+    (if (equal kind "time")
+        (format "time:%.3f" (- (string-to-number number) 3600))
+      (concat "ticks:" number "7"))))
+
+(ert-deftest gmacs-test-session-recycled-pid-is-dead ()
+  "An entry whose pid now belongs to a different process is dead.
+`gmacs-session-register' records the writer's start identity as
+procStart.  An entry carrying this daemon's pid and its real procStart
+is live; the same pid with a procStart of another start is a recycled
+pid: reported dead by `gmacs-session-live-p' and `gmacs-session-list',
+and removed by `gmacs-session-prune', while the process that owns the
+pid now is left running."
+  (gmacs-test-require-api 'gmacs-session-register 'gmacs-session-live-p
+                          'gmacs-session-list 'gmacs-session-prune)
+  (gmacs-test-session--with-home dir
+    (let* ((self (gmacs-test-call 'gmacs-session-register 41001 41002
+                                  (gmacs-test-session--random-token)))
+           (own (plist-get (gmacs-test-session--read-json self) :procStart)))
+      ;; Precondition: registration recorded a start identity.
+      (should (stringp own))
+      (let* ((other (gmacs-test-session--other-proc-start own))
+             (same (gmacs-test-session--write-entry
+                    dir "same-start" (list :procStart own)))
+             (recycled (gmacs-test-session--write-entry
+                        dir "recycled" (list :procStart other)))
+             (unmarked (gmacs-test-session--write-entry dir "unmarked" nil)))
+        (ert-info ("gmacs-session-live-p on plain entries")
+          (should (gmacs-test-session--truthy
+                   (gmacs-test-call 'gmacs-session-live-p
+                                    (list :daemon "a" :pid (emacs-pid)
+                                          :procStart own))))
+          (should-not (gmacs-test-session--truthy
+                       (gmacs-test-call 'gmacs-session-live-p
+                                        (list :daemon "a" :pid (emacs-pid)
+                                              :procStart other))))
+          ;; Nothing can be concluded from a value of no known kind.
+          (should (gmacs-test-session--truthy
+                   (gmacs-test-call 'gmacs-session-live-p
+                                    (list :daemon "a" :pid (emacs-pid)
+                                          :procStart "garbage")))))
+        (ert-info ("gmacs-session-list reports the recycled entry dead")
+          (let ((entries (gmacs-test-call 'gmacs-session-list)))
+            (should (gmacs-test-session--truthy
+                     (plist-get (gmacs-test-session--entry entries
+                                                           "same-start")
+                                :live)))
+            (should (gmacs-test-session--truthy
+                     (plist-get (gmacs-test-session--entry entries "unmarked")
+                                :live)))
+            (should (gmacs-test-session--entry entries "recycled"))
+            (should-not (gmacs-test-session--truthy
+                         (plist-get (gmacs-test-session--entry entries
+                                                               "recycled")
+                                    :live)))))
+        (ert-info ("listing did not delete it; prune removes it alone")
+          (should (file-exists-p recycled))
+          (should (eql 1 (gmacs-test-call 'gmacs-session-prune)))
+          (should-not (file-exists-p recycled))
+          (should (file-exists-p same))
+          (should (file-exists-p unmarked))
+          (should (file-exists-p self)))))))
+
+(ert-deftest gmacs-test-session-recycled-peer-pid-is-dead ()
+  "A peer entry whose pid was reused by an unrelated process is dead.
+The pid is that of a running child of this Emacs.  With no procStart
+the entry is live, as before; with a procStart that is not the child's
+it is dead and pruned, and the child is not signalled."
+  (gmacs-test-require-api 'gmacs-session-register 'gmacs-session-list
+                          'gmacs-session-prune)
+  (gmacs-test-session--with-home dir
+    (gmacs-test-session--with-live-process sleeper
+      (let* ((self (gmacs-test-call 'gmacs-session-register 41001 41002
+                                    (gmacs-test-session--random-token)))
+             (own (plist-get (gmacs-test-session--read-json self)
+                             :procStart))
+             (pid (process-id sleeper)))
+        (should (stringp own))
+        ;; The child started long after the identity made up here: an hour
+        ;; before this daemon's own start, or a tick count that is not the
+        ;; child's.
+        (let ((live (gmacs-test-session--write-entry dir "peer" (list :pid pid)))
+              (recycled (gmacs-test-session--write-entry
+                         dir "peer-recycled"
+                         (list :pid pid
+                               :procStart
+                               (gmacs-test-session--other-proc-start own)))))
+          (let ((entries (gmacs-test-call 'gmacs-session-list)))
+            (should (gmacs-test-session--truthy
+                     (plist-get (gmacs-test-session--entry entries "peer")
+                                :live)))
+            (should-not (gmacs-test-session--truthy
+                         (plist-get (gmacs-test-session--entry
+                                     entries "peer-recycled")
+                                    :live))))
+          (should (eql 1 (gmacs-test-call 'gmacs-session-prune)))
+          (should-not (file-exists-p recycled))
+          (should (file-exists-p live))
+          (accept-process-output nil 0.1)
+          (should (process-live-p sleeper)))))))
+
+(ert-deftest gmacs-test-session-own-pid-from-an-earlier-process-is-dead ()
+  "An entry with this daemon's pid, written before this process began, is dead.
+A crashed daemon leaves its entry behind, and a later Emacs can be given
+the same pid.  Such an entry has no procStart to compare when an older
+version wrote it, but its startedAt lies before this process started.
+An entry started now, or with no startedAt at all, stays live."
+  (gmacs-test-require-api 'gmacs-session-live-p 'gmacs-session-list
+                          'gmacs-session-prune)
+  (should before-init-time)
+  (let ((began (truncate (float-time before-init-time)))
+        (now (truncate (float-time))))
+    (should-not (gmacs-test-session--truthy
+                 (gmacs-test-call 'gmacs-session-live-p
+                                  (list :daemon "ghost" :pid (emacs-pid)
+                                        :startedAt (- began 3600)))))
+    (should (gmacs-test-session--truthy
+             (gmacs-test-call 'gmacs-session-live-p
+                              (list :daemon "ghost" :pid (emacs-pid)
+                                    :startedAt now))))
+    (should (gmacs-test-session--truthy
+             (gmacs-test-call 'gmacs-session-live-p
+                              (list :daemon "ghost" :pid (emacs-pid)))))
+    ;; The rule is about this daemon's pid only: another live pid with
+    ;; an old startedAt is a long-running peer.
+    (gmacs-test-session--with-live-process sleeper
+      (should (gmacs-test-session--truthy
+               (gmacs-test-call 'gmacs-session-live-p
+                                (list :daemon "old-peer"
+                                      :pid (process-id sleeper)
+                                      :startedAt (- began 3600))))))
+    (gmacs-test-session--with-home dir
+      (let ((ghost (gmacs-test-session--write-entry
+                    dir "ghost" (list :startedAt (- began 3600))))
+            (fresh (gmacs-test-session--write-entry
+                    dir "fresh" (list :startedAt now))))
+        (let ((entries (gmacs-test-call 'gmacs-session-list)))
+          (should-not (gmacs-test-session--truthy
+                       (plist-get (gmacs-test-session--entry entries "ghost")
+                                  :live)))
+          (should (gmacs-test-session--truthy
+                   (plist-get (gmacs-test-session--entry entries "fresh")
+                              :live))))
+        (should (file-exists-p ghost))
+        (should (eql 1 (gmacs-test-call 'gmacs-session-prune)))
+        (should-not (file-exists-p ghost))
+        (should (file-exists-p fresh))))))
+
 (provide 'gmacs-test-session)
 
 ;;; gmacs-test-session.el ends here

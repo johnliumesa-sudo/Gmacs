@@ -1918,8 +1918,10 @@ The first \"text\" or \"date\" column is the category; every \"number\"
 column becomes one series, labelled with the column's label.  A point's
 :x is the row's date value (Unix seconds) when the category is a date
 column with a numeric value, and the category cell's text otherwise; its
-:y is the row's numeric value, 0 when absent; its :label is the category
-cell.  This is exactly the rule the browser's local chart toggle uses.
+:y is the row's numeric value; its :label is the category cell.  A row
+whose value in a series' column is not a number (`:null', API.org
+section 4.2) contributes no point to that series: a missing value is
+left out, never plotted as 0.
 
 KIND is \"bar\" or \"line\".  It defaults to \"line\" when the category
 column is a date and \"bar\" otherwise, the rule DESIGN.org section 12
@@ -1966,8 +1968,10 @@ is the table's :id, its id is the table's id plus \"chart-KIND\", and its
                 :label label
                 :points
                 (vconcat
-                 (mapcar
-                  (lambda (row)
+                 (delq
+                  nil
+                  (mapcar
+                   (lambda (row)
                     (let* ((cells (and (listp row) (plist-get row :cells)))
                            (values (and (listp row) (plist-get row :values)))
                            (cell (and (vectorp cells) (< category (length cells))
@@ -1977,10 +1981,13 @@ is the table's :id, its id is the table's id plus \"chart-KIND\", and its
                                          (aref values category)))
                            (y-value (and (vectorp values) (< vi (length values))
                                          (aref values vi))))
-                      (gmacs-point :x (if (and date-p (numberp x-value)) x-value text)
-                                   :y (if (numberp y-value) y-value 0)
-                                   :label text)))
-                  rows)))))
+                      ;; A missing value is no data point, not a zero.
+                      (and (numberp y-value)
+                           (gmacs-point
+                            :x (if (and date-p (numberp x-value)) x-value text)
+                            :y y-value
+                            :label text))))
+                   rows))))))
            value-indexes)))))))
 
 ;;;; Registration

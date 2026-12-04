@@ -219,8 +219,69 @@ other signal.  Never rethrows.  A quit is not caught."
 The only JSON encoder in Gmacs.  Binds the null and false objects to
 `:null' and `:false' so that elisp nil, which is the empty plist and
 would otherwise silently serialise as the JSON object `{}', can never
-reach the wire by accident."
-  (json-serialize value :null-object :null :false-object :false))
+reach the wire by accident.
+
+JSON text is Unicode, and `json-serialize' refuses any string holding a
+character that is not: a raw eight-bit byte, a unibyte non-ASCII byte or
+a lone surrogate.  Buffer text, buffer names and file names can all
+hold those, so when the first attempt is refused VALUE is copied with
+each such character replaced by U+FFFD and encoded again.  One
+character becomes one character, so every position and length a view
+model carries stays true.  VALUE itself is never modified."
+  (condition-case nil
+      (json-serialize value :null-object :null :false-object :false)
+    (wrong-type-argument
+     (json-serialize (gmacs--json-sanitize value)
+                     :null-object :null :false-object :false))))
+
+(defun gmacs--json-char-ok-p (char)
+  "Return non-nil when CHAR may appear in a JSON string.
+Everything in Unicode except the surrogate block; raw bytes lie above
+the Unicode range and are refused with it."
+  (and (< char #x110000)
+       (not (<= #xD800 char #xDFFF))))
+
+(defun gmacs--json-sanitize-string (string)
+  "Return STRING, or a copy with each non-Unicode character as U+FFFD.
+The result has exactly as many characters as STRING."
+  (let ((text (if (multibyte-string-p string)
+                  string
+                (string-to-multibyte string))))
+    (if (seq-every-p #'gmacs--json-char-ok-p text)
+        text
+      (apply #'string
+             (mapcar (lambda (char)
+                       (if (gmacs--json-char-ok-p char) char #xFFFD))
+                     text)))))
+
+(defun gmacs--json-sanitize (value)
+  "Return VALUE with every string made safe for `json-serialize'.
+Walks vectors, plists, alists and hash tables, copying as it goes, and
+leaves numbers, keywords and other symbols alone."
+  (cond
+   ((stringp value) (gmacs--json-sanitize-string value))
+   ((vectorp value) (vconcat (mapcar #'gmacs--json-sanitize value)))
+   ((consp value)
+    (let ((out nil)
+          (tail value))
+      (while (consp tail)
+        (push (gmacs--json-sanitize (car tail)) out)
+        (setq tail (cdr tail)))
+      (let ((result (nreverse out)))
+        ;; An alist cell: keep the dotted tail.
+        (when tail
+          (setcdr (last result) (gmacs--json-sanitize tail)))
+        result)))
+   ((hash-table-p value)
+    (let ((copy (make-hash-table :test (hash-table-test value)
+                                 :size (hash-table-count value))))
+      (maphash (lambda (key item)
+                 (puthash (gmacs--json-sanitize key)
+                          (gmacs--json-sanitize item)
+                          copy))
+               value)
+      copy))
+   (t value)))
 
 (defun gmacs-json-decode (string)
   "Decode the JSON text STRING into a keyword plist.
@@ -893,6 +954,7 @@ text.  Returns nil."
     (italic                            . "gmacs-face--italic")
     (underline                         . "gmacs-face--underline")
     (link                              . "gmacs-face--link")
+    (org-link                          . "gmacs-face--link")
     (button                            . "gmacs-face--link")
     (highlight                         . "gmacs-face--highlight")
     (region                            . "gmacs-face--highlight")
@@ -1006,22 +1068,31 @@ element is the one display would win with.  Never signals."
 
 (defun gmacs--link-at (pos)
   "Return the link target string at buffer position POS, or nil.
-Recognises `shr-url', an `org-link' property, a goto-address overlay and
-any `button' carrying a url.  Never signals."
+Recognises, in this order: `shr-url'; a goto-address overlay; the
+`htmlize-link' plist Org puts on every link it fontifies, whose :uri is
+the target; an `org-link' property, for the modes that set one; and a
+`button' carrying a `url'.
+
+A button with no `url' has no target string and is not a link.  Its
+`help-echo' is a tooltip, not somewhere to go, and `gmacs-follow-link'
+opens targets and never pushes buttons.  Never signals."
   (condition-case nil
       (or (gmacs--string-property pos 'shr-url)
           (gmacs--string-property pos 'goto-address)
+          (let ((link (get-char-property pos 'htmlize-link)))
+            (and (gmacs--plistp link)
+                 (stringp (plist-get link :uri))
+                 (not (string-empty-p (plist-get link :uri)))
+                 (substring-no-properties (plist-get link :uri))))
           (let ((link (get-char-property pos 'org-link)))
             (cond
-             ((stringp link) (substring-no-properties link))
+             ((and (stringp link) (not (string-empty-p link)))
+              (substring-no-properties link))
              ((and (gmacs--plistp link) (stringp (plist-get link :raw-link)))
               (substring-no-properties (plist-get link :raw-link)))
              (t nil)))
           (and (get-char-property pos 'button)
-               (or (gmacs--string-property pos 'url)
-                   (let ((help (get-char-property pos 'help-echo)))
-                     (and (stringp help) (not (string-empty-p help))
-                          (substring-no-properties help))))))
+               (gmacs--string-property pos 'url)))
     (error nil)))
 
 ;;;; The shared font-lock harvester
@@ -1398,14 +1469,69 @@ case is a less good UI."
 
 ;;;; The region
 
+;; Two things API.org section 5.6 does not say, both needed for the rule
+;; it does state to be usable from a browser:
+;;
+;; - A window is only believed when what it reports can be true.  The
+;;   daemon's own frame is never redisplayed, so a large buffer shown there
+;;   has a `window-start' that never moves and a `window-end' of point-max;
+;;   a window that has not been redisplayed since a narrowing reports a
+;;   range outside the accessible text altogether.  Believing the first
+;;   renders the whole buffer, and the second nothing.
+;;
+;; - With no window to believe, the region is `gmacs-render-span'
+;;   characters holding point.  While point is within the first three
+;;   quarters of the first span that is exactly point-min to point-min +
+;;   span, as section 5.6 has it.  Past that the region moves with point in
+;;   steps of half a span, because a region pinned to the start of the
+;;   buffer makes everything after it unreachable: a shell's newest output,
+;;   the end of any long file.  The steps keep the region still while point
+;;   moves within it, so ordinary motion does not re-extract a different
+;;   stretch of text on every command.
+
+(defun gmacs--region-around (point span)
+  "Return the (START . END) of SPAN characters of this buffer holding POINT.
+START is point-min plus a whole number of half spans, chosen so that
+POINT lies between a quarter and three quarters of the way through; it
+is point-min whenever POINT is within three quarters of a span of it.
+Both ends are clamped to the accessible portion."
+  (let* ((span (max 1 (if (integerp span) span 40000)))
+         (step (max 1 (/ span 2)))
+         (offset (- (max (point-min) (min (point-max) point)) (point-min)))
+         (blocks (max 0 (floor (- offset (/ span 4)) step)))
+         (start (min (point-max) (+ (point-min) (* blocks step)))))
+    (cons start (min (point-max) (+ start span)))))
+
+(defun gmacs--region-window-range (window margin span)
+  "Return the (START . END) WINDOW shows widened by MARGIN, or nil.
+Nil means WINDOW cannot be believed: it reports more than SPAN visible
+characters, or its range is empty or inverted once clamped to the
+accessible portion.  The current buffer is the one WINDOW displays."
+  (condition-case nil
+      (let ((raw-start (window-start window))
+            (raw-end (window-end window t)))
+        (and (integerp raw-start) (integerp raw-end)
+             (<= raw-start raw-end)
+             (<= (- raw-end raw-start) span)
+             (let ((start (max (point-min) (- raw-start margin)))
+                   (end (min (point-max) (+ raw-end margin))))
+               (and (or (< start end)
+                        (and (= start end) (= (point-min) (point-max))))
+                    (cons start end)))))
+    (error nil)))
+
 (defun gmacs-region-for-buffer (buffer &optional window)
   "Return the (:start N :end N :bufferEnd N) region of BUFFER to render.
 When BUFFER is displayed in WINDOW, or in any window, the region is the
 visible text widened by `gmacs-render-margin' characters on each side
 and clamped to the accessible portion.  When it is displayed nowhere,
-the region is the first `gmacs-render-span' characters.  :bufferEnd is
-always point-max, so the browser can show how much of the buffer it is
-looking at.
+or only in a window whose report cannot be true (see
+`gmacs--region-window-range'), the region is `gmacs-render-span'
+characters holding point: the first `gmacs-render-span' characters
+while point is among them, a later stretch once it is not (see
+`gmacs--region-around').  :start is never greater than :end.  :bufferEnd
+is always point-max, so the browser can show how much of the buffer it
+is looking at.
 
 Only the window plus a margin is ever rendered, because forcing
 fontification over a whole buffer costs real time on the single thread
@@ -1414,26 +1540,66 @@ the GUI shares with the editor."
                  (and (stringp buffer) (get-buffer buffer))
                  (current-buffer))))
     (with-current-buffer buf
-      (let* ((margin (gmacs--setting 'gmacs-render-margin 4000))
-             (span (gmacs--setting 'gmacs-render-span 40000))
+      (let* ((margin (let ((value (gmacs--setting 'gmacs-render-margin 4000)))
+                       (if (and (integerp value) (>= value 0)) value 4000)))
+             (span (let ((value (gmacs--setting 'gmacs-render-span 40000)))
+                     (if (and (integerp value) (> value 0)) value 40000)))
              (win (cond
                    ((and window (window-live-p window)
                          (eq (window-buffer window) buf))
                     window)
-                   (t (get-buffer-window buf t)))))
-        (if win
-            (let ((start (condition-case nil (window-start win)
-                           (error (point-min))))
-                  (end (condition-case nil (or (window-end win t) (point-max))
-                         (error (point-max)))))
-              (list :start (max (point-min) (- start margin))
-                    :end (min (point-max) (+ end margin))
-                    :bufferEnd (point-max)))
-          (list :start (point-min)
-                :end (min (point-max) (+ (point-min) span))
-                :bufferEnd (point-max)))))))
+                   (t (get-buffer-window buf t))))
+             (range (or (and win (gmacs--region-window-range win margin span))
+                        (gmacs--region-around
+                         (if (and win (not (eq win (selected-window))))
+                             (or (ignore-errors (window-point win)) (point))
+                           (point))
+                         span))))
+        (list :start (car range)
+              :end (cdr range)
+              :bufferEnd (point-max))))))
 
 ;;;; Extraction
+
+(defconst gmacs--fontify-chunk 4000
+  "Characters handed to `font-lock-ensure' between two looks at the clock.")
+
+(defconst gmacs--fontify-backoff-factor 5
+  "How many times its own cost a slow fontification waits before retrying.")
+
+(defconst gmacs--fontify-backoff-range '(2.0 . 60.0)
+  "The (MIN . MAX) seconds a buffer waits after a slow fontification.")
+
+(defvar-local gmacs--fontify-resume-at nil
+  "The `float-time' before which this buffer is not fontified again, or nil.
+Set when one uninterruptible step of fontification ran well past
+`gmacs-fontify-timeout'.")
+
+(defun gmacs--fontify-budget ()
+  "Return `gmacs-fontify-timeout' as a positive number of seconds."
+  (let ((value (gmacs--setting 'gmacs-fontify-timeout 1.0)))
+    (if (and (numberp value) (> value 0)) (float value) 1.0)))
+
+(defun gmacs--fontify-chunks (start end budget)
+  "Fontify START to END a chunk at a time until BUDGET seconds have passed.
+Returns the seconds the slowest single chunk took.  Chunks end on line
+boundaries.  What is left when the budget runs out stays unfontified
+and is picked up by a later extraction, which finds the earlier chunks
+already done."
+  (let ((began (float-time))
+        (slowest 0.0)
+        (pos start))
+    (while (and (< pos end)
+                (< (- (float-time) began) budget))
+      (let* ((chunk-start (float-time))
+             (next (save-excursion
+                     (goto-char (min end (+ pos gmacs--fontify-chunk)))
+                     (min end (line-beginning-position 2)))))
+        (when (<= next pos) (setq next end))
+        (font-lock-ensure pos next)
+        (setq slowest (max slowest (- (float-time) chunk-start)))
+        (setq pos next)))
+    slowest))
 
 (defun gmacs--fontify-region (region)
   "Force fontification over REGION, within `gmacs-fontify-timeout'.
@@ -1441,6 +1607,20 @@ Font-lock is lazy: faces do not exist until text is displayed.  Reading
 them therefore requires `font-lock-ensure', which costs real time on the
 single thread the GUI shares with the editor, so it is only ever run
 over the region and never over the whole buffer.
+
+The time limit is kept with a clock, not only with `with-timeout'.  A
+timer fires only while Emacs waits, and fontification never waits, so
+`with-timeout' alone cannot stop it.  The region is fontified in chunks
+of `gmacs--fontify-chunk' characters and the work stops at the first
+chunk boundary past the limit; text not reached stays unfontified, is
+still extracted in full, and is fontified by a later extraction.
+
+One chunk cannot be interrupted, and in a large buffer the first one
+may have to run `syntax-propertize' over everything before it.  When a
+single chunk overruns the limit, the buffer is left alone for
+`gmacs--fontify-backoff-factor' times what that chunk cost, within
+`gmacs--fontify-backoff-range', so that it is paid for once and not on
+every render tick.
 
 Fontification is skipped entirely when `font-lock-mode' is off.  That is
 not politeness: with the mode off `font-lock-ensure-function' is
@@ -1452,10 +1632,24 @@ need no fontification at all.  Returns nil."
         (end (plist-get region :end)))
     (when (and (integerp start) (integerp end) (< start end)
                (bound-and-true-p font-lock-mode)
-               (fboundp 'font-lock-ensure))
+               (fboundp 'font-lock-ensure)
+               (not (and gmacs--fontify-resume-at
+                         (< (float-time) gmacs--fontify-resume-at))))
+      (setq gmacs--fontify-resume-at nil)
       (condition-case err
-          (with-timeout ((gmacs--setting 'gmacs-fontify-timeout 1.0) nil)
-            (font-lock-ensure start end))
+          (let* ((budget (gmacs--fontify-budget))
+                 (from (max (point-min) (min (point-max) start)))
+                 (to (max (point-min) (min (point-max) end)))
+                 (slowest (with-timeout (budget 0.0)
+                            (gmacs--fontify-chunks from to budget))))
+            (when (> slowest budget)
+              (let ((wait (max (car gmacs--fontify-backoff-range)
+                               (min (cdr gmacs--fontify-backoff-range)
+                                    (* gmacs--fontify-backoff-factor slowest)))))
+                (setq gmacs--fontify-resume-at (+ (float-time) wait))
+                (gmacs-log 'info
+                           "Fontifying %s took %.1fs for one step; pausing it for %.0fs"
+                           (buffer-name) slowest wait))))
         (error (gmacs-log 'warn "Fontifying %s failed: %s"
                           (buffer-name) (gmacs--condition-message err))))))
   nil)
@@ -1471,6 +1665,15 @@ gmacs-actions.el is layered above this file, so it is reached through
       (if (gmacs-result-ok-p result)
           (gmacs--vec (gmacs-result-value result))
         (vector)))))
+
+(defvar gmacs--extract-failure nil
+  "Why the most recent `gmacs-extract' fell back to a generic model, or nil.
+A string when extraction failed: the extractor signalled or returned
+something invalid, or the buffer died.  Nil after a successful
+extraction, and nil when the fallback is the documented behaviour of an
+empty extractor registry.  gmacs-protocol.el reads this straight after
+each call to tell the browser, with the error code \"extract-failed\",
+that what it was sent is a fallback.")
 
 (defun gmacs--fallback-model (buffer region message &optional level)
   "Return a generic model for BUFFER and REGION reporting MESSAGE.
@@ -1502,6 +1705,8 @@ module."
                                             :text text)))))))
     (gmacs-log (or level 'error) "Extraction fell back to generic for %s: %s"
                (buffer-name buf) text)
+    (unless (eq level 'debug)
+      (setq gmacs--extract-failure text))
     (gmacs-make-model :buffer buf
                       :category "generic"
                       :extractor "none"
@@ -1509,6 +1714,56 @@ module."
                       :region reg
                       :view view
                       :actions (gmacs--default-actions buf))))
+
+(defun gmacs--extract-1 (buf region)
+  "Extract the live buffer BUF over REGION and return its model.
+The body of `gmacs-extract', which see.  May signal: BUF can be killed
+while this runs, by an extractor, a font-lock hook or a process
+sentinel, and everything after that point then meets a dead buffer."
+  (with-current-buffer buf
+    (save-excursion
+      (save-restriction
+        (let* ((gmacs--opaque-ranges nil)
+               (reg (or region (gmacs-region-for-buffer buf)))
+               (selection (gmacs--select buf))
+               (registration (plist-get selection :registration))
+               (probe-confidence (plist-get selection :confidence)))
+          (if (null registration)
+              (gmacs--fallback-model buf reg "No extractor is registered"
+                                     'debug)
+            (let ((name (plist-get registration :name)))
+              (gmacs--fontify-region reg)
+              (let ((result (gmacs-safely
+                                (format "extracting %s with %s"
+                                        (buffer-name buf) name)
+                              (funcall (plist-get registration :extract)
+                                       buf reg))))
+                (cond
+                 ((not (gmacs-result-ok-p result))
+                  (gmacs--fallback-model
+                   buf reg (plist-get (gmacs-result-error result) :message)))
+                 ((not (gmacs--extraction-valid-p (gmacs-result-value result)))
+                  (gmacs--fallback-model
+                   buf reg (format "Extractor %s returned an invalid result" name)))
+                 (t
+                  (let* ((extraction (gmacs-result-value result))
+                         (view (plist-get extraction :view))
+                         (category (plist-get extraction :category))
+                         (confidence (gmacs--confidence
+                                      (or (plist-get extraction :confidence)
+                                          probe-confidence)
+                                      0.0))
+                         (actions (gmacs--vec (plist-get extraction :actions))))
+                    (when (zerop (length actions))
+                      (setq actions (gmacs--default-actions buf)))
+                    (gmacs-dedupe-ids view)
+                    (gmacs-make-model :buffer buf
+                                      :category category
+                                      :extractor (symbol-name name)
+                                      :confidence confidence
+                                      :region reg
+                                      :view view
+                                      :actions actions))))))))))))
 
 (defun gmacs-extract (buffer &optional region)
   "Return the complete view model for BUFFER over REGION.
@@ -1525,53 +1780,22 @@ This is the only extraction entry point; nothing calls an extractor
 directly."
   (let ((buf (or (and (bufferp buffer) buffer)
                  (and (stringp buffer) (get-buffer buffer)))))
+    (setq gmacs--extract-failure nil)
     (if (not (buffer-live-p buf))
         (gmacs--fallback-model (current-buffer) nil
                                (format "No live buffer for %S" buffer))
-      (with-current-buffer buf
-        (save-excursion
-          (save-restriction
-            (let* ((gmacs--opaque-ranges nil)
-                   (reg (or region (gmacs-region-for-buffer buf)))
-                   (selection (gmacs--select buf))
-                   (registration (plist-get selection :registration))
-                   (probe-confidence (plist-get selection :confidence)))
-              (if (null registration)
-                  (gmacs--fallback-model buf reg "No extractor is registered"
-                                         'debug)
-                (let ((name (plist-get registration :name)))
-                  (gmacs--fontify-region reg)
-                  (let ((result (gmacs-safely
-                                    (format "extracting %s with %s"
-                                            (buffer-name buf) name)
-                                  (funcall (plist-get registration :extract)
-                                           buf reg))))
-                    (cond
-                     ((not (gmacs-result-ok-p result))
-                      (gmacs--fallback-model
-                       buf reg (plist-get (gmacs-result-error result) :message)))
-                     ((not (gmacs--extraction-valid-p (gmacs-result-value result)))
-                      (gmacs--fallback-model
-                       buf reg (format "Extractor %s returned an invalid result" name)))
-                     (t
-                      (let* ((extraction (gmacs-result-value result))
-                             (view (plist-get extraction :view))
-                             (category (plist-get extraction :category))
-                             (confidence (gmacs--confidence
-                                          (or (plist-get extraction :confidence)
-                                              probe-confidence)
-                                          0.0))
-                             (actions (gmacs--vec (plist-get extraction :actions))))
-                        (when (zerop (length actions))
-                          (setq actions (gmacs--default-actions buf)))
-                        (gmacs-dedupe-ids view)
-                        (gmacs-make-model :buffer buf
-                                          :category category
-                                          :extractor (symbol-name name)
-                                          :confidence confidence
-                                          :region reg
-                                          :view view
-                                          :actions actions))))))))))))))
+      (condition-case err
+          (gmacs--extract-1 buf region)
+        (error
+         ;; Outside every form that had BUF current, so a dead BUF cannot
+         ;; make the fallback itself signal.
+         (let ((message (gmacs--condition-message err)))
+           (if (buffer-live-p buf)
+               (gmacs--fallback-model buf region message)
+             (gmacs--fallback-model
+              (current-buffer) nil
+              (format "The buffer was closed while Gmacs was reading it (%s)"
+                      message)))))))))
 
 ;;;; Buffer summaries
 

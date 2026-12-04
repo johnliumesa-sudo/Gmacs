@@ -307,18 +307,81 @@ SEQ echoes the originating message.  Return t."
          :seq (gmacs--protocol-nullable (or seq gmacs--protocol-seq))
          :buffers (gmacs--protocol-vector (gmacs-protocol-buffer-list)))))
 
+(defvar gmacs--extract-failure)
+
+(defun gmacs--protocol-extract (buffer)
+  "Extract BUFFER and return (MODEL . FAILURE).
+FAILURE is nil, or the string saying why `gmacs-extract' fell back to a
+generic model."
+  (let ((model (gmacs-extract buffer)))
+    (cons model (and (stringp gmacs--extract-failure) gmacs--extract-failure))))
+
+(defun gmacs--protocol-report-failure (client buffer failure &optional seq)
+  "Tell CLIENT that the model it was just sent for BUFFER is a fallback.
+FAILURE is the reason string, or nil when extraction worked.  Sends one
+\"extract-failed\" error when a failure begins and nothing while it
+lasts, so a buffer that fails on every render tick raises one toast and
+not one per keystroke.  SEQ echoes the originating message."
+  (let ((was (gmacs--protocol-slot client :extractFailed)))
+    (cond
+     ((and failure (not was))
+      (gmacs--protocol-set-slot client :extractFailed t)
+      (gmacs-protocol-send-error
+       client "extract-failed"
+       (format "Emacs could not lay out %s, so it is shown as plain text."
+               (if (buffer-live-p buffer) (buffer-name buffer) "that buffer"))
+       failure seq))
+     ((and was (not failure))
+      (gmacs--protocol-set-slot client :extractFailed nil))))
+  nil)
+
+(defun gmacs--protocol-release-dead (client &optional seq)
+  "Detach CLIENT if the buffer it was attached to has been killed.
+Sends a \"no-such-buffer\" error naming the buffer, so the browser
+stops showing its last model, and then the `buffers' listing, so it has
+somewhere to go.  SEQ echoes the originating message.  Return t when
+CLIENT was detached, nil when its buffer is alive or it had none."
+  (let ((buffer (gmacs--protocol-slot client :buffer)))
+    (when (and (bufferp buffer) (not (buffer-live-p buffer)))
+      (let ((name (or (gmacs--protocol-slot client :bufferName)
+                      (let ((model (gmacs--protocol-last-model client)))
+                        (ignore-errors
+                          (plist-get (plist-get model :buffer) :name))))))
+        (gmacs--protocol-set-slot client :buffer nil)
+        (gmacs--protocol-set-slot client :model nil)
+        (gmacs--protocol-set-slot client :bufferName nil)
+        (gmacs--protocol-set-slot client :extractFailed nil)
+        (gmacs-protocol-send-error
+         client "no-such-buffer"
+         (if (stringp name)
+             (format "%s was closed in Emacs." name)
+           "That buffer was closed in Emacs.")
+         (and (stringp name) name) seq)
+        (gmacs-protocol-send-buffers client seq)
+        t))))
+
 (defun gmacs-protocol-send-model (client buffer &optional seq)
   "Extract BUFFER, send it to CLIENT as a `model' message and return the model.
 The model becomes CLIENT's new baseline, so the next render of BUFFER
-can be diffed into patch ops.  SEQ echoes the originating message."
-  (let ((model (gmacs-extract buffer)))
-    (gmacs--protocol-send
-     client
-     (list :type "model"
-           :seq (gmacs--protocol-nullable (or seq gmacs--protocol-seq))
-           :model model))
-    (gmacs--protocol-set-slot client :model model)
-    model))
+can be diffed into patch ops.  SEQ echoes the originating message.
+
+When extraction fell back to a generic model the client is also sent an
+\"extract-failed\" error.  When BUFFER died during extraction, and it is
+the buffer CLIENT is attached to, the client is detached and told so,
+and nothing is returned."
+  (let* ((extracted (gmacs--protocol-extract buffer))
+         (model (car extracted)))
+    (if (and (bufferp buffer) (not (buffer-live-p buffer))
+             (gmacs--protocol-release-dead client seq))
+        nil
+      (gmacs--protocol-send
+       client
+       (list :type "model"
+             :seq (gmacs--protocol-nullable (or seq gmacs--protocol-seq))
+             :model model))
+      (gmacs--protocol-set-slot client :model model)
+      (gmacs--protocol-report-failure client buffer (cdr extracted) seq)
+      model)))
 
 (defun gmacs-protocol-send-patch (client ops &optional seq)
   "Send OPS to CLIENT as a `patch' message.  Return t.
@@ -360,20 +423,25 @@ several clients via `gmacs--protocol-update-clients'."
   (let ((old (gmacs--protocol-last-model client)))
     (if (or force-model (null old))
         (gmacs-protocol-send-model client buffer seq)
-      (let* ((new (gmacs-extract buffer))
+      (let* ((extracted (gmacs--protocol-extract buffer))
+             (new (car extracted))
              (ops (gmacs-protocol-diff-models old new)))
-        (if (null ops)
-            ;; Over `gmacs-patch-max-ops', or not diffable: resynchronise.
-            (progn
-              (gmacs--protocol-send
-               client
-               (list :type "model"
-                     :seq (gmacs--protocol-nullable (or seq gmacs--protocol-seq))
-                     :model new))
-              (gmacs--protocol-set-slot client :model new))
-          (gmacs-protocol-send-patch client ops seq)
-          (gmacs--protocol-set-slot client :model new))
-        new))))
+        (if (and (bufferp buffer) (not (buffer-live-p buffer))
+                 (gmacs--protocol-release-dead client seq))
+            nil
+          (if (null ops)
+              ;; Over `gmacs-patch-max-ops', or not diffable: resynchronise.
+              (progn
+                (gmacs--protocol-send
+                 client
+                 (list :type "model"
+                       :seq (gmacs--protocol-nullable (or seq gmacs--protocol-seq))
+                       :model new))
+                (gmacs--protocol-set-slot client :model new))
+            (gmacs-protocol-send-patch client ops seq)
+            (gmacs--protocol-set-slot client :model new))
+          (gmacs--protocol-report-failure client buffer (cdr extracted) seq)
+          new)))))
 
 (defun gmacs--protocol-update-clients (buffer clients &optional seq)
   "Send BUFFER's current state to CLIENTS, extracting exactly once.
@@ -381,12 +449,18 @@ SEQ echoes the originating message.  Return the number of clients
 updated."
   (if (null clients)
       0
-    (let ((new (gmacs-extract buffer))
-          (count 0))
+    (let* ((extracted (gmacs--protocol-extract buffer))
+           (new (car extracted))
+           (dead (and (bufferp buffer) (not (buffer-live-p buffer))))
+           (count 0))
       (dolist (client clients)
         (let* ((old (gmacs--protocol-last-model client))
-               (ops (and old (gmacs-protocol-diff-models old new))))
+               (ops (and old (not dead) (gmacs-protocol-diff-models old new))))
           (cond
+           ;; The buffer died while it was being read.  What came back
+           ;; describes some other buffer and is not sent.
+           ((and dead (gmacs--protocol-release-dead client seq))
+            (setq count (1+ count)))
            ((and old ops (= (length ops) 0))
             ;; Nothing changed for this client; stay off the wire.
             nil)
@@ -401,7 +475,9 @@ updated."
                    :seq (gmacs--protocol-nullable (or seq gmacs--protocol-seq))
                    :model new))
             (gmacs--protocol-set-slot client :model new)
-            (setq count (1+ count))))))
+            (setq count (1+ count))))
+          (unless dead
+            (gmacs--protocol-report-failure client buffer (cdr extracted) seq))))
       count)))
 
 
@@ -441,13 +517,31 @@ begins with a space, the Gmacs log buffer and anything matching
 ;;; ------------------------------------------------------------------
 ;;; Attach and detach
 
+;; Declared here and not required by name elsewhere: the helper is private
+;; to gmacs-core.el, which this file already requires.
+(declare-function gmacs--json-sanitize-string "gmacs-core" (string))
+
+(defun gmacs--protocol-get-buffer (name)
+  "Return the live buffer the browser means by NAME, or nil.
+Normally the buffer called NAME.  A buffer name holding a character JSON
+cannot carry (a raw byte, a lone surrogate) reaches the browser with
+U+FFFD in its place, see `gmacs-json-encode', and comes back that way;
+such a name finds the buffer whose name reads the same once so encoded."
+  (and (stringp name)
+       (or (get-buffer name)
+           (and (string-search "\uFFFD" name)
+                (seq-find (lambda (buffer)
+                            (equal name (gmacs--json-sanitize-string
+                                         (buffer-name buffer))))
+                          (buffer-list))))))
+
 (defun gmacs-protocol-attach (client buffer-name)
   "Attach CLIENT to the buffer called BUFFER-NAME and send it a `model'.
 Return the model that was sent, or nil when no such buffer exists, in
 which case a \"no-such-buffer\" error has been sent instead.  A client
 is attached to at most one buffer; attaching replaces any previous
 attachment without an explicit `detach'."
-  (let ((buffer (and (stringp buffer-name) (get-buffer buffer-name))))
+  (let ((buffer (gmacs--protocol-get-buffer buffer-name)))
     (if (not (buffer-live-p buffer))
         (progn
           (gmacs-protocol-send-error
@@ -457,6 +551,8 @@ attachment without an explicit `detach'."
            (and (stringp buffer-name) buffer-name))
           nil)
       (gmacs--protocol-set-slot client :buffer buffer)
+      (gmacs--protocol-set-slot client :bufferName (buffer-name buffer))
+      (gmacs--protocol-set-slot client :extractFailed nil)
       ;; A fresh attachment has no baseline, so the first message is a full
       ;; model rather than a patch against someone else's buffer.
       (gmacs--protocol-set-slot client :model nil)
@@ -467,6 +563,8 @@ attachment without an explicit `detach'."
 Idempotent, and sends no reply."
   (gmacs--protocol-set-slot client :buffer nil)
   (gmacs--protocol-set-slot client :model nil)
+  (gmacs--protocol-set-slot client :bufferName nil)
+  (gmacs--protocol-set-slot client :extractFailed nil)
   t)
 
 
@@ -483,8 +581,7 @@ The `buffer' field when it names a live buffer, otherwise CLIENT's
 attached buffer."
   (let ((named (plist-get message :buffer)))
     (cond
-     ((and (stringp named) (get-buffer named)) (get-buffer named))
-     ((and (stringp named) (not (get-buffer named))) nil)
+     ((stringp named) (gmacs--protocol-get-buffer named))
      (t (gmacs--protocol-attached-buffer client)))))
 
 (defun gmacs--protocol-run-command (client buffer command args pos seq)
@@ -516,8 +613,11 @@ a \"command-failed\" error.  Return t when the command ran."
             ;; Reply to the requester now, about the buffer it is actually
             ;; rendering, and let the render tick carry the same change to
             ;; any other client watching the buffer the command touched.
-            (when (buffer-live-p own)
-              (gmacs--protocol-update-client client own seq))
+            (if (buffer-live-p own)
+                (gmacs--protocol-update-client client own seq)
+              ;; The command killed the buffer the client was looking at,
+              ;; as the curated Close Buffer action does.
+              (gmacs--protocol-release-dead client seq))
             (gmacs-protocol-notify-change buffer)
             t)
         (let ((err (gmacs-result-error result)))
@@ -732,6 +832,21 @@ message types without this file having to know about them."
   "Return the alist of (TYPE . FUNCTION) message handlers."
   (copy-sequence gmacs--protocol-handlers))
 
+(defconst gmacs--protocol-error-codes
+  '("bad-token" "bad-origin" "bad-host" "bad-peer" "schema-mismatch"
+    "not-authenticated" "unknown-type" "unknown-setting" "no-such-buffer"
+    "no-such-layout" "unbound-key" "unknown-command" "command-denied"
+    "command-failed" "advanced-only" "extract-failed" "export-failed"
+    "internal")
+  "The complete error-code list of API.org section 9.4.")
+
+(defun gmacs--protocol-wire-code (code)
+  "Return CODE when API.org section 9.4 lists it, else \"internal\".
+`gmacs-safely' reports a `gmacs-error' with the code \"gmacs-error\",
+which is for callers inside Emacs; on the wire the list is closed and
+\"internal\" is its entry for anything else."
+  (if (member code gmacs--protocol-error-codes) code "internal"))
+
 (defun gmacs--protocol-message-seq (message)
   "Return MESSAGE's `seq' as an integer, or `:null'."
   (let ((seq (plist-get message :seq)))
@@ -792,7 +907,7 @@ browser plus a log line, so a Gmacs bug can never wedge the daemon."
                   (let ((err (gmacs-result-error result)))
                     (gmacs-protocol-send-error
                      client
-                     (or (plist-get err :code) "internal")
+                     (gmacs--protocol-wire-code (plist-get err :code))
                      (or (plist-get err :message) "Something went wrong.")
                      (or (plist-get err :detail) type))))
                 nil))))))
@@ -867,7 +982,7 @@ Sets the buffer-local `gmacs-buffer-extractor' override and re-extracts.
 An `extractor' of null clears the override."
   (let* ((seq (gmacs--protocol-message-seq message))
          (name (plist-get message :buffer))
-         (buffer (and (stringp name) (get-buffer name)))
+         (buffer (gmacs--protocol-get-buffer name))
          (raw (plist-get message :extractor))
          (symbol (and (stringp raw) (intern raw))))
     (if (not (buffer-live-p buffer))
@@ -882,6 +997,8 @@ An `extractor' of null clears the override."
       (with-current-buffer buffer
         (setq-local gmacs-buffer-extractor symbol))
       (gmacs--protocol-set-slot client :buffer buffer)
+      (gmacs--protocol-set-slot client :bufferName (buffer-name buffer))
+      (gmacs--protocol-set-slot client :extractFailed nil)
       (gmacs--protocol-set-slot client :model nil)
       (gmacs-protocol-send-model client buffer seq)
       t)))
@@ -913,6 +1030,12 @@ An `extractor' of null clears the override."
        (let ((named (plist-get message :buffer)))
          (and (stringp named) named))
        seq))
+     ((not (and symbol (fboundp symbol)))
+      ;; Said here, with the name the browser sent: `intern-soft' gives nil
+      ;; for a name Emacs has never seen, and nil names nothing.
+      (gmacs-protocol-send-error
+       client "unknown-command"
+       (format "There is no command called %s." name) name seq))
      (t
       (gmacs--protocol-run-command client buffer symbol args pos seq)))))
 
@@ -974,7 +1097,15 @@ at the target position, then runs it down the same path as `invoke'."
   "Handle an `eval' from CLIENT, the Advanced-mode elisp evaluator.
 Refused outright in Beginner mode, where the form is never even read,
 and otherwise passed through `gmacs-server-command-allowed-p' with the
-symbol `eval' and the form string as its single argument."
+symbol `eval' and the form string as its single argument.
+
+The mode check decides which surfaces the page offers; it is not a
+restriction on what an authenticated client can do.  `invoke' runs any
+command in either mode, `load-file' and `shell-command' included, and
+the same client can switch modes with `set-setting'.  This is the user's
+editor, not a sandbox (DESIGN.org section 9 control 7).  A user who
+wants to deny evaluation must write a `gmacs-command-filter-functions'
+entry that covers those commands as well as `eval'."
   (let ((seq (gmacs--protocol-message-seq message))
         (form-string (plist-get message :form)))
     (cond
@@ -1020,6 +1151,16 @@ symbol `eval' and the form string as its single argument."
   (seq-find (lambda (entry) (eq (plist-get entry :name) name))
             (gmacs-settings-schema)))
 
+(defun gmacs--protocol-numeric-string-p (string)
+  "Return non-nil when the whole of STRING is one decimal number.
+An optional sign, digits with an optional fraction, an optional
+exponent, and nothing else but surrounding blanks."
+  (string-match-p
+   (concat "\\`[ \t]*[-+]?"
+           "\\(?:[0-9]+\\(?:\\.[0-9]*\\)?\\|\\.[0-9]+\\)"
+           "\\(?:[eE][-+]?[0-9]+\\)?[ \t]*\\'")
+   string))
+
 (defun gmacs--protocol-coerce-setting (entry value)
   "Coerce the decoded JSON VALUE into the elisp type ENTRY declares.
 ENTRY is a `gmacs-settings-schema' plist."
@@ -1033,10 +1174,12 @@ ENTRY is a `gmacs-settings-schema' plist."
             ((stringp plain) (intern plain))
             (t plain)))
      ((member type '("number" "integer" "float"))
-      (if (numberp plain)
-          plain
-        (let ((parsed (and (stringp plain) (string-to-number plain))))
-          (or parsed plain))))
+      ;; Only text that is a number, whole, becomes one.  `string-to-number'
+      ;; reads "many" and "" as 0 and "12 monkeys" as 12; those are passed
+      ;; on as the strings they are, and `gmacs-settings-save' refuses them.
+      (if (and (stringp plain) (gmacs--protocol-numeric-string-p plain))
+          (string-to-number plain)
+        plain))
      ((member type '("list" "set" "repeat" "alist"))
       (if (vectorp plain) (append plain nil) plain))
      (t plain))))
@@ -1121,7 +1264,7 @@ Replies with `exported' carrying the path Gmacs wrote; the file itself
 is never served over HTTP."
   (let* ((seq (gmacs--protocol-message-seq message))
          (name (plist-get message :buffer))
-         (buffer (if (stringp name) (get-buffer name)
+         (buffer (if (stringp name) (gmacs--protocol-get-buffer name)
                    (gmacs--protocol-attached-buffer client)))
          (format-id (plist-get message :format)))
     (cond
@@ -1234,6 +1377,12 @@ from an idle timer."
               (listing-dirty (prog1 gmacs--protocol-buffers-dirty
                                (setq gmacs--protocol-buffers-dirty nil))))
           (gmacs--protocol-prune-state)
+          ;; A killed buffer is never in the dirty list for long and has no
+          ;; clients by `gmacs--protocol-clients-attached-to', so the clients
+          ;; still holding one are found from their own side.
+          (dolist (client (copy-sequence (ignore-errors (gmacs-server-clients))))
+            (when (ignore-errors (gmacs--protocol-release-dead client :null))
+              (setq count (1+ count))))
           (dolist (buffer buffers)
             (when (buffer-live-p buffer)
               (let ((clients (gmacs--protocol-clients-attached-to buffer)))

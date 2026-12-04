@@ -1633,6 +1633,88 @@ Afterwards the client is still unauthenticated: a request gets no reply."
       (should (eq t (plist-get msg :fatal))))
     (should (member "c1" gmacs-test-protocol--closed))))
 
+(ert-deftest gmacs-test-protocol-hello-bad-token-wins-over-schema ()
+  "A hello wrong in both token and schemaVersion is answered `bad-token'.
+API.org 6.3: without the token a peer learns nothing else, the schema
+version this daemon speaks included."
+  (dolist (hello (list (list :type "hello" :token "wrong-token"
+                             :schemaVersion 2 :seq 1)
+                       (list :type "hello" :schemaVersion 2 :seq 1)
+                       (list :type "hello" :token :null
+                             :schemaVersion "x" :seq 1)))
+    (gmacs-test-protocol--with-session (c1)
+      (gmacs-test-protocol--send c1 hello)
+      (let ((msg (gmacs-test-protocol--only-reply c1 1)))
+        (should (equal "error" (plist-get msg :type)))
+        (should (equal "bad-token" (plist-get msg :code)))
+        (should (eq t (plist-get msg :fatal))))
+      (should (member "c1" gmacs-test-protocol--closed)))))
+
+(ert-deftest gmacs-test-protocol-unauthenticated-shapeless-message-closed ()
+  "Before hello, a message with no usable `type' closes with no reply.
+API.org 6.3: anything but `hello' from an unauthenticated client is
+closed, and the client is told nothing.  A message with no type, a type
+that is not a string, and JSON that is not an object at all are each
+\"anything but hello\".  Answering `unknown-type' would tell a peer
+without the token that a Gmacs protocol endpoint is listening; 9.4
+allows at most one fatal `not-authenticated' error."
+  (dolist (message (list (list :seq 1)
+                         (list :type 7 :seq 1)
+                         (list :type :null :seq 1)
+                         (list :type (vector "hello") :seq 1)
+                         (list :token gmacs-test-protocol--token
+                               :schemaVersion 1 :seq 1)
+                         (vector 1 2)
+                         (vector)
+                         7
+                         "[1,2]"
+                         "{\"seq\":1}"))
+    (ert-info ((format "unauthenticated %S" message))
+      (gmacs-test-protocol--with-session (c1)
+        (should-not
+         (condition-case err
+             (progn (gmacs-protocol-handle
+                     c1 (if (and (listp message) message)
+                            (gmacs-test-protocol--wire message)
+                          message))
+                    nil)
+           (error err)))
+        (should (member "c1" gmacs-test-protocol--closed))
+        (dolist (msg (gmacs-test-protocol--received c1))
+          (should (equal "error" (plist-get msg :type)))
+          (should (equal "not-authenticated" (plist-get msg :code)))
+          (should (eq t (plist-get msg :fatal))))
+        ;; Still unauthenticated: a request gets no answer.
+        (gmacs-test-protocol--clear)
+        (gmacs-test-protocol--send c1 (list :type "list-buffers" :seq 2))
+        (should-not (member "buffers" (gmacs-test-protocol--types c1)))))))
+
+(ert-deftest gmacs-test-protocol-non-object-message-from-a-client ()
+  "JSON that is not an object never signals and never runs a handler.
+Valid JSON need not be an object: an array decodes to a vector and a
+scalar to itself.  From an authenticated client each one is answered
+with one non-fatal `unknown-type' error carrying a null seq (API.org
+7.2), the client stays connected, and its next request is served."
+  (dolist (message (list (vector 1 2) (vector) 7 1.5 t
+                         "[1,2]" "7" "[{\"type\":\"list-buffers\"}]"))
+    (ert-info ((format "message %S" message))
+      (gmacs-test-protocol--with-session (c1)
+        (gmacs-test-protocol--hello c1)
+        (should-not
+         (condition-case err
+             (progn (gmacs-protocol-handle c1 message) nil)
+           (error err)))
+        (let ((messages (gmacs-test-protocol--received c1)))
+          (should (= 1 (length messages)))
+          (should (equal "error" (plist-get (car messages) :type)))
+          (should (equal "unknown-type" (plist-get (car messages) :code)))
+          (should (eq :null (plist-get (car messages) :seq)))
+          (should-not (eq t (plist-get (car messages) :fatal))))
+        (should-not (member "c1" gmacs-test-protocol--closed))
+        (gmacs-test-protocol--clear)
+        (gmacs-test-protocol--send c1 (list :type "list-buffers" :seq 2))
+        (should (member "buffers" (gmacs-test-protocol--types c1)))))))
+
 (ert-deftest gmacs-test-protocol-unauthenticated-message-rejected ()
   "Every non-hello type sent before a successful hello does nothing.
 API.org 6.3: the client is closed with no reply (9.4 also allows one
@@ -2500,6 +2582,553 @@ the command and the reply echoes its seq."
            (should (equal "hello WORLD\n" (gmacs-test-protocol--text buffer)))
            (should (member (plist-get (car (funcall with-seq 3)) :type)
                            '("patch" "model")))))))))
+
+;;;; Regression tests from the integration review
+
+(defvar gmacs-render-span)
+(defvar gmacs-render-margin)
+(defvar gmacs-fontify-timeout)
+(defvar font-lock-mode)
+(defvar org-mode-hook)
+
+(declare-function gmacs-spans-in-region "gmacs-core" (beg end parent-id))
+(declare-function gmacs-region-for-buffer "gmacs-core" (buffer &optional window))
+(declare-function gmacs-model-text "gmacs-core" (model))
+(declare-function gmacs-model-extractor "gmacs-core" (model))
+(declare-function gmacs-model-category "gmacs-core" (model))
+
+(defun gmacs-test-protocol--errors (client)
+  "Return the error messages sent to CLIENT, oldest first."
+  (seq-filter (lambda (m) (equal "error" (plist-get m :type)))
+              (gmacs-test-protocol--received client)))
+
+(ert-deftest gmacs-test-protocol-json-encode-replaces-non-unicode ()
+  "A raw byte, a unibyte byte or a lone surrogate never fails the encoder.
+Each becomes U+FFFD, one character for one character, so every position
+a model carries stays true; the value handed in is left as it was."
+  (gmacs-test-require-api 'gmacs-json-encode 'gmacs-json-decode)
+  (let* ((raw (string-to-multibyte "bad \200\377 byte"))
+         (unibyte "caf\351.txt")
+         (surrogate (string ?a #xD800 ?b))
+         (table (make-hash-table :test 'equal))
+         (value (list :text raw
+                      :name unibyte
+                      :items (vector surrogate "plain" 7 :null :false t)
+                      :nested (list :deep (vector (list :text raw)))
+                      :table table))
+         decoded)
+    (puthash "key" raw table)
+    (should-not (multibyte-string-p unibyte))
+    (setq decoded (gmacs-json-decode (gmacs-json-encode value)))
+    (should (equal "bad �� byte" (plist-get decoded :text)))
+    (should (= (length raw) (length (plist-get decoded :text))))
+    (should (equal "caf�.txt" (plist-get decoded :name)))
+    (should (equal (vector "a�b" "plain" 7 :null :false t)
+                   (plist-get decoded :items)))
+    (should (equal "bad �� byte"
+                   (plist-get (aref (plist-get (plist-get decoded :nested) :deep) 0)
+                              :text)))
+    (should (equal "bad �� byte"
+                   (plist-get (plist-get decoded :table) :key)))
+    ;; Nothing was modified in place.
+    (should (equal (string-to-multibyte "bad \200\377 byte")
+                   (plist-get value :text)))
+    (should (equal "caf\351.txt" (plist-get value :name)))
+    (should (equal raw (gethash "key" table)))
+    ;; Ordinary text, astral characters included, is untouched.
+    (should (equal (list :text "naïve 日本 \U0001F600")
+                   (gmacs-json-decode
+                    (gmacs-json-encode (list :text "naïve 日本 \U0001F600")))))))
+
+(ert-deftest gmacs-test-protocol-raw-bytes-reach-the-client ()
+  "A buffer holding raw bytes, or named with one, is still sent.
+Attaching yields a model whose text has every character of the buffer,
+and the `buffers' listing that names the buffer is delivered."
+  (gmacs-test-protocol--with-env
+    (let* ((name (string-to-multibyte "gmacs-test-protocol-caf\351"))
+           (buffer (gmacs-test-protocol--make-buffer "" nil nil name))
+           (text (string-to-multibyte "ok line\nbad \200\377 byte\n")))
+      (with-current-buffer buffer
+        (set-buffer-multibyte t)
+        (insert text)
+        (goto-char (point-min)))
+      (gmacs-test-protocol--with-session (c1)
+        (gmacs-test-protocol--hello c1)
+        ;; The name arrives as the browser has it: off the wire, with the
+        ;; raw byte already replaced.
+        (gmacs-test-protocol--send c1 (list :type "attach"
+                                            :buffer (buffer-name buffer)
+                                            :seq 2))
+        (let* ((reply (gmacs-test-protocol--only-reply c1 2))
+               (view (plist-get (plist-get reply :model) :view))
+               (lines (seq-filter (lambda (n) (equal "line" (plist-get n :type)))
+                                  (append (plist-get view :children) nil))))
+          (should (equal "model" (plist-get reply :type)))
+          (should (equal '("ok line" "bad �� byte")
+                         (mapcar (lambda (line)
+                                   (mapconcat (lambda (span) (plist-get span :text))
+                                              (plist-get line :spans) ""))
+                                 lines))))
+        (gmacs-test-protocol--clear)
+        (gmacs-test-protocol--send c1 (list :type "list-buffers" :seq 3))
+        (let ((reply (gmacs-test-protocol--only-reply c1 3)))
+          (should (equal "buffers" (plist-get reply :type)))
+          (should (seq-find (lambda (entry)
+                              (equal "gmacs-test-protocol-caf�"
+                                     (plist-get entry :name)))
+                            (plist-get reply :buffers))))
+        (should-not gmacs-test-protocol--closed)))))
+
+(ert-deftest gmacs-test-protocol-org-links-become-link-spans ()
+  "A fontified Org link is a span whose :link is the link's target.
+Org marks links with `htmlize-link', not with an `org-link' property.
+The spans still hold every character of the line."
+  (gmacs-test-require-api 'gmacs-spans-in-region)
+  (require 'org)
+  (let ((buffer (generate-new-buffer "gmacs-test-protocol-org-link"))
+        (line "see [[https://x.invalid/a][desc]] and more\n"))
+    (unwind-protect
+        (with-current-buffer buffer
+          (let ((org-startup-folded nil)
+                (org-mode-hook nil))
+            (delay-mode-hooks (org-mode)))
+          (insert line)
+          (font-lock-ensure (point-min) (point-max))
+          (let* ((spans (append (gmacs-spans-in-region (point-min) (point-max) "r")
+                                nil))
+                 (links (seq-filter (lambda (span) (stringp (plist-get span :link)))
+                                    spans)))
+            (should (equal line (mapconcat (lambda (span) (plist-get span :text))
+                                           spans "")))
+            (should links)
+            (dolist (span links)
+              (should (equal "https://x.invalid/a" (plist-get span :link))))
+            (should (string-match-p
+                     "desc"
+                     (mapconcat (lambda (span) (plist-get span :text)) links "")))
+            (should (seq-find (lambda (span)
+                                (equal "gmacs-face--link" (plist-get span :face)))
+                              links))
+            ;; Text outside the link is not one.
+            (should (seq-find (lambda (span)
+                                (and (string-match-p "see" (plist-get span :text))
+                                     (eq :null (plist-get span :link))))
+                              spans))))
+      (gmacs-test--kill-buffer-quietly buffer))))
+
+(ert-deftest gmacs-test-protocol-button-tooltip-is-not-a-link ()
+  "A button with no `url' is not a link span; its help-echo is no target.
+A button that does carry a `url' links to it."
+  (gmacs-test-require-api 'gmacs-spans-in-region)
+  (with-temp-buffer
+    (insert "press ")
+    (insert-text-button "here" 'help-echo "mouse-2, RET: describe this symbol"
+                        'action #'ignore)
+    (insert " or visit ")
+    (insert-text-button "site" 'url "https://y.invalid/b" 'action #'ignore)
+    (insert "\n")
+    (let* ((spans (append (gmacs-spans-in-region (point-min) (point-max) "r") nil))
+           (links (seq-filter (lambda (span) (stringp (plist-get span :link)))
+                              spans)))
+      (should (equal "press here or visit site\n"
+                     (mapconcat (lambda (span) (plist-get span :text)) spans "")))
+      (should (equal '(("site" . "https://y.invalid/b"))
+                     (mapcar (lambda (span) (cons (plist-get span :text)
+                                                  (plist-get span :link)))
+                             links)))
+      (dolist (span spans)
+        (should-not (equal "mouse-2, RET: describe this symbol"
+                           (plist-get span :link)))))))
+
+(defun gmacs-test-protocol--long-buffer (chars)
+  "Return a fresh undisplayed buffer of at least CHARS characters."
+  (let ((buffer (gmacs-test-protocol--make-buffer "")))
+    (with-current-buffer buffer
+      (while (< (buffer-size) chars)
+        (insert (format "line at %d of a long buffer of text\n" (point))))
+      (goto-char (point-min)))
+    buffer))
+
+(ert-deftest gmacs-test-protocol-region-follows-point-when-undisplayed ()
+  "With no window, the region is one span that holds point.
+It is the first `gmacs-render-span' characters while point is among
+them, and moves with point after that, so the end of a long buffer can
+be reached.  It never exceeds one span."
+  (gmacs-test-require-api 'gmacs-region-for-buffer)
+  (gmacs-test-protocol--with-env
+    (let ((buffer (gmacs-test-protocol--long-buffer 100000))
+          (gmacs-render-span 40000)
+          (gmacs-render-margin 4000))
+      (should-not (get-buffer-window buffer t))
+      (with-current-buffer buffer
+        (let ((size (point-max)))
+          (should (equal (list :start 1 :end 40001 :bufferEnd size)
+                         (gmacs-region-for-buffer buffer)))
+          (goto-char 20000)
+          (should (equal (list :start 1 :end 40001 :bufferEnd size)
+                         (gmacs-region-for-buffer buffer)))
+          (dolist (point (list 35000 50000 77777 (1- size) size))
+            (goto-char point)
+            (let* ((region (gmacs-region-for-buffer buffer))
+                   (start (plist-get region :start))
+                   (end (plist-get region :end)))
+              (ert-info ((format "point %d region %S" point region))
+                (should (<= start point))
+                (should (<= point end))
+                (should (< start end))
+                (should (<= (- end start) 40000))
+                (should (= size (plist-get region :bufferEnd))))))
+          ;; New text at the end of the buffer is inside the region, and so
+          ;; inside the model.
+          (goto-char (point-max))
+          (insert "NEWEST LINE AT THE END\n")
+          (let ((region (gmacs-region-for-buffer buffer)))
+            (should (= (point-max) (plist-get region :end)))
+            (should (string-match-p
+                     "NEWEST LINE AT THE END"
+                     (gmacs-model-text (gmacs-extract buffer))))))))))
+
+(ert-deftest gmacs-test-protocol-end-of-buffer-reaches-the-client ()
+  "After end-of-buffer in a long undisplayed buffer the client sees the end."
+  (gmacs-test-protocol--with-env
+    (let ((buffer (gmacs-test-protocol--long-buffer 100000))
+          (gmacs-render-span 40000))
+      (with-current-buffer buffer
+        (save-excursion
+          (goto-char (point-max))
+          (insert "THE VERY LAST LINE\n")))
+      (gmacs-test-protocol--with-session (c1)
+        (gmacs-test-protocol--hello c1)
+        (gmacs-test-protocol--send c1 (list :type "attach"
+                                            :buffer (buffer-name buffer)
+                                            :seq 2))
+        (gmacs-test-protocol--only-reply c1 2)
+        (should-not (string-match-p
+                     "THE VERY LAST LINE"
+                     (plist-get (car gmacs-test-protocol--sent) :json)))
+        (gmacs-test-protocol--clear)
+        (gmacs-test-protocol--send c1 (list :type "invoke"
+                                            :command "end-of-buffer"
+                                            :args (vector) :pos 1
+                                            :buffer (buffer-name buffer)
+                                            :seq 3))
+        (let* ((entries (seq-filter (lambda (e) (equal "c1" (plist-get e :to)))
+                                    gmacs-test-protocol--sent))
+               (json (mapconcat (lambda (e) (plist-get e :json)) entries "\n")))
+          (should entries)
+          (should (string-match-p "THE VERY LAST LINE" json)))))))
+
+(ert-deftest gmacs-test-protocol-region-ignores-a-window-showing-everything ()
+  "A window that reports the whole of a large buffer is not believed.
+The daemon's own frame is never redisplayed, so a buffer shown there
+reports a window end of point-max.  The region stays bounded by
+`gmacs-render-span' plus the margins and still holds point."
+  (gmacs-test-require-api 'gmacs-region-for-buffer)
+  (gmacs-test-protocol--with-env
+    (let ((buffer (gmacs-test-protocol--long-buffer 300000))
+          (gmacs-render-span 40000)
+          (gmacs-render-margin 4000))
+      (save-window-excursion
+        (cl-letf (((symbol-function 'window-start) (lambda (&rest _) 1))
+                  ((symbol-function 'window-end)
+                   (lambda (&rest _) (with-current-buffer buffer (point-max)))))
+          (set-window-buffer (selected-window) buffer)
+          (dolist (point (list 1 150000 (with-current-buffer buffer (point-max))))
+            (set-window-point (selected-window) point)
+            (with-current-buffer buffer (goto-char point))
+            (let* ((region (gmacs-region-for-buffer buffer))
+                   (start (plist-get region :start))
+                   (end (plist-get region :end)))
+              (ert-info ((format "point %d region %S" point region))
+                (should (<= (- end start) 48000))
+                (should (< start end))
+                (should (<= start point))
+                (should (<= point end))))))))))
+
+(ert-deftest gmacs-test-protocol-region-is-never-inverted-by-narrowing ()
+  "A window range outside the narrowing yields the narrowed text, not nothing.
+:start never exceeds :end, and the model holds the accessible text."
+  (gmacs-test-require-api 'gmacs-region-for-buffer)
+  (gmacs-test-protocol--with-env
+    (let ((buffer (gmacs-test-protocol--long-buffer 48000))
+          (gmacs-render-span 40000)
+          (gmacs-render-margin 4000))
+      (save-window-excursion
+        (cl-letf (((symbol-function 'window-start) (lambda (&rest _) 30000))
+                  ((symbol-function 'window-end) (lambda (&rest _) 31000)))
+          (set-window-buffer (selected-window) buffer)
+          (with-current-buffer buffer
+            (save-restriction
+              (narrow-to-region 1 200)
+              (goto-char 1)
+              (let ((region (gmacs-region-for-buffer buffer)))
+                (should (equal (list :start 1 :end 200 :bufferEnd 200) region)))
+              (should (equal (buffer-substring-no-properties 1 200)
+                             (gmacs-model-text (gmacs-extract buffer)))))
+            ;; The mirror case: the window lies before the narrowing.
+            (save-restriction
+              (narrow-to-region 45000 45200)
+              (goto-char 45100)
+              (cl-letf (((symbol-function 'window-start) (lambda (&rest _) 1))
+                        ((symbol-function 'window-end) (lambda (&rest _) 900)))
+                (should (equal (list :start 45000 :end 45200 :bufferEnd 45200)
+                               (gmacs-region-for-buffer buffer)))))))))))
+
+(defun gmacs-test-protocol--busy (seconds)
+  "Burn SECONDS of wall-clock time without ever waiting.
+Timers cannot run during this, which is what fontification is like."
+  (let ((until (+ (float-time) seconds)))
+    (while (< (float-time) until)
+      (dotimes (i 200) (ignore i)))))
+
+(ert-deftest gmacs-test-protocol-fontify-timeout-stops-work-that-never-waits ()
+  "`gmacs-fontify-timeout' bounds fontification that never yields to timers.
+`font-lock-ensure' burns 0.1s per call without waiting, and the region
+is ten chunks long.  At a 0.25s timeout the extraction stops fontifying
+after a few chunks, well short of all ten, and still returns the whole
+text."
+  (gmacs-test-require-api 'gmacs-extract 'gmacs-model-text)
+  (gmacs-test-protocol--with-env
+    (let* ((buffer (gmacs-test-protocol--long-buffer 40000))
+           (gmacs-fontify-timeout 0.25)
+           (calls 0)
+           (began nil)
+           (model nil)
+           (elapsed nil))
+      (with-current-buffer buffer
+        (setq-local font-lock-mode t)
+        (cl-letf (((symbol-function 'font-lock-ensure)
+                   (lambda (&optional _beg _end)
+                     (setq calls (1+ calls))
+                     (gmacs-test-protocol--busy 0.1))))
+          (setq began (float-time))
+          (setq model (gmacs-extract buffer (gmacs-test-protocol--whole buffer)))
+          (setq elapsed (- (float-time) began)))
+        (ert-info ((format "%d calls in %.2fs" calls elapsed))
+          (should (>= calls 1))
+          (should (<= calls 5))
+          (should (< elapsed 0.9)))
+        (should (equal (string-remove-suffix
+                        "\n" (gmacs-test-protocol--text buffer))
+                       (gmacs-model-text model)))))))
+
+(ert-deftest gmacs-test-protocol-fontify-backs-off-after-a-slow-step ()
+  "One fontification step far over the timeout is not repeated at once.
+The first extraction pays for the slow step; the next one, straight
+after, does not fontify at all and still returns the text."
+  (gmacs-test-require-api 'gmacs-extract 'gmacs-model-text)
+  (gmacs-test-protocol--with-env
+    (let* ((buffer (gmacs-test-protocol--make-buffer "one\ntwo\nthree\n"))
+           (gmacs-fontify-timeout 0.05)
+           (calls 0))
+      (with-current-buffer buffer
+        (setq-local font-lock-mode t)
+        (cl-letf (((symbol-function 'font-lock-ensure)
+                   (lambda (&optional _beg _end)
+                     (setq calls (1+ calls))
+                     (gmacs-test-protocol--busy 0.2))))
+          (gmacs-extract buffer)
+          (should (= 1 calls))
+          (let ((model (gmacs-extract buffer)))
+            (should (= 1 calls))
+            (should (equal "one\ntwo\nthree" (gmacs-model-text model)))))))))
+
+(ert-deftest gmacs-test-protocol-extract-survives-its-buffer-being-killed ()
+  "`gmacs-extract' returns a fallback model when the buffer dies under it.
+An extractor that kills its buffer and returns a valid extraction must
+not make `gmacs-extract' signal (API.org 5.7: never signals)."
+  (gmacs-test-require-api 'gmacs-extract 'gmacs-model-category)
+  (gmacs-test-protocol--with-env
+    (let ((name 'gmacs-test-protocol-killing-extractor)
+          (buffer (gmacs-test-protocol--make-buffer "doomed\n" nil t)))
+      (unwind-protect
+          (progn
+            (gmacs-register-extractor
+             name
+             :probe (lambda (_buffer) nil)
+             :extract (lambda (buf region)
+                        (prog1 (gmacs-test-protocol--extract buf region)
+                          (let ((kill-buffer-query-functions nil))
+                            (kill-buffer buf))))
+             :priority 123
+             :category "outline"
+             :label "Gmacs protocol killing extractor")
+            (with-current-buffer buffer
+              (setq-local gmacs-buffer-extractor name))
+            (let ((model (with-temp-buffer (gmacs-extract buffer))))
+              (should-not (buffer-live-p buffer))
+              (should (equal "generic" (gmacs-model-category model)))
+              (gmacs-test-protocol--check-nodes
+               (plist-get (gmacs-test-protocol--wire model) :view))))
+        (gmacs-unregister-extractor name)))))
+
+(ert-deftest gmacs-test-protocol-failing-extractor-raises-extract-failed-once ()
+  "A fallback model comes with exactly one extract-failed error.
+The error echoes the attach's seq and is not fatal.  While the failure
+lasts, later renders of the same buffer do not repeat it."
+  (gmacs-test-protocol--with-env
+    (gmacs-test-require-api 'gmacs-protocol-notify-change
+                            'gmacs-protocol-render-dirty)
+    (let ((name 'gmacs-test-protocol-failing-extractor-2)
+          (buffer (gmacs-test-protocol--make-buffer "some text\n" nil t)))
+      (unwind-protect
+          (progn
+            (gmacs-register-extractor
+             name
+             :probe (lambda (_buffer) nil)
+             :extract (lambda (_buffer _region) (error "Kaboom"))
+             :priority 122
+             :category "outline"
+             :label "Gmacs protocol failing extractor")
+            (with-current-buffer buffer
+              (setq-local gmacs-buffer-extractor name))
+            (gmacs-test-protocol--with-session (c1)
+              (gmacs-test-protocol--hello c1)
+              (gmacs-test-protocol--send c1 (list :type "attach"
+                                                  :buffer (buffer-name buffer)
+                                                  :seq 2))
+              (should (equal '("model" "error") (gmacs-test-protocol--types c1)))
+              (let ((err (car (gmacs-test-protocol--errors c1))))
+                (should (equal "extract-failed" (plist-get err :code)))
+                (should (eql 2 (plist-get err :seq)))
+                (should (eq :false (plist-get err :fatal)))
+                (should (string-match-p (regexp-quote (buffer-name buffer))
+                                        (plist-get err :message)))
+                (should (string-match-p "Kaboom" (plist-get err :detail))))
+              (gmacs-test-protocol--clear)
+              (with-current-buffer buffer
+                (goto-char (point-max))
+                (insert "more text\n"))
+              (gmacs-protocol-notify-change buffer)
+              (gmacs-protocol-render-dirty)
+              (should-not (gmacs-test-protocol--errors c1))
+              (should-not gmacs-test-protocol--closed)))
+        (gmacs-unregister-extractor name)))))
+
+(ert-deftest gmacs-test-protocol-killed-buffer-is-reported-on-the-render-tick ()
+  "A client whose attached buffer is killed is told, then sent `buffers'.
+The error is a non-fatal no-such-buffer naming the buffer; it is sent
+once, and the client can attach elsewhere afterwards."
+  (gmacs-test-protocol--with-env
+    (gmacs-test-require-api 'gmacs-protocol-render-dirty)
+    (let* ((doomed (gmacs-test-protocol--make-buffer "doomed\n"))
+           (other (gmacs-test-protocol--make-buffer "other\n"))
+           (name (buffer-name doomed)))
+      (gmacs-test-protocol--with-session (c1 c2)
+        (gmacs-test-protocol--hello c1)
+        (gmacs-test-protocol--hello c2)
+        (gmacs-test-protocol--send c1 (list :type "attach" :buffer name :seq 2))
+        (gmacs-test-protocol--send c2 (list :type "attach"
+                                            :buffer (buffer-name other) :seq 2))
+        (gmacs-test-protocol--clear)
+        (let ((kill-buffer-query-functions nil))
+          (kill-buffer doomed))
+        (gmacs-protocol-render-dirty)
+        (let ((messages (gmacs-test-protocol--received c1)))
+          (should (equal '("error" "buffers")
+                         (seq-take (mapcar (lambda (m) (plist-get m :type))
+                                           messages)
+                                   2)))
+          (should (equal "no-such-buffer" (plist-get (car messages) :code)))
+          (should (eq :false (plist-get (car messages) :fatal)))
+          (should (equal name (plist-get (car messages) :detail)))
+          (should (string-match-p (regexp-quote name)
+                                  (plist-get (car messages) :message))))
+        ;; The client looking at a live buffer hears no error.
+        (should-not (gmacs-test-protocol--errors c2))
+        (gmacs-test-protocol--clear)
+        (gmacs-protocol-render-dirty)
+        (should-not (gmacs-test-protocol--errors c1))
+        (gmacs-test-protocol--send c1 (list :type "attach"
+                                            :buffer (buffer-name other) :seq 3))
+        (should (member "model" (gmacs-test-protocol--types c1)))
+        (should-not gmacs-test-protocol--closed)))))
+
+(ert-deftest gmacs-test-protocol-invoke-that-kills-the-buffer-says-so ()
+  "invoke of kill-current-buffer answers no-such-buffer and `buffers'.
+Both echo the invoke's seq, so the browser stops showing the dead
+buffer's model at once."
+  (gmacs-test-protocol--with-env
+    (let* ((buffer (gmacs-test-protocol--make-buffer "closing\n"))
+           (name (buffer-name buffer)))
+      (gmacs-test-protocol--with-session (c1)
+        (gmacs-test-protocol--hello c1)
+        (gmacs-test-protocol--send c1 (list :type "attach" :buffer name :seq 2))
+        (gmacs-test-protocol--clear)
+        (gmacs-test-protocol--send c1 (list :type "invoke"
+                                            :command "kill-current-buffer"
+                                            :args (vector) :pos 1
+                                            :buffer name :seq 3))
+        (should-not (buffer-live-p buffer))
+        (let ((replies (seq-filter (lambda (m) (eql 3 (plist-get m :seq)))
+                                   (gmacs-test-protocol--received c1))))
+          (should (equal '("error" "buffers")
+                         (mapcar (lambda (m) (plist-get m :type)) replies)))
+          (should (equal "no-such-buffer" (plist-get (car replies) :code)))
+          (should (equal name (plist-get (car replies) :detail))))
+        (should-not gmacs-test-protocol--closed)))))
+
+(ert-deftest gmacs-test-protocol-handler-gmacs-error-uses-a-listed-code ()
+  "A handler that signals `gmacs-error' is reported with a 9.4 code.
+The internal condition name \"gmacs-error\" never reaches the wire."
+  (gmacs-test-require-api 'gmacs-error)
+  (gmacs-test-protocol--with-session (c1)
+    (gmacs-test-protocol--hello c1)
+    (let ((original (cdr (assoc "ping" (gmacs-protocol-handlers)))))
+      (unwind-protect
+          (progn
+            (gmacs-protocol-register-handler
+             "ping" (lambda (_client _message)
+                      (gmacs-error "Deliberate refusal from the tests")))
+            (gmacs-test-protocol--send c1 (list :type "ping" :seq 9))
+            (let ((msg (gmacs-test-protocol--only-reply c1 9)))
+              (should (equal "error" (plist-get msg :type)))
+              (should (equal "internal" (plist-get msg :code)))
+              (should (eq :false (plist-get msg :fatal)))))
+        (gmacs-protocol-register-handler "ping" original)))))
+
+(ert-deftest gmacs-test-protocol-unknown-command-names-the-command ()
+  "The unknown-command error carries the name the browser sent.
+A name Emacs has never interned must not come back as \"nil\"."
+  (gmacs-test-protocol--with-env
+    (let ((buffer (gmacs-test-protocol--make-buffer "text\n"))
+          (command "gmacs-test-protocol-never-interned-zz-91"))
+      (gmacs-test-protocol--with-session (c1)
+        (gmacs-test-protocol--hello c1)
+        (gmacs-test-protocol--send c1 (list :type "invoke" :command command
+                                            :args (vector) :pos 1
+                                            :buffer (buffer-name buffer)
+                                            :seq 6))
+        (let ((msg (gmacs-test-protocol--error-reply c1 "unknown-command" 6)))
+          (should (equal command (plist-get msg :detail)))
+          (should (string-match-p (regexp-quote command)
+                                  (plist-get msg :message))))
+        (should-not (intern-soft command))))))
+
+(ert-deftest gmacs-test-protocol-set-setting-number-text-is-not-zero ()
+  "Text that is not a number is refused for a numeric setting, not read as 0.
+Text that is wholly a number is still accepted."
+  (gmacs-test-require-api 'gmacs-settings-save)
+  (gmacs-test-protocol--with-sandbox _dir
+    (let ((gmacs-render-margin 4000))
+      (gmacs-test-protocol--with-session (c1)
+        (gmacs-test-protocol--hello c1)
+        (dolist (value '("many" "" "12 monkeys" "soon" " " "1e" "--3"))
+          (gmacs-test-protocol--clear)
+          (gmacs-test-protocol--send c1 (list :type "set-setting"
+                                              :name "gmacs-render-margin"
+                                              :value value :seq 4))
+          (ert-info ((format "value %S" value))
+            (let ((msg (gmacs-test-protocol--only-reply c1 4)))
+              (should (equal "error" (plist-get msg :type))))
+            (should (eql 4000 gmacs-render-margin))))
+        (gmacs-test-protocol--clear)
+        (gmacs-test-protocol--send c1 (list :type "set-setting"
+                                            :name "gmacs-render-margin"
+                                            :value " 2500 " :seq 5))
+        (should (equal "settings"
+                       (plist-get (gmacs-test-protocol--only-reply c1 5) :type)))
+        (should (eql 2500 gmacs-render-margin))))))
 
 (provide 'gmacs-test-protocol)
 

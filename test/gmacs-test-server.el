@@ -1573,6 +1573,59 @@ The client is deregistered again when the socket closes."
                                 :code)))
       (should-not (gmacs-test-call 'gmacs-server-clients)))))
 
+(ert-deftest gmacs-test-server-ws-bad-token-hides-schema-version ()
+  "A hello wrong in both token and schemaVersion is answered `bad-token'.
+API.org 6.3: the token is checked first, so a peer without it learns
+nothing else.  Answering `schema-mismatch' here would tell an
+unauthenticated peer which schema version this daemon speaks."
+  (gmacs-test-require-api 'gmacs-server-clients)
+  (gmacs-test-server--with-patient-server
+    (let* ((token (gmacs-test-server-token))
+           (flipped (concat (substring token 0 63)
+                            (if (eq (aref token 63) ?0) "1" "0"))))
+      (dolist (bad (list flipped "" :null))
+        (dolist (version (list 2 0 "1" :null))
+          (ert-info ((format "token %S, schemaVersion %S"
+                             (if (stringp bad) (length bad) bad) version))
+            (gmacs-test-server--with-ws (state)
+              (should (gmacs-test-server--ws-wait-open state))
+              (gmacs-test-server--ws-send
+               state (list :type "hello" :token bad :schemaVersion version
+                           :client "ert" :seq 1))
+              (should (gmacs-test-server--wait-until
+                       (lambda () (gmacs-test-server--ws-closed-p state))))
+              (gmacs-test-server--pump 0.1)
+              (let ((messages (plist-get state :messages)))
+                (should (= 1 (length messages)))
+                (should (equal "error" (plist-get (car messages) :type)))
+                (should (equal "bad-token" (plist-get (car messages) :code)))
+                (should (eq t (plist-get (car messages) :fatal)))
+                ;; Nothing in the reply names a schema version.
+                (should-not (string-match-p
+                             "schema"
+                             (downcase (json-serialize (car messages))))))
+              (should-not (gmacs-test-call 'gmacs-server-clients)))))))))
+
+(ert-deftest gmacs-test-server-ws-shapeless-first-frame-closed ()
+  "A first frame that is JSON but not a typed object closes, with no reply.
+An array, a scalar, an empty object and an object with no `type' are all
+\"anything but hello\" (API.org 6.3): the connection is closed and the
+peer is told nothing, exactly as for a typed message."
+  (gmacs-test-require-api 'gmacs-server-clients)
+  (gmacs-test-server--with-patient-server
+    (dolist (frame '("[1,2]" "[]" "7" "\"hello\"" "true" "null" "{}"
+                     "{\"seq\":1}" "{\"type\":7,\"seq\":1}"
+                     "{\"type\":null}" "[{\"type\":\"hello\"}]"))
+      (ert-info ((format "first frame %s" frame))
+        (gmacs-test-server--with-ws (state)
+          (should (gmacs-test-server--ws-wait-open state))
+          (websocket-send-text (plist-get state :ws) frame)
+          (should (gmacs-test-server--wait-until
+                   (lambda () (gmacs-test-server--ws-closed-p state))))
+          (gmacs-test-server--pump 0.1)
+          (should-not (plist-get state :messages))
+          (should-not (gmacs-test-call 'gmacs-server-clients)))))))
+
 (ert-deftest gmacs-test-server-ws-non-hello-first-closed ()
   "Any message other than hello before authenticating closes, no reply."
   (gmacs-test-require-api 'gmacs-server-clients)
@@ -1928,6 +1981,118 @@ Also: stopping twice, and stopping when nothing runs, both return t."
       (should (eq t (gmacs-test-call 'gmacs-server-stop)))
       (should (eq t (gmacs-test-call 'gmacs-server-stop)))
       (should-not (gmacs-test-server--server-processes)))))
+
+;;;; Regression: fatal hello errors echo seq; the upgrade has a deadline
+
+(ert-deftest gmacs-test-server-ws-fatal-hello-errors-echo-seq ()
+  "`bad-token' and `schema-mismatch' answer a `hello' and echo its seq.
+API.org 7.1: the seq of a client message is echoed on every message sent
+in direct response to it, and the fatal refusal of a `hello' is one."
+  (gmacs-test-server--with-patient-server
+    (ert-info ("bad-token")
+      (gmacs-test-server--with-ws (state)
+        (should (gmacs-test-server--ws-wait-open state))
+        (gmacs-test-server--ws-send
+         state (list :type "hello" :token "wrong" :schemaVersion 1
+                     :client "ert" :seq 41))
+        (should (gmacs-test-server--ws-wait-type state "error"))
+        (let ((reply (gmacs-test-server--ws-find state "error")))
+          (should (equal "bad-token" (plist-get reply :code)))
+          (should (eq t (plist-get reply :fatal)))
+          (should (equal 41 (plist-get reply :seq))))))
+    (ert-info ("schema-mismatch")
+      (gmacs-test-server--with-ws (state)
+        (should (gmacs-test-server--ws-wait-open state))
+        (gmacs-test-server--ws-send
+         state (list :type "hello" :token (gmacs-test-server-token)
+                     :schemaVersion 2 :client "ert" :seq 42))
+        (should (gmacs-test-server--ws-wait-type state "error"))
+        (let ((reply (gmacs-test-server--ws-find state "error")))
+          (should (equal "schema-mismatch" (plist-get reply :code)))
+          (should (eq t (plist-get reply :fatal)))
+          (should (equal 42 (plist-get reply :seq))))))
+    (ert-info ("a hello with no seq is refused with a null seq")
+      (gmacs-test-server--with-ws (state)
+        (should (gmacs-test-server--ws-wait-open state))
+        (gmacs-test-server--ws-send
+         state (list :type "hello" :token "wrong" :schemaVersion 1
+                     :client "ert"))
+        (should (gmacs-test-server--ws-wait-type state "error"))
+        (should (eq :null (plist-get (gmacs-test-server--ws-find state "error")
+                                     :seq)))))))
+
+(defun gmacs-test-server--raw-ws-connection ()
+  "Open a plain TCP connection to the WebSocket listener and return it."
+  (make-network-process :name "gmacs-test-ws-raw" :host "127.0.0.1"
+                        :service (gmacs-test-server--ws-port) :family 'ipv4
+                        :noquery t :buffer nil :coding 'binary
+                        :filter #'ignore :sentinel #'ignore))
+
+(ert-deftest gmacs-test-server-ws-unfinished-upgrade-has-a-deadline ()
+  "A connection that never completes its upgrade request is closed.
+The hello deadline starts only once the upgrade is complete, so a peer
+that sends half a header block, or nothing at all, would otherwise hold
+a descriptor on the WebSocket listener for as long as it liked.  Both
+are closed after `gmacs-hello-timeout', and not straight away."
+  (gmacs-test-require-api 'gmacs-server-stop)
+  (let ((gmacs-hello-timeout 0.5))
+    (gmacs-test-server--with-quiet-server
+      (let ((partial nil) (silent nil))
+        (unwind-protect
+            (let ((opened (float-time)))
+              (setq partial (gmacs-test-server--raw-ws-connection))
+              (setq silent (gmacs-test-server--raw-ws-connection))
+              (process-send-string partial "GET / HTTP/1.1\r\nHost: x\r\n")
+              (gmacs-test-server--pump 0.15)
+              (ert-info ("still open before the deadline")
+                (should (process-live-p partial))
+                (should (process-live-p silent)))
+              (should (gmacs-test-server--wait-until
+                       (lambda () (and (not (process-live-p partial))
+                                       (not (process-live-p silent))))
+                       4.0))
+              (should (>= (- (float-time) opened) 0.35))
+              (ert-info ("nothing is left waiting")
+                (should-not (symbol-value 'gmacs--ws-upgrading))
+                (should-not (gmacs-test-server--gmacs-timers))))
+          (when (processp partial) (delete-process partial))
+          (when (processp silent) (delete-process silent))))
+      (ert-info ("a client that upgrades and says hello is not affected")
+        (gmacs-test-server--with-ws (state)
+          (gmacs-test-server--authenticated-client state)
+          (gmacs-test-server--pump 1.2)
+          (should-not (gmacs-test-server--ws-closed-p state))))))
+  (ert-info ("stop leaves no deadline and no watcher behind")
+    (gmacs-test-server--with-patient-server
+      (let ((raw (gmacs-test-server--raw-ws-connection)))
+        (unwind-protect
+            (progn
+              (gmacs-test-server--pump 0.15)
+              (should (symbol-value 'gmacs--ws-upgrading))
+              (gmacs-test-call 'gmacs-server-stop)
+              (should-not (symbol-value 'gmacs--ws-upgrading))
+              (should-not (gmacs-test-server--gmacs-timers))
+              (should-not (memq 'gmacs--ws-watch-accepts
+                                (get-variable-watchers
+                                 'websocket-server-websockets))))
+          (delete-process raw))))))
+
+(ert-deftest gmacs-test-server-ws-upgrade-request-size-is-capped ()
+  "An upgrade request longer than `gmacs-http-max-header-bytes' is closed.
+The websocket library keeps everything an unfinished request sends; the
+WebSocket listener applies the cap the HTTP listener already has."
+  (gmacs-test-server--with-patient-server
+    (let ((raw (gmacs-test-server--raw-ws-connection)))
+      (unwind-protect
+          (progn
+            (process-send-string
+             raw (concat "GET / HTTP/1.1\r\nHost: x\r\nX-Pad: "
+                         (make-string (* 2 (symbol-value
+                                            'gmacs-http-max-header-bytes))
+                                      ?a)))
+            (should (gmacs-test-server--wait-until
+                     (lambda () (not (process-live-p raw))) 4.0)))
+        (delete-process raw)))))
 
 (provide 'gmacs-test-server)
 

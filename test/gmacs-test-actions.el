@@ -689,8 +689,11 @@ elisp-side `gmacs-actions-palette'."
                                            (plist-get a :label) why))))
                         actions)))))))
 
-(defmacro gmacs-test-actions--define-fixture-tests (fixture)
-  "Define the harvest, coverage, describe and bar tests for FIXTURE."
+(defmacro gmacs-test-actions--define-fixture-tests (fixture &optional library)
+  "Define the harvest, coverage, describe and bar tests for FIXTURE.
+With LIBRARY, each test first fails unless that library is installed
+\(`gmacs-test-require-library'), since FIXTURE cannot be replayed with
+its keymaps without it."
   (let ((checks '((harvest . "the harvest matches the active keymaps")
                   (coverage . "every harvested command is in bar or palette")
                   (describe . "bindings, docs and destructive flags resolve")
@@ -703,6 +706,7 @@ elisp-side `gmacs-actions-palette'."
                  ()
                ,(format "Fixture %s: %s (API.org 10.6, TESTING.org 7)."
                         fixture (cdr check))
+               ,@(and library `((gmacs-test-require-library ,library)))
                (,(intern (format "gmacs-test-actions--check-%s" (car check)))
                 ,fixture)))
           checks))))
@@ -710,8 +714,10 @@ elisp-side `gmacs-actions-palette'."
 (gmacs-test-actions--define-fixture-tests "org-basic")
 (gmacs-test-actions--define-fixture-tests "elisp-source")
 (gmacs-test-actions--define-fixture-tests "tabulated-packages")
-(when (locate-library "magit")
-  (gmacs-test-actions--define-fixture-tests "magit-status"))
+;; Replaying magit-status needs magit's own keymaps.  The tests are
+;; defined whether or not magit is installed and fail without it:
+;; leaving them undefined would be a skip that no summary counts.
+(gmacs-test-actions--define-fixture-tests "magit-status" "magit")
 
 ;;;; Constructed-keymap tests: harvest
 
@@ -1533,25 +1539,32 @@ action must carry exactly what that lookup returned."
 DIRECTORY is a fresh temporary directory, removed afterwards with every
 buffer visiting a file in it.  `browse-url' is replaced by a stub that
 only records its argument; BROWSED is a function returning the URLs it
-was given, oldest first.  Window configuration is restored."
-  (let* ((directory (file-name-as-directory
-                     (file-truename
-                      (make-temp-file "gmacs-test-actions-links-" t))))
-         (urls nil)
-         (existing (buffer-list)))
-    (unwind-protect
-        (save-window-excursion
-          (cl-letf (((symbol-function 'browse-url)
-                     (lambda (url &rest _) (push url urls) 'browsed)))
-            (funcall fn directory (lambda () (reverse urls)))))
-      (dolist (buffer (buffer-list))
-        (when (and (not (memq buffer existing))
-                   (buffer-file-name buffer)
-                   (string-prefix-p directory
-                                    (file-truename (buffer-file-name buffer))))
-          (with-current-buffer buffer (set-buffer-modified-p nil))
-          (gmacs-test--kill-buffer-quietly buffer)))
-      (delete-directory directory t))))
+was given, oldest first.  Window configuration is restored.
+
+The whole call, cleanup included, runs inside
+`gmacs-test-without-user-hooks': following a link visits files and
+enters major modes, and with the user's hooks live that started a spell
+checker and put the temporary file on the recent-files list."
+  (gmacs-test-without-user-hooks
+    (let* ((directory (file-name-as-directory
+                       (file-truename
+                        (make-temp-file "gmacs-test-actions-links-" t))))
+           (urls nil)
+           (existing (buffer-list)))
+      (unwind-protect
+          (save-window-excursion
+            (cl-letf (((symbol-function 'browse-url)
+                       (lambda (url &rest _) (push url urls) 'browsed)))
+              (funcall fn directory (lambda () (reverse urls)))))
+        (dolist (buffer (buffer-list))
+          (when (and (not (memq buffer existing))
+                     (buffer-file-name buffer)
+                     (string-prefix-p directory
+                                      (file-truename
+                                       (buffer-file-name buffer))))
+            (with-current-buffer buffer (set-buffer-modified-p nil))
+            (gmacs-test--kill-buffer-quietly buffer)))
+        (delete-directory directory t)))))
 
 (defun gmacs-test-actions--follow (buffer link &optional pos)
   "Invoke `gmacs-follow-link' on LINK in BUFFER at POS, as the browser does."
@@ -1932,6 +1945,143 @@ untouched."
                (should (equal "command-denied" (plist-get reply :code))))))
           (should (equal text (with-current-buffer via (buffer-string)))))
       (gmacs-test--kill-buffer-quietly via))))
+
+;;;; Commands that wait for a key without a minibuffer prompt
+;;
+;; Regression: `read-event', `read-key-sequence', `recursive-edit' and the
+;; interactive code "k" never reach `minibuffer-setup-hook', so they used
+;; to hold the daemon for the whole `gmacs--actions-run-timeout'.
+
+(defvar gmacs--actions-run-timeout)
+(defvar gmacs--actions-input-timeout)
+
+(defun gmacs-test-actions--read-event ()
+  "Wait for an event, as `quoted-insert' does."
+  (interactive)
+  (read-event))
+
+(defun gmacs-test-actions--read-key-sequence ()
+  "Wait for a key sequence, as `describe-key' does."
+  (interactive)
+  (read-key-sequence nil))
+
+(defun gmacs-test-actions--read-key-code (key)
+  "Wait for KEY through the interactive code, which reads from C."
+  (interactive "k")
+  key)
+
+(defun gmacs-test-actions--sit ()
+  "Pause in timed waits, which end by themselves."
+  (interactive)
+  (dotimes (_ 4) (sit-for 0.15))
+  (read-event nil nil 0.3)
+  'sat)
+
+(defun gmacs-test-actions--await-process ()
+  "Wait for a subprocess to end, which needs no key."
+  (interactive)
+  (let ((process (start-process "gmacs-test-sleep" nil "sleep" "0.7")))
+    (set-process-query-on-exit-flag process nil)
+    (while (process-live-p process)
+      (accept-process-output process 0.25))
+    'awaited))
+
+(defun gmacs-test-actions--invoke-timed (command frame-usable)
+  "Invoke COMMAND in a scratch buffer; return (RESULT . SECONDS).
+FRAME-USABLE says whether an Emacs frame is taken to be on screen.  The
+run timeout is cut to 8 seconds so a regression fails instead of hanging
+for minutes.  Callers tell which bound ended the command by its message,
+not by the clock: an idle timer of the host Emacs may run during the
+wait and stretch it."
+  (let ((buffer (generate-new-buffer " *gmacs-test-actions-key*"))
+        (depth (recursion-depth))
+        (gmacs--actions-run-timeout 8))
+    (unwind-protect
+        (cl-letf (((symbol-function 'gmacs--actions-frame-usable-p)
+                   (lambda (_frame) frame-usable)))
+          (let* ((start (float-time))
+                 (result (gmacs-actions-invoke buffer command nil nil)))
+            (should (= depth (recursion-depth)))
+            (cons result (- (float-time) start))))
+      (gmacs-test--kill-buffer-quietly buffer))))
+
+(ert-deftest gmacs-test-actions-invoke-key-wait-refused-at-once ()
+  "A command waiting for a key with no Emacs frame fails at once.
+It must not sit until the run timeout: nothing else runs on the daemon's
+thread meanwhile.  The reply is \"command-failed\" and names the cause."
+  (dolist (command '(gmacs-test-actions--read-event
+                     gmacs-test-actions--read-key-sequence
+                     gmacs-test-actions--read-key-code
+                     quoted-insert describe-key recursive-edit))
+    (ert-info ((symbol-name command) :prefix "command: ")
+      (let* ((outcome (gmacs-test-actions--invoke-timed command nil))
+             (failure (plist-get (car outcome) :error)))
+        (should (equal "command-failed" (plist-get failure :code)))
+        (should (string-match-p "waits for a key"
+                                (plist-get failure :message)))
+        (should (equal (symbol-name command) (plist-get failure :detail)))))))
+
+(ert-deftest gmacs-test-actions-invoke-key-wait-refused-when-advised ()
+  "Advice on a key-reading primitive does not hide the wait for a key.
+Configurations commonly advise `read-event' and `read-key-sequence'."
+  (let ((advice (lambda (original &rest args) (apply original args))))
+    (unwind-protect
+        (progn
+          (advice-add 'read-event :around advice)
+          (advice-add 'read-key-sequence :around advice)
+          (dolist (command '(gmacs-test-actions--read-event
+                             gmacs-test-actions--read-key-sequence))
+            (ert-info ((symbol-name command) :prefix "command: ")
+              (let* ((outcome (gmacs-test-actions--invoke-timed command nil))
+                     (failure (plist-get (car outcome) :error)))
+                (should (string-match-p "waits for a key"
+                                        (plist-get failure :message))))))
+          ;; A timed wait through the same advice still ends by itself.
+          (should (equal '(:ok sat)
+                         (car (gmacs-test-actions--invoke-timed
+                               'gmacs-test-actions--sit nil)))))
+      (advice-remove 'read-event advice)
+      (advice-remove 'read-key-sequence advice))))
+
+(ert-deftest gmacs-test-actions-invoke-key-wait-bounded-with-frame ()
+  "With an Emacs frame on screen a wait for a key gets the input timeout.
+The person may answer there, so it is not refused at once, but it is cut
+off after `gmacs--actions-input-timeout' seconds, not the run timeout."
+  (let* ((gmacs--actions-input-timeout 1)
+         (outcome (gmacs-test-actions--invoke-timed
+                   'gmacs-test-actions--read-event t))
+         (failure (plist-get (car outcome) :error)))
+    (should (>= (cdr outcome) 0.9))
+    (should (equal "command-failed" (plist-get failure :code)))
+    (should (string-match-p "waited too long" (plist-get failure :message)))))
+
+(ert-deftest gmacs-test-actions-invoke-timed-waits-left-alone ()
+  "Waits that end by themselves are not mistaken for a wait for a key.
+`sit-for', a `read-event' with a timeout and a wait for a subprocess all
+run to completion with no Emacs frame on screen."
+  (let ((outcome (gmacs-test-actions--invoke-timed
+                  'gmacs-test-actions--sit nil)))
+    (should (equal '(:ok sat) (car outcome))))
+  (let ((outcome (gmacs-test-actions--invoke-timed
+                  'gmacs-test-actions--await-process nil)))
+    (should (equal '(:ok awaited) (car outcome)))))
+
+(ert-deftest gmacs-test-actions-invoke-stops-macro-recording ()
+  "A command that starts recording a keyboard macro is undone and reported.
+Browser gestures never pass through the command loop, so the recording
+would capture nothing and leave `defining-kbd-macro' set in the daemon."
+  (let ((before defining-kbd-macro))
+    (unwind-protect
+        (progn
+          (setq defining-kbd-macro nil)
+          (let* ((outcome (gmacs-test-actions--invoke-timed
+                           'kmacro-start-macro nil))
+                 (failure (plist-get (car outcome) :error)))
+            (should-not defining-kbd-macro)
+            (should (equal "command-failed" (plist-get failure :code)))
+            (should (equal "kmacro-start-macro"
+                           (plist-get failure :detail)))))
+      (setq defining-kbd-macro before))))
 
 (provide 'gmacs-test-actions)
 

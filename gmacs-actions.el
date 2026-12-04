@@ -57,8 +57,8 @@
 ;;   command such as scrolling gets a temporary one), carries
 ;;   `last-command' from one invocation in a buffer to the next, makes
 ;;   one gesture one undo step, and never blocks the daemon unboundedly:
-;;   a command that prompts with no Emacs frame on screen to answer in is
-;;   refused at once, a prompt is cut off after
+;;   a command that prompts or waits for a key with no Emacs frame on
+;;   screen to answer in is refused at once, a prompt is cut off after
 ;;   `gmacs--actions-input-timeout' seconds, and any run after
 ;;   `gmacs--actions-run-timeout'.
 ;;
@@ -139,9 +139,27 @@ must be bounded.  Work that does not prompt is not held to it.")
 
 (defconst gmacs--actions-run-timeout 300
   "Seconds a browser-invoked command may run in all before it is stopped.
-The outer bound for work that never opens a minibuffer prompt, such as a
-long `accept-process-output' loop or a `read-event' wait, which
-`gmacs--actions-input-timeout' cannot see.")
+The outer bound for work that never waits for input, such as a long
+`accept-process-output' loop or a loop of timed `sit-for' calls, which
+neither `gmacs--actions-prompt-guard' nor `gmacs--actions-key-guard'
+can see.")
+
+(defconst gmacs--actions-key-poll 0.2
+  "Seconds between checks for a browser-invoked command waiting on a key.
+`gmacs--actions-key-guard' runs this often while a command waits, and
+not at all while it computes, since timers only run during a wait.")
+
+(defconst gmacs--actions-timed-key-readers
+  '(read-event read-char read-char-exclusive)
+  "Functions that wait for a key unless their third argument, SECONDS, is set.")
+
+(defconst gmacs--actions-key-readers
+  '(read-key-sequence read-key-sequence-vector recursive-edit
+    call-interactively)
+  "Functions that wait for a key, with no timeout, when timers run in them.
+`call-interactively' is here for the interactive codes that read a key
+from C, such as \"k\" and \"c\".  Minibuffer readers are not: their
+prompts are bounded by `gmacs--actions-prompt-guard'.")
 
 (defconst gmacs--actions-file-link-types
   '("file" "file+emacs")
@@ -204,7 +222,8 @@ Its value is the catch tag the prompt guard throws to.")
 
 (defvar gmacs--actions-prompt-timer nil
   "The timer bounding the current invocation's wait for an answer, or nil.
-Armed by `gmacs--actions-prompt-guard' at the first prompt.")
+Armed by `gmacs--actions-prompt-guard' at the first prompt, or by
+`gmacs--actions-key-guard' at the first wait for a key.")
 
 (defvar gmacs--actions-label-cache (make-hash-table :test 'eq)
   "Command symbol to the label humanised from its name.
@@ -1272,6 +1291,54 @@ prompt on a daemon would wait forever and wedge every client."
                 (run-with-timer gmacs--actions-input-timeout nil
                                 #'gmacs--actions-prompt-expired tag)))))))
 
+(defun gmacs--actions-key-wait-p ()
+  "Return non-nil when the running timer interrupted a wait for a key.
+Called from a timer function.  The wait is the innermost function call
+below `timer-event-handler', named by its symbol or, when advice calls
+the primitive, by the subr itself.  It is a wait for a key when that is one of
+the functions of `gmacs--actions-key-readers' and, for those taking a
+SECONDS argument, that argument is nil: a wait with a timeout, which is
+how `sit-for' pauses, ends by itself.  `waiting-for-user-input-p' alone
+does not settle it, since it also holds while `input-pending-p' or a
+redisplay runs timers under a caller that itself waits for input."
+  (let ((below nil) (waiting nil))
+    (catch 'found
+      (mapbacktrace
+       (lambda (evald function args _flags)
+         (cond ((and below evald)
+                ;; Advice calls the primitive as a bare subr object.
+                (when (subrp function)
+                  (setq function (intern-soft (subr-name function))))
+                (setq waiting
+                      (cond ((memq function gmacs--actions-timed-key-readers)
+                             (null (nth 2 args)))
+                            ((memq function gmacs--actions-key-readers) t)))
+                (throw 'found nil))
+               ((eq function 'timer-event-handler)
+                (setq below t))))))
+    (and waiting (waiting-for-user-input-p) t)))
+
+(defun gmacs--actions-key-guard (tag)
+  "Bound a browser-invoked command's wait for a key; TAG is its catch tag.
+Run every `gmacs--actions-key-poll' seconds while the invocation with
+that TAG waits.  `gmacs--actions-prompt-guard' only sees prompts that
+enter the minibuffer; `read-event', `read-key-sequence', `recursive-edit'
+and their kin wait for keys without one.  With no Emacs frame on screen
+no key can ever arrive, so such a wait is refused at once; otherwise the
+first one arms the same `gmacs--actions-input-timeout' second timer a
+prompt does.  A wait with a timeout of its own, as in `sit-for', and a
+wait for a subprocess are left alone.  Inert for any other invocation,
+so the timer never signals."
+  (when (and gmacs--actions-invoking
+             (eq gmacs--actions-invoking tag)
+             (gmacs--actions-key-wait-p))
+    (if (not (gmacs--actions-frame-usable-p (selected-frame)))
+        (throw tag 'keyless)
+      (unless gmacs--actions-prompt-timer
+        (setq gmacs--actions-prompt-timer
+              (run-with-timer gmacs--actions-input-timeout nil
+                              #'gmacs--actions-prompt-expired tag))))))
+
 (defun gmacs--actions-failure (code message detail)
   "Return the `:error' result with CODE, MESSAGE and DETAIL, and log it.
 A nil DETAIL becomes `:null', as API.org section 3.3 requires."
@@ -1319,20 +1386,28 @@ since, since then that command is no longer the one just before."
 Return (:ok VALUE), or the symbol `escaped' when COMMAND threw to
 `top-level' or `exit' -- `top-level', `exit-minibuffer' and the like --
 which would otherwise unwind past `gmacs-actions-invoke' and its caller
-without a reply."
-  (let ((escaped t) (value nil))
+without a reply, or the symbol `recording' when COMMAND started
+recording a keyboard macro, which is stopped again: a macro records keys
+read by the command loop, and browser gestures never pass through it."
+  (let ((escaped t) (value nil) (recording defining-kbd-macro))
     (catch 'exit
       (catch 'top-level
         (setq value (if args (apply command args) (call-interactively command)))
         (setq escaped nil)))
-    (if escaped 'escaped (list :ok value))))
+    (cond (escaped 'escaped)
+          ((and defining-kbd-macro (not recording))
+           (setq defining-kbd-macro nil)
+           (force-mode-line-update t)
+           'recording)
+          (t (list :ok value)))))
 
 (defun gmacs--actions-call (command args label)
   "Run COMMAND with ARGS in the current buffer, at point.
 LABEL names the gesture in messages.  Return (:ok VALUE) or an `:error'
 result for a signal, a quit, a throw out of the command, an unanswerable
-prompt, a prompt left unanswered for `gmacs--actions-input-timeout'
-seconds, or a run longer than `gmacs--actions-run-timeout' seconds.
+prompt or wait for a key, either left unanswered for
+`gmacs--actions-input-timeout' seconds, a keyboard macro left recording,
+or a run longer than `gmacs--actions-run-timeout' seconds.
 `last-command' is the command this buffer's previous invocation ran,
 when nothing has happened in the buffer since."
   (let* ((buffer (current-buffer))
@@ -1344,7 +1419,10 @@ when nothing has happened in the buffer since."
     (setq outcome
           (catch tag
             (let ((gmacs--actions-invoking tag)
-                  (gmacs--actions-prompt-timer nil))
+                  (gmacs--actions-prompt-timer nil)
+                  (key-timer (run-with-timer
+                              gmacs--actions-key-poll gmacs--actions-key-poll
+                              #'gmacs--actions-key-guard tag)))
               (unwind-protect
                   (condition-case err
                       (let ((this-command command)
@@ -1362,6 +1440,7 @@ when nothing has happened in the buffer since."
                         (format "%s did not complete: %s" label
                                 (error-message-string err)))
                       (symbol-name command))))
+                (cancel-timer key-timer)
                 (when (timerp gmacs--actions-prompt-timer)
                   (cancel-timer gmacs--actions-prompt-timer))))))
     (when (buffer-live-p buffer)
@@ -1373,6 +1452,18 @@ when nothing has happened in the buffer since."
        (gmacs--actions-failure
         "command-failed"
         (format "%s needs an answer typed into Emacs, and no Emacs window is open to ask it in."
+                label)
+        (symbol-name command)))
+      ('keyless
+       (gmacs--actions-failure
+        "command-failed"
+        (format "%s waits for a key typed into Emacs, and no Emacs window is open to type it in."
+                label)
+        (symbol-name command)))
+      ('recording
+       (gmacs--actions-failure
+        "command-failed"
+        (format "%s records keys typed into Emacs, which the browser cannot supply, so the recording was stopped."
                 label)
         (symbol-name command)))
       ('timeout
@@ -1543,9 +1634,11 @@ clicks of Undo or of a cycling command continue as repeated keys do.
 Undo boundaries before and after make one gesture one undo step.
 
 A signal, quit or throw to `top-level' inside COMMAND becomes
-\"command-failed\"; so does a prompt when no Emacs frame is on screen to
-answer it in, a prompt left unanswered for `gmacs--actions-input-timeout'
-seconds, and a run longer than `gmacs--actions-run-timeout' seconds.
+\"command-failed\"; so does a prompt or a wait for a key when no Emacs
+frame is on screen to answer it in, either left unanswered for
+`gmacs--actions-input-timeout' seconds, a command that leaves a keyboard
+macro recording, and a run longer than `gmacs--actions-run-timeout'
+seconds.
 Following a link to a file on another machine outside Advanced mode is
 \"advanced-only\"; malformed ARGS are \"internal\"."
   (let ((result (gmacs-safely (format "invoking %s" command)
