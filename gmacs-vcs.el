@@ -40,13 +40,18 @@
 ;; `bound-and-true-p', and on a machine without magit the magit extractor
 ;; simply never claims.
 ;;
-;; Content accounting (invariant I2).  A diff node does not carry the text
-;; of file headers, hunk headers or the +/- markers as node text: they are
-;; represented structurally (:path, :status, :header, :kind).  The diff
-;; extractor therefore records exactly those buffer ranges with
-;; `gmacs-record-opaque-range', so `gmacs-test-no-content-loss' can tell a
-;; structurally represented header from lost text.  Every other character
-;; of the region is node text.
+;; Content accounting (invariant I2) -- a contract gap.  A diff node does
+;; not carry the text of file headers, hunk headers or the +/- markers as
+;; node text: they are represented structurally (:path, :status, :header,
+;; :kind), and `gmacs-node-text' (API.org 4.8) does not emit those fields.
+;; API.org 4.8 defines `gmacs-record-opaque-range' only for html nodes, so
+;; strictly the contract has no way to account for diff structure.  Until
+;; the contract owner either makes `gmacs-node-text' emit :path and
+;; :header or extends 4.8 to diff structural ranges, the diff extractor
+;; records exactly those header lines and marker columns as opaque, so
+;; `gmacs-test-no-content-loss' can tell a structurally represented header
+;; from lost text.  Every other character of the region is node text.
+;; This is a recorded deviation, not settled behaviour.
 ;;
 ;; Git is run through `process-file' with an explicit argument list, never
 ;; a shell string, inside `with-timeout' (`gmacs-vcs-git-timeout', 5.0
@@ -55,18 +60,24 @@
 ;; `with-timeout' alone could not interrupt it; for a local directory the
 ;; call is therefore routed through a handler scoped to that one
 ;; `process-file' call, which runs git asynchronously and kills it at the
-;; deadline (see `gmacs--vcs-process-file-handler').  Results are cached
-;; for a minute per directory, because the magit extractor runs on every
-;; render, and a repository where git is slow is skipped by the render
-;; path for ten minutes.
+;; deadline (see `gmacs--vcs-process-file-handler').  Successful results
+;; are cached for a minute per directory; a failed git run (timeout,
+;; oversized output) is never cached.  The chart pass of one render shares
+;; a single deadline, so it costs at most one `gmacs-vcs-git-timeout', and
+;; a repository where git is slow is skipped by the render path for ten
+;; minutes.
 ;;
-;; DESIGN.org section 12 gate (API.org 10.10).  The user's instruction to
-;; finish the entire project is treated as approval of the section 12
-;; chart definition, so chart emission into the magit-status view model
-;; is enabled by default.  The gate is the single internal variable
-;; `gmacs--vcs-charts-enabled'; setting it to nil restores the pre-approval
-;; behaviour exactly.  Charts are emitted only for a live magit buffer in a
-;; local repository, never for a replayed fixture.
+;; Paths that are not valid UTF-8 never reach a node as raw bytes: git's
+;; quoted form is kept instead, so every model stays serialisable.
+;;
+;; DESIGN.org section 12 gate (API.org 10.10).  Section 12 is still pending
+;; user approval (VERIFICATION.org), so no chart is emitted into a default
+;; view model: the chart functions exist and are callable, but the magit
+;; extractor emits charts only when the internal variable
+;; `gmacs--vcs-charts-enabled' is non-nil, and it defaults to nil.  Turn it
+;; on only once section 12 is approved and API.org 10.10 and 12 are
+;; revised accordingly.  Even then charts are emitted only for a live
+;; magit buffer in a local repository, never for a replayed fixture.
 
 ;;; Code:
 
@@ -94,14 +105,18 @@
 
 ;;;; Internal configuration
 
-(defvar gmacs--vcs-charts-enabled t
+(defvar gmacs--vcs-charts-enabled nil
   "Non-nil means the magit-status view model carries git-log charts.
-This is the DESIGN.org section 12 gate of API.org 10.10.  It defaults
-to t because the user's instruction to finish the entire project is
-treated as approval of the section 12 definition; nil restores the
-pre-approval behaviour, in which no default view model carries a chart.
-It is an internal variable rather than a `defcustom' because only
+This is the DESIGN.org section 12 gate of API.org 10.10: until section
+12 is approved no default view model carries a chart, so it is nil.  It
+is an internal variable rather than a `defcustom' because only
 gmacs-settings.el may define customization variables.")
+
+(defconst gmacs--vcs-root-id "r"
+  "The id of the root document node, the literal of API.org 4.5.")
+
+(defconst gmacs--vcs-chart-kinds '("bar" "line")
+  "The chart kinds of API.org 4.2.")
 
 (defconst gmacs--vcs-default-git-timeout 5.0
   "Seconds a git invocation may run when `gmacs-vcs-git-timeout' is unset.")
@@ -111,11 +126,10 @@ gmacs-settings.el may define customization variables.")
 Git is killed beyond this, so a pathological repository cannot make the
 daemon allocate without bound.")
 
-(defconst gmacs--vcs-churn-max-commits 500
-  "Most recent commits `gmacs-vcs-file-churn' reads.
-`git log --numstat' over a whole large history can take minutes; churn
-over the last thousand commits answers the same question in bounded
-time.")
+(defconst gmacs--vcs-max-path-line 4096
+  "Longest \"diff --git\" path field, in characters, that is parsed.
+Longer ones are left to the \"---\"/\"+++\" headers, which keeps the
+regexp matcher far from its backtracking limit.")
 
 (defconst gmacs--vcs-slow-backoff 600.0
   "Seconds the magit extractor skips charts for a repository after git timed out.
@@ -148,6 +162,18 @@ Keys are (FUNCTION DIRECTORY ARG); values are (TIME . NODE-OR-NIL).")
 
 (defvar gmacs--vcs-slow (make-hash-table :test 'equal)
   "Directories where git last timed out, mapped to the `float-time' it did.")
+
+(defvar gmacs--vcs-git-failed nil
+  "Set to non-nil by `gmacs--vcs-git' when git could not give an answer.
+That is a timeout, oversized output, a missing git or an error, as
+opposed to git answering with a non-zero exit.  `gmacs--vcs-cached'
+binds it around a computation and does not cache a result computed
+while it was set, so a transient failure is retried at the next call.")
+
+(defvar gmacs--vcs-pass-deadline nil
+  "The `float-time' by which the current chart pass must finish, or nil.
+Bound by `gmacs--vcs-repo-charts' so that the git runs of one render
+share one `gmacs-vcs-git-timeout' instead of each having their own.")
 
 (defun gmacs--vcs-git-timeout ()
   "Return the git timeout in seconds, a positive number."
@@ -241,19 +267,49 @@ line; an empty TEXT has no lines."
         (setq start (if newline (1+ newline) length))))
     (vconcat (nreverse lines))))
 
+(defun gmacs--vcs-raw-bytes-p (string)
+  "Return non-nil when STRING holds a raw-byte (eight-bit) character.
+Such a character is not Unicode, so no JSON encoder can carry it.  A
+unibyte STRING holding a byte above 127 counts too."
+  (and (stringp string)
+       (seq-some (lambda (char) (> char (max-char t)))
+                 (if (multibyte-string-p string)
+                     string
+                   (string-to-multibyte string)))))
+
+(defun gmacs--vcs-safe-string (string)
+  "Return STRING with every raw-byte character written as a \\ooo escape.
+Any other STRING, and any non-string, is returned unchanged.  Used for
+the fields a node carries that are not source text (paths, headers), so
+that a non-UTF-8 name can never make a model unserialisable."
+  (if (and (stringp string) (gmacs--vcs-raw-bytes-p string))
+      (mapconcat (lambda (char)
+                   (if (> char (max-char t))
+                       (format "\\%03o" (- char #x3fff00))
+                     (char-to-string char)))
+                 (if (multibyte-string-p string)
+                     string
+                   (string-to-multibyte string))
+                 "")
+    string))
+
 (defun gmacs--vcs-unquote-path (path)
   "Return PATH with git's C-style quoting removed.
 A quoted path is read as an elisp string literal, which never evaluates
-anything, and its octal escapes are decoded as UTF-8."
+anything, and its octal escapes are decoded as UTF-8.  When they are not
+valid UTF-8 (a Latin-1 file name, say) PATH is returned still quoted,
+because a raw byte cannot be carried by a node."
   (if (and (>= (length path) 2)
            (eq (aref path 0) ?\")
            (eq (aref path (1- (length path))) ?\"))
       (condition-case nil
-          (let ((value (car (read-from-string path))))
-            (if (stringp value)
-                (if (multibyte-string-p value)
-                    value
-                  (decode-coding-string value 'utf-8))
+          (let* ((value (car (read-from-string path)))
+                 (decoded (and (stringp value)
+                               (if (multibyte-string-p value)
+                                   value
+                                 (decode-coding-string value 'utf-8)))))
+            (if (and decoded (not (gmacs--vcs-raw-bytes-p decoded)))
+                decoded
               path))
         (error path))
     path))
@@ -270,31 +326,39 @@ A trailing tab-separated timestamp is dropped, quoting is removed, and
     (if (or (string-empty-p path) (equal path "/dev/null")) nil path)))
 
 (defun gmacs--vcs-strip-prefix (path)
-  "Return PATH without a git one-letter prefix such as \"a/\" or \"b/\"."
-  (if (and (stringp path) (string-match "\\`[a-z]/" path))
-      (substring path 2)
-    path))
+  "Return PATH without a git one-letter prefix such as \"a/\" or \"b/\".
+A path still in git's quoted form (not valid UTF-8) loses the prefix
+inside its quotes."
+  (cond ((not (stringp path)) path)
+        ((string-match "\\`[a-z]/" path) (substring path 2))
+        ((string-match "\\`\"[a-z]/" path) (concat "\"" (substring path 3)))
+        (t path)))
 
 (defun gmacs--vcs-git-line-paths (rest)
   "Return (OLD . NEW) parsed from REST of a \"diff --git\" line, or nil.
-Handles quoted paths and the symmetric unquoted \"a/P b/P\" form."
-  (cond
-   ((string-match "\\`\\(\"\\(?:[^\"\\]\\|\\\\.\\)*\"\\|[^ ]+\\) \\(\".*\"\\|.+\\)\\'"
-                  rest)
-    (let ((old (match-string 1 rest))
-          (new (match-string 2 rest))
-          (length (length rest)))
-      ;; Unquoted paths may contain spaces; prefer the symmetric split.
-      (when (and (not (eq (aref rest 0) ?\"))
-                 (cl-oddp length)
-                 (eq (aref rest (/ length 2)) ?\s))
-        (let ((left (substring rest 0 (/ length 2)))
-              (right (substring rest (1+ (/ length 2)))))
-          (when (equal (gmacs--vcs-strip-prefix left)
-                       (gmacs--vcs-strip-prefix right))
-            (setq old left new right))))
-      (cons (gmacs--vcs-unquote-path old) (gmacs--vcs-unquote-path new))))
-   (t nil)))
+Handles quoted paths and the symmetric unquoted \"a/P b/P\" form.  A
+REST longer than `gmacs--vcs-max-path-line' is not parsed, and nil is
+returned, so the regexp matcher can never overflow its stack; the file's
+\"---\"/\"+++\" headers still name it."
+  (when (and (stringp rest) (<= (length rest) gmacs--vcs-max-path-line))
+    (condition-case nil
+        (when (string-match
+               "\\`\\(\"\\(?:[^\"\\]\\|\\\\.\\)*\"\\|[^ ]+\\) \\(\".*\"\\|.+\\)\\'"
+               rest)
+          (let ((old (match-string 1 rest))
+                (new (match-string 2 rest))
+                (length (length rest)))
+            ;; Unquoted paths may contain spaces; prefer the symmetric split.
+            (when (and (not (eq (aref rest 0) ?\"))
+                       (cl-oddp length)
+                       (eq (aref rest (/ length 2)) ?\s))
+              (let ((left (substring rest 0 (/ length 2)))
+                    (right (substring rest (1+ (/ length 2)))))
+                (when (equal (gmacs--vcs-strip-prefix left)
+                             (gmacs--vcs-strip-prefix right))
+                  (setq old left new right))))
+            (cons (gmacs--vcs-unquote-path old) (gmacs--vcs-unquote-path new))))
+      (error nil))))
 
 (defun gmacs--vcs-new-file (offset)
   "Return a fresh mutable file record starting at OFFSET."
@@ -370,13 +434,22 @@ offsets covering the header lines and +/- markers that the file
 records represent structurally rather than as text.
 
 CONTEXT-PATH names the file that hunks appearing before any file header
-belong to; it is used when TEXT starts in the middle of a file."
+belong to; it is used when TEXT starts in the middle of a file.  A hunk
+that appears after a file was closed by an unparsed line belongs to that
+file instead.
+
+Hunk membership follows the hunk's own line counts, with two repairs for
+counts that are wrong (hand-edited or tool-generated patches): +, - and
+space lines after an exhausted hunk still belong to it, and a
+\"---\"/\"+++\"/\"@@\" triple that the remaining counts cannot be
+consumed by starts a new file rather than being swallowed as body."
   (let* ((lines (gmacs--vcs-split-lines text))
          (count (length lines))
          (segments nil)
          (opaque nil)
          (file nil)
          (hunk nil)
+         (last-path nil)
          (old-left 0) (new-left 0)
          (old-line 0) (new-line 0)
          (i 0))
@@ -395,6 +468,9 @@ belong to; it is used when TEXT starts in the middle of a file."
            (close-hunk)
            (when file
              (plist-put file :hunks (nreverse (plist-get file :hunks)))
+             (let ((path (plist-get (gmacs--vcs-file-paths file) :path)))
+               (setq last-path (and (stringp path) (not (string-empty-p path))
+                                    path)))
              (push (cons 'file file) segments)
              (setq file nil)))
          (start-file (n)
@@ -412,6 +488,15 @@ belong to; it is used when TEXT starts in the middle of a file."
            (and (< (1+ n) count)
                 (string-prefix-p "--- " (line-at n))
                 (string-prefix-p "+++ " (line-at (1+ n)))))
+         (file-header-in-hunk-p (n)
+           ;; Inside a hunk whose counts are not yet exhausted, a
+           ;; "---"/"+++" pair followed by a hunk header is a new file
+           ;; unless consuming the pair as body would exactly finish the
+           ;; hunk (a removed "-- x" and an added "++ y" as its last lines).
+           (and (minus-plus-pair-p n)
+                (< (+ n 2) count)
+                (string-prefix-p "@@ -" (line-at (+ n 2)))
+                (not (and (= old-left 1) (= new-left 1)))))
          (try-hunk-header (n)
            (let ((line (line-at n)))
              (when (string-match gmacs--vcs-hunk-header-regexp line)
@@ -424,7 +509,7 @@ belong to; it is used when TEXT starts in the middle of a file."
                  (close-hunk)
                  (unless file
                    (setq file (gmacs--vcs-new-file (car (aref lines n))))
-                   (plist-put file :plus context-path))
+                   (plist-put file :plus (or last-path context-path)))
                  (setq hunk (list :offset (car (aref lines n))
                                   :header (clean line)
                                   :old-start os :old-count oc
@@ -446,6 +531,7 @@ belong to; it is used when TEXT starts in the middle of a file."
                  (cond
                   ((string-prefix-p "\\" line)
                    (add-line i "context" nil nil nil line) t)
+                  ((file-header-in-hunk-p i) nil)
                   ((and (string-prefix-p "-" line) (> old-left 0))
                    (add-line i "removed" t old-line nil (substring line 1))
                    (setq old-left (1- old-left) old-line (1+ old-line)) t)
@@ -490,6 +576,17 @@ belong to; it is used when TEXT starts in the middle of a file."
             (plist-put file :plus-seen t)
             (opaque-line i))
            ((try-hunk-header i))
+           ;; A hunk whose counts were too small: its extra +, - and space
+           ;; lines still belong to it.  A mail signature ("-- ") does not.
+           ((and hunk (not (string-match-p "\\`-- ?\r?\\'" line))
+                 (string-match-p "\\`[-+ ]" line))
+            (pcase (aref line 0)
+              (?- (add-line i "removed" t old-line nil (substring line 1))
+                  (setq old-line (1+ old-line)))
+              (?+ (add-line i "added" t nil new-line (substring line 1))
+                  (setq new-line (1+ new-line)))
+              (_ (add-line i "context" nil old-line new-line (substring line 1))
+                 (setq old-line (1+ old-line) new-line (1+ new-line)))))
            (t (setq consumed nil)))
           (unless consumed
             (text-line i))
@@ -502,7 +599,7 @@ belong to; it is used when TEXT starts in the middle of a file."
 START is the buffer position of the scanned text's first character, so
 a node's :pos is START plus its offset."
   (let* ((paths (gmacs--vcs-file-paths record))
-         (path (plist-get paths :path))
+         (path (gmacs--vcs-safe-string (plist-get paths :path)))
          (file-id (gmacs-make-id diff-id path))
          (hunks
           (mapcar
@@ -513,7 +610,7 @@ a node's :pos is START plus its offset."
                (gmacs-diff-hunk
                 :id hunk-id
                 :pos (+ start (plist-get hunk :offset))
-                :header (plist-get hunk :header)
+                :header (gmacs--vcs-safe-string (plist-get hunk :header))
                 :old-start (plist-get hunk :old-start)
                 :old-count (plist-get hunk :old-count)
                 :new-start (plist-get hunk :new-start)
@@ -534,7 +631,7 @@ a node's :pos is START plus its offset."
     (gmacs-diff-file :id file-id
                      :pos (+ start (plist-get record :offset))
                      :path path
-                     :old-path (plist-get paths :old-path)
+                     :old-path (gmacs--vcs-safe-string (plist-get paths :old-path))
                      :status (plist-get paths :status)
                      :hunks (vconcat hunks))))
 
@@ -656,7 +753,7 @@ rather than as node text (invariant I2)."
             (cl-flet ((flush ()
                         (when pending
                           (push (gmacs--vcs-build-diff (nreverse pending) start
-                                                       gmacs-root-id)
+                                                       gmacs--vcs-root-id)
                                 children)
                           (setq pending nil))))
               (dolist (segment (car scan))
@@ -665,11 +762,11 @@ rather than as node text (invariant I2)."
                   (flush)
                   (dolist (line (gmacs--vcs-lines (+ start (cadr segment))
                                                   (+ start (cddr segment))
-                                                  gmacs-root-id))
+                                                  gmacs--vcs-root-id))
                     (push line children))))
               (flush))
             (gmacs-extraction
-             :view (gmacs-node-document :id gmacs-root-id
+             :view (gmacs-node-document :id gmacs--vcs-root-id
                                         :pos start
                                         :children (vconcat (nreverse children)))
              :category "diff")))))))
@@ -797,7 +894,7 @@ section, and the lines up to the next such heading are its children."
               (finish)
               (let ((title (string-trim-right text)))
                 (setq current
-                      (list :id (gmacs-make-id gmacs-root-id title)
+                      (list :id (gmacs-make-id gmacs--vcs-root-id title)
                             :pos line-start :title title :children nil))))
              (current
               (dolist (line (gmacs--vcs-lines line-start line-end
@@ -805,7 +902,7 @@ section, and the lines up to the next such heading are its children."
                 (plist-put current :children
                            (cons line (plist-get current :children)))))
              (t
-              (dolist (line (gmacs--vcs-lines line-start line-end gmacs-root-id))
+              (dolist (line (gmacs--vcs-lines line-start line-end gmacs--vcs-root-id))
                 (push line nodes))))
             (setq previous-blank blank)
             (goto-char (min end (1+ line-end)))
@@ -888,15 +985,20 @@ not a git work tree.  A churn chart with no data is omitted."
              (stringp directory)
              (not (file-remote-p directory))
              (not (gmacs--vcs-slow-p directory)))
-    (let ((charts nil)
-          (started (float-time)))
-      (dolist (chart (prog1 (list (gmacs-vcs-commit-activity directory)
-                                  (gmacs-vcs-file-churn directory))
-                       ;; Charts that took more than a second to compute
-                       ;; would stall a render once a minute; back off.
-                       (when (> (- (float-time) started)
-                                gmacs--vcs-slow-render-seconds)
-                         (gmacs--vcs-mark-slow directory))))
+    (let* ((charts nil)
+           (started (float-time))
+           ;; One deadline for the whole pass, so a render costs at most
+           ;; one `gmacs-vcs-git-timeout' however many git runs it makes.
+           (gmacs--vcs-pass-deadline (+ started (gmacs--vcs-git-timeout)))
+           (activity (gmacs-vcs-commit-activity directory))
+           ;; A timeout above marks the repository slow; stop there.
+           (churn (and (not (gmacs--vcs-slow-p directory))
+                       (gmacs-vcs-file-churn directory))))
+      ;; Charts that took more than a second to compute would stall a
+      ;; render once a minute; back off.
+      (when (> (- (float-time) started) gmacs--vcs-slow-render-seconds)
+        (gmacs--vcs-mark-slow directory))
+      (dolist (chart (list activity churn))
         (when (and chart
                    (let ((series (plist-get chart :series)))
                      (and (> (length series) 0)
@@ -927,11 +1029,11 @@ content when the buffer is live and its repository is local."
                  (children (if root
                                (gmacs--vcs-magit-nodes
                                 start end (gmacs--vcs-slot root 'children)
-                                gmacs-root-id 1)
+                                gmacs--vcs-root-id 1)
                              (gmacs--vcs-magit-fallback-nodes start end)))
                  (charts (and root (gmacs--vcs-repo-charts default-directory start))))
             (gmacs-extraction
-             :view (gmacs-node-document :id gmacs-root-id
+             :view (gmacs-node-document :id gmacs--vcs-root-id
                                         :pos start
                                         :children (vconcat children charts))
              :category "outline"
@@ -980,15 +1082,31 @@ Bound by `gmacs--vcs-git' around its `process-file' call.  The handler
 `gmacs--vcs-process-file-handler' reads :timeout and records :outcome,
 which is `timeout' or `too-large' when git was killed.")
 
+(defun gmacs--vcs-drain (process)
+  "Read every pending chunk of PROCESS's output without waiting.
+Only PROCESS is read and timers are suppressed."
+  (when (process-live-p process)
+    (let ((guard 0))
+      ;; The guard bounds the loop even if output keeps arriving.
+      (while (and (< guard 4096)
+                  (accept-process-output process 0 nil 1))
+        (setq guard (1+ guard))))))
+
 (defun gmacs--vcs-run-bounded (program buffer args)
   "Run PROGRAM with ARGS, output to BUFFER, under `gmacs--vcs-run-limits'.
-Standard input is empty and standard error is discarded.  Returns the
-exit status like `call-process', or a string when git was killed.
-Waits reading only this process's output with timers suppressed, so
-nothing can re-enter Gmacs meanwhile, and kills git at the deadline."
+Standard input is empty and standard error is read and discarded, so
+git can never block on a full stderr pipe.  Returns the exit status like
+`call-process', or a string when git was killed.  Waits reading only
+this process's output with timers suppressed, so nothing can re-enter
+Gmacs meanwhile, and kills git at the deadline."
   (let* ((timeout (or (plist-get gmacs--vcs-run-limits :timeout)
                       gmacs--vcs-default-git-timeout))
-         (err (generate-new-buffer " *gmacs-vcs-git-stderr*" t))
+         (err (make-pipe-process :name "gmacs-vcs-git-stderr"
+                                 :buffer nil
+                                 :filter #'ignore
+                                 :sentinel #'ignore
+                                 :noquery t
+                                 :coding 'binary))
          (process nil))
     (unwind-protect
         (progn
@@ -1001,14 +1119,12 @@ nothing can re-enter Gmacs meanwhile, and kills git at the deadline."
                                       :noquery t
                                       :sentinel #'ignore
                                       :file-handler nil))
-          (let ((stderr-process (get-buffer-process err)))
-            (when stderr-process
-              (set-process-query-on-exit-flag stderr-process nil)))
           (ignore-errors (process-send-eof process))
           (let ((deadline (+ (float-time) timeout))
                 (outcome nil))
             (while (and (null outcome) (process-live-p process))
               (accept-process-output process 0.05 nil 1)
+              (gmacs--vcs-drain err)
               (cond
                ((> (float-time) deadline) (setq outcome 'timeout))
                ((> (buffer-size buffer) gmacs--vcs-git-max-output)
@@ -1024,8 +1140,7 @@ nothing can re-enter Gmacs meanwhile, and kills git at the deadline."
                   (process-exit-status process)
                 "signal"))))
       (gmacs--vcs-kill-process process)
-      (gmacs--vcs-kill-process (get-buffer-process err))
-      (when (buffer-live-p err) (kill-buffer err)))))
+      (gmacs--vcs-kill-process err))))
 
 (defun gmacs--vcs-process-file-handler (operation &rest args)
   "File-name handler that gives `process-file' a real deadline.
@@ -1068,16 +1183,33 @@ next handler."
 Git runs through `process-file' with the explicit argument list ARGS; no
 shell is involved, standard input is empty and standard error is
 discarded.  Returns nil when git is missing, exits non-zero, exceeds
-`gmacs-vcs-git-timeout' seconds or produces more than
-`gmacs--vcs-git-max-output' characters.  Never signals."
-  (let ((out (generate-new-buffer " *gmacs-vcs-git*" t)))
+`gmacs-vcs-git-timeout' seconds (or the time left in the chart pass, see
+`gmacs--vcs-pass-deadline') or produces more than
+`gmacs--vcs-git-max-output' characters.  Every case but a non-zero exit
+also sets `gmacs--vcs-git-failed'.  Never signals."
+  (car (apply #'gmacs--vcs-git-run directory args)))
+
+(defun gmacs--vcs-git-run (directory &rest args)
+  "Run git with ARGS in DIRECTORY and return (OUTPUT . STATUS).
+OUTPUT is git's standard output when it exited 0, else nil.  STATUS is
+the exit code, an integer, when git ran to completion, and nil when it
+did not answer (timeout, oversized output, missing git, error, or no
+time left in the chart pass); in that case `gmacs--vcs-git-failed' is
+set.  See `gmacs--vcs-git'.  Never signals."
+  (let ((out (generate-new-buffer " *gmacs-vcs-git*" t))
+        (status nil)
+        (output nil))
     (unwind-protect
         (condition-case caught
             (let* ((default-directory (file-name-as-directory
                                        (expand-file-name directory)))
                    (remote (file-remote-p default-directory))
                    (git (executable-find "git" remote))
-                   (timeout (gmacs--vcs-git-timeout))
+                   (left (and gmacs--vcs-pass-deadline
+                              (- gmacs--vcs-pass-deadline (float-time))))
+                   (timeout (if left
+                                (min left (gmacs--vcs-git-timeout))
+                              (gmacs--vcs-git-timeout)))
                    (gmacs--vcs-run-limits (list :timeout timeout :outcome nil))
                    (file-name-handler-alist
                     (if remote
@@ -1088,9 +1220,13 @@ discarded.  Returns nil when git is missing, exits non-zero, exceeds
                    (process-environment
                     (append '("GIT_TERMINAL_PROMPT=0" "GIT_OPTIONAL_LOCKS=0"
                               "GIT_PAGER=cat" "PAGER=cat" "LC_ALL=C")
-                            process-environment))
-                   (status nil))
-              (when (and git (file-directory-p default-directory))
+                            process-environment)))
+              (cond
+               ((not (and git (file-directory-p default-directory))) nil)
+               ((<= timeout 0)
+                ;; The chart pass has used up its time; do not start git.
+                (gmacs--vcs-mark-slow default-directory))
+               (t
                 (with-timeout (timeout
                                (setq gmacs--vcs-run-limits
                                      (plist-put gmacs--vcs-run-limits
@@ -1102,32 +1238,44 @@ discarded.  Returns nil when git is missing, exits non-zero, exceeds
                   (cond
                    (outcome
                     (gmacs--vcs-note-slow default-directory outcome timeout args)
-                    nil)
+                    (setq status nil))
                    ((eql status 0)
-                    (with-current-buffer out
-                      (buffer-substring-no-properties (point-min) (point-max))))
-                   (t nil)))))
+                    (setq output (with-current-buffer out
+                                   (buffer-substring-no-properties
+                                    (point-min) (point-max)))))
+                   ((not (integerp status)) (setq status nil)))))))
           (error
            (gmacs-log 'info "Running git failed: %s" (error-message-string caught))
-           nil))
-      (when (buffer-live-p out) (kill-buffer out)))))
+           (setq status nil output nil)))
+      (when (buffer-live-p out) (kill-buffer out)))
+    (unless (integerp status)
+      (setq gmacs--vcs-git-failed t))
+    (cons output status)))
 
 
 (defun gmacs--vcs-cached (function directory arg compute)
   "Return the cached result of FUNCTION for DIRECTORY and ARG.
 When absent or older than `gmacs--vcs-cache-ttl', call COMPUTE, a
-function of no arguments, and cache what it returns, nil included.  The
-value is returned as a deep copy, because callers and `gmacs-extract'
-modify nodes destructively."
+function of no arguments, and cache what it returns, nil included,
+unless git failed to answer during COMPUTE (see `gmacs--vcs-git-failed'),
+in which case nothing is cached.  The value is returned as a deep copy,
+because callers and `gmacs-extract' modify nodes destructively."
   (let* ((key (list function (file-name-as-directory (expand-file-name directory)) arg))
          (entry (gethash key gmacs--vcs-cache))
          (now (float-time)))
     (if (and entry (< (- now (car entry)) gmacs--vcs-cache-ttl))
         (copy-tree (cdr entry) t)
-      (let ((value (funcall compute)))
-        (when (>= (hash-table-count gmacs--vcs-cache) gmacs--vcs-cache-max-entries)
-          (clrhash gmacs--vcs-cache))
-        (puthash key (cons now value) gmacs--vcs-cache)
+      (let* ((failed nil)
+             (value (let ((gmacs--vcs-git-failed nil))
+                      (prog1 (funcall compute)
+                        (setq failed gmacs--vcs-git-failed)))))
+        (if failed
+            ;; Let an enclosing computation know too.
+            (setq gmacs--vcs-git-failed t)
+          (when (>= (hash-table-count gmacs--vcs-cache)
+                    gmacs--vcs-cache-max-entries)
+            (clrhash gmacs--vcs-cache))
+          (puthash key (cons now value) gmacs--vcs-cache))
         (copy-tree value t)))))
 
 (defun gmacs--vcs-work-tree-p (directory)
@@ -1168,52 +1316,73 @@ neither skip nor repeat a date."
               keys)))
     (nreverse keys)))
 
+(defun gmacs--vcs-unborn-p (directory)
+  "Return non-nil when DIRECTORY's repository has no commit yet.
+That is when `git rev-parse --verify -q HEAD' ran to completion and
+exited non-zero; a git that did not answer is not an unborn HEAD."
+  (let ((result (gmacs--vcs-git-run directory "rev-parse" "--verify" "-q" "HEAD")))
+    (and (integerp (cdr result)) (/= (cdr result) 0))))
+
+(defun gmacs--vcs-log-output (directory &rest args)
+  "Run git ARGS (a `git log') in DIRECTORY and return its output, or nil.
+An empty repository has no HEAD, so its `git log' exits non-zero: that is
+the empty string, zero commits.  Any other failure is nil, and sets
+`gmacs--vcs-git-failed' so the failure is not cached."
+  (let ((result (apply #'gmacs--vcs-git-run directory args)))
+    (cond
+     ((car result))
+     ((null (cdr result)) nil)
+     ((gmacs--vcs-unborn-p directory) "")
+     (t (setq gmacs--vcs-git-failed t) nil))))
+
 (defun gmacs--vcs-commit-activity-compute (directory days)
   "Compute the commit-activity chart for DIRECTORY over DAYS, or nil."
   (when (gmacs--vcs-work-tree-p directory)
-    (let* ((keys (gmacs--vcs-day-keys days))
-           (counts (make-hash-table :test 'equal))
-           ;; An empty repository has no HEAD, so git log fails: that is
-           ;; zero commits, not "not a repository".
-           (output (or (gmacs--vcs-git directory "--no-pager"
-                                       "-c" "log.showSignature=false"
-                                       "log" "--no-color"
-                                       (format "--since=%d.days.ago" (1+ days))
-                                       "--date=short" "--pretty=%ad")
-                       ""))
-           (chart-id (gmacs-make-id gmacs-root-id "chart-line"))
-           (series-id (gmacs-make-id chart-id "Commits")))
-      (dolist (key keys) (puthash key 0 counts))
-      (dolist (line (split-string output "\n" t "[ \t\r]+"))
-        (when (string-match-p "\\`[0-9]\\{4\\}-[0-9]\\{2\\}-[0-9]\\{2\\}\\'" line)
-          (let ((count (gethash line counts)))
-            (when count (puthash line (1+ count) counts)))))
-      (gmacs-node-chart
-       :id chart-id
-       :pos 1
-       :kind "line"
-       :series (vector
-                (gmacs-series
-                 :id series-id
-                 :label "Commits"
-                 :points (vconcat
-                          (mapcar (lambda (key)
-                                    (gmacs-point :x key :y (gethash key counts 0)
-                                                 :label key))
-                                  keys))))))))
+    (let ((output (gmacs--vcs-log-output
+                   directory "--no-pager" "-c" "log.showSignature=false"
+                   "log" "--no-color"
+                   (format "--since=%d.days.ago" (1+ days))
+                   ;; Local dates, so they match the local day keys.
+                   "--date=short-local" "--pretty=%ad")))
+      (when output
+        (let* ((keys (gmacs--vcs-day-keys days))
+               (counts (make-hash-table :test 'equal))
+               (chart-id (gmacs-make-id gmacs--vcs-root-id "chart-line"))
+               (series-id (gmacs-make-id chart-id "Commits")))
+          (dolist (key keys) (puthash key 0 counts))
+          (dolist (line (split-string output "\n" t "[ \t\r]+"))
+            (when (string-match-p "\\`[0-9]\\{4\\}-[0-9]\\{2\\}-[0-9]\\{2\\}\\'" line)
+              (let ((count (gethash line counts)))
+                (when count (puthash line (1+ count) counts)))))
+          (gmacs-node-chart
+           :id chart-id
+           :pos 1
+           :kind "line"
+           :series (vector
+                    (gmacs-series
+                     :id series-id
+                     :label "Commits"
+                     :points (vconcat
+                              (mapcar (lambda (key)
+                                        (gmacs-point :x key :y (gethash key counts 0)
+                                                     :label key))
+                                      keys))))))))))
 
 (defun gmacs-vcs-commit-activity (directory &optional days)
   "Return a line chart of commits per day in DIRECTORY's git repository.
 The chart has one series, \"Commits\", with one point per local day for
 the last DAYS days (default 90, at most 3650), oldest first; a point's
 :x and :label are the \"YYYY-MM-DD\" date and its :y the number of
-commits whose author date falls on it.  Data comes from
-`git log --since --date=short --pretty=%ad' and is counted in elisp.
+commits whose author date, in local time, falls on it.  Data comes from
+`git log --since --date=short-local --pretty=%ad' (the local-time form
+of API.org's --date=short) and is counted in elisp.  A repository with
+no commit yet has an all-zero chart.
 
 The chart's id is \"r/chart-line\" and its :pos is 1; a caller placing it
 elsewhere adjusts both.  Returns nil when DIRECTORY is not inside a git
-work tree.  Git runs with `gmacs-vcs-git-timeout' and results are reused
-for a minute.  Never signals."
+work tree, and when git fails or does not answer within
+`gmacs-vcs-git-timeout'.  Successful results are reused for a minute.
+Never signals."
   (let ((days (gmacs--vcs-positive-int days 90 gmacs--vcs-max-days)))
     (and (stringp directory)
          (gmacs-result-value
@@ -1224,73 +1393,77 @@ for a minute.  Never signals."
                                   directory days))))))))
 
 (defun gmacs--vcs-numstat-path (path)
-  "Return the post-rename path of a `git log --numstat' PATH field."
-  (cond
-   ((string-match "\\`\\(.*\\){\\(.*\\) => \\(.*\\)}\\(.*\\)\\'" path)
-    (let ((joined (concat (match-string 1 path) (match-string 3 path)
-                          (match-string 4 path))))
-      (replace-regexp-in-string "//+" "/" joined t t)))
-   ((string-match "\\` *\\(.*\\) => \\(.*\\)\\'" path)
-    (match-string 2 path))
-   (t path)))
+  "Return the post-rename path of a `git log --numstat' PATH field.
+Git quotes a field holding a non-ASCII or special character; the quoting
+is removed, and a path that is not valid UTF-8 keeps its quoted form."
+  (let ((path (condition-case nil
+                  (cond
+                   ((string-match "\\`\\(.*\\){\\(.*\\) => \\(.*\\)}\\(.*\\)\\'" path)
+                    (let ((joined (concat (match-string 1 path) (match-string 3 path)
+                                          (match-string 4 path))))
+                      (replace-regexp-in-string "//+" "/" joined t t)))
+                   ((string-match "\\` *\\(.*\\) => \\(.*\\)\\'" path)
+                    (match-string 2 path))
+                   (t path))
+                (error path))))
+    (gmacs--vcs-safe-string (gmacs--vcs-unquote-path path))))
 
 (defun gmacs--vcs-file-churn-compute (directory n)
   "Compute the churn chart of the top N paths in DIRECTORY, or nil."
   (when (gmacs--vcs-work-tree-p directory)
-    (let* ((totals (make-hash-table :test 'equal))
-           (output (or (gmacs--vcs-git directory "--no-pager"
-                                       "-c" "core.quotepath=off"
-                                       "-c" "log.showSignature=false"
-                                       "log" "--no-color" "--numstat"
-                                       "--pretty=format:"
-                                       (format "--max-count=%d"
-                                               gmacs--vcs-churn-max-commits))
-                       ""))
-           (chart-id (gmacs-make-id gmacs-root-id "chart-bar"))
-           (series-id (gmacs-make-id chart-id "Lines changed"))
-           (rows nil))
-      (dolist (line (split-string output "\n" t))
-        ;; Binary files report "-" for both counts and are skipped.
-        (when (string-match "\\`\\([0-9]+\\)\t\\([0-9]+\\)\t\\(.+\\)\\'" line)
-          (let ((path (gmacs--vcs-unquote-path
-                       (gmacs--vcs-numstat-path (match-string 3 line))))
-                (changed (+ (string-to-number (match-string 1 line))
-                            (string-to-number (match-string 2 line)))))
-            (puthash path (+ changed (gethash path totals 0)) totals))))
-      (maphash (lambda (path total)
-                 (when (> total 0) (push (cons path total) rows)))
-               totals)
-      (setq rows (sort rows (lambda (a b)
-                              (if (= (cdr a) (cdr b))
-                                  (string< (car a) (car b))
-                                (> (cdr a) (cdr b))))))
-      (gmacs-node-chart
-       :id chart-id
-       :pos 1
-       :kind "bar"
-       :series (vector
-                (gmacs-series
-                 :id series-id
-                 :label "Lines changed"
-                 :points (vconcat
-                          (mapcar (lambda (row)
-                                    (gmacs-point :x (car row) :y (cdr row)
-                                                 :label (car row)))
-                                  (seq-take rows n)))))))))
+    ;; Git's default path quoting is kept, so every path arrives as ASCII
+    ;; and is decoded by `gmacs--vcs-unquote-path'.
+    (let ((output (gmacs--vcs-log-output
+                   directory "--no-pager" "-c" "log.showSignature=false"
+                   "log" "--no-color" "--numstat" "--pretty=format:")))
+      (when output
+        (let* ((totals (make-hash-table :test 'equal))
+               (chart-id (gmacs-make-id gmacs--vcs-root-id "chart-bar"))
+               (series-id (gmacs-make-id chart-id "Lines changed"))
+               (rows nil))
+          (dolist (line (split-string output "\n" t))
+            ;; Binary files report "-" for both counts and are skipped.
+            (when (string-match "\\`\\([0-9]+\\)\t\\([0-9]+\\)\t\\(.+\\)\\'" line)
+              (let ((path (gmacs--vcs-numstat-path (match-string 3 line)))
+                    (changed (+ (string-to-number (match-string 1 line))
+                                (string-to-number (match-string 2 line)))))
+                (puthash path (+ changed (gethash path totals 0)) totals))))
+          (maphash (lambda (path total)
+                     (when (> total 0) (push (cons path total) rows)))
+                   totals)
+          (setq rows (sort rows (lambda (a b)
+                                  (if (= (cdr a) (cdr b))
+                                      (string< (car a) (car b))
+                                    (> (cdr a) (cdr b))))))
+          (gmacs-node-chart
+           :id chart-id
+           :pos 1
+           :kind "bar"
+           :series (vector
+                    (gmacs-series
+                     :id series-id
+                     :label "Lines changed"
+                     :points (vconcat
+                              (mapcar (lambda (row)
+                                        (gmacs-point :x (car row) :y (cdr row)
+                                                     :label (car row)))
+                                      (seq-take rows n)))))))))))
 
 (defun gmacs-vcs-file-churn (directory &optional n)
   "Return a bar chart of the most-changed paths in DIRECTORY's repository.
 The chart has one series, \"Lines changed\", holding the top N paths
-\(default 20, at most 200) by added plus removed lines, largest first,
-ties by path; a point's :x and :label are the path.  Data comes from
-`git log --numstat --pretty=format:' over the most recent
-`gmacs--vcs-churn-max-commits' commits; renamed paths are credited to
-their new name, and binary files and paths with no changed lines are
-skipped.
+\(default 20, at most 200) by added plus removed lines over the whole
+history, largest first, ties by path; a point's :x and :label are the
+path.  Data comes from `git log --numstat --pretty=format:'; renamed
+paths are credited to their new name, and binary files and paths with
+no changed lines are skipped.  A path that is not valid UTF-8 is shown
+in git's quoted form.
 
 The chart's id is \"r/chart-bar\" and its :pos is 1.  Returns nil when
-DIRECTORY is not inside a git work tree.  Git runs with
-`gmacs-vcs-git-timeout' and results are reused for a minute.  Never
+DIRECTORY is not inside a git work tree, and when git fails, does not
+answer within `gmacs-vcs-git-timeout' or produces more than
+`gmacs--vcs-git-max-output' characters; the history is bounded by those
+two limits only.  Successful results are reused for a minute.  Never
 signals."
   (let ((n (gmacs--vcs-positive-int n 20 gmacs--vcs-max-top-n)))
     (and (stringp directory)
@@ -1341,8 +1514,8 @@ states; any other KIND signals `gmacs-error'.  The chart's :sourceTableId
 is the table's :id, its id is the table's id plus \"chart-KIND\", and its
 :pos is the table's.  Returns nil when the table is not chartable, see
 `gmacs-vcs-chartable-p'."
-  (when (and kind (not (member kind gmacs-chart-kinds)))
-    (gmacs-error "Gmacs: chart kind must be one of %S, got %S" gmacs-chart-kinds kind))
+  (when (and kind (not (member kind gmacs--vcs-chart-kinds)))
+    (gmacs-error "Gmacs: chart kind must be one of %S, got %S" gmacs--vcs-chart-kinds kind))
   (when (gmacs-vcs-chartable-p table-node)
     (let* ((columns (vconcat (gmacs--vcs-table-columns table-node)))
            (category nil)
