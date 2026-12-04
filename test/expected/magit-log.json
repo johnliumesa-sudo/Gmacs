@@ -1,0 +1,247 @@
+{
+  "schemaVersion": 1,
+  "session": {
+    "daemon": "0",
+    "generatedAt": 1764800000
+  },
+  "buffer": {
+    "name": "magit-log: repo",
+    "file": null,
+    "majorMode": "magit-log-mode",
+    "modified": false,
+    "readOnly": false,
+    "point": 1,
+    "category": "table",
+    "extractor": "gmacs-extractor-magit-log",
+    "confidence": 0.95
+  },
+  "region": {
+    "start": 1,
+    "end": 267,
+    "bufferEnd": 267
+  },
+  "view": {
+    "type": "document",
+    "id": "r",
+    "pos": 1,
+    "children": [
+      {
+        "type": "table",
+        "id": "r/tbl",
+        "pos": 1,
+        "columns": [
+          {
+            "key": "commit",
+            "label": "Commit",
+            "type": "text"
+          },
+          {
+            "key": "graph",
+            "label": "Graph",
+            "type": "text"
+          },
+          {
+            "key": "refs",
+            "label": "Branches and tags",
+            "type": "text"
+          },
+          {
+            "key": "message",
+            "label": "Message",
+            "type": "text"
+          }
+        ],
+        "rows": [
+          {
+            "id": "r/tbl/44a29d6",
+            "pos": 1,
+            "cells": [
+              "44a29d6",
+              "*",
+              "main",
+              "Add changelog"
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/e123ed8",
+            "pos": 30,
+            "cells": [
+              "e123ed8",
+              "*",
+              "",
+              "Merge branch 'farewell'"
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/r2",
+            "pos": 66,
+            "cells": [
+              "",
+              "|\\",
+              "",
+              ""
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/c044159",
+            "pos": 79,
+            "cells": [
+              "c044159",
+              "| *",
+              "farewell",
+              "Add farewell function"
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/f3272eb",
+            "pos": 122,
+            "cells": [
+              "f3272eb",
+              "* |",
+              "",
+              "Fix typo in greeting"
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/r5",
+            "pos": 155,
+            "cells": [
+              "",
+              "|/",
+              "",
+              ""
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/5bb42f1",
+            "pos": 168,
+            "cells": [
+              "5bb42f1",
+              "*",
+              "v0.1.0",
+              "Document usage in README"
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/83a64f9",
+            "pos": 210,
+            "cells": [
+              "83a64f9",
+              "*",
+              "",
+              "Add greeting function"
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/ca1543e",
+            "pos": 242,
+            "cells": [
+              "ca1543e",
+              "*",
+              "",
+              "Initial commit"
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null
+            ]
+          }
+        ],
+        "sortable": false
+      }
+    ]
+  },
+  "actions": [
+    {
+      "id": "magit-log",
+      "label": "Log",
+      "binding": "l",
+      "doc": "Show a commit or reference log.",
+      "primary": true,
+      "destructive": false
+    },
+    {
+      "id": "magit-branch",
+      "label": "Branch",
+      "binding": "b",
+      "doc": "Add, configure or remove a branch.",
+      "primary": false,
+      "destructive": false
+    },
+    {
+      "id": "magit-cherry-pick",
+      "label": "Cherry-pick",
+      "binding": "A",
+      "doc": "Apply or transplant commits.",
+      "primary": false,
+      "destructive": false
+    },
+    {
+      "id": "magit-reset",
+      "label": "Reset",
+      "binding": "X",
+      "doc": "Reset the ‘HEAD’, index and/or worktree to a previous state.",
+      "primary": false,
+      "destructive": true
+    },
+    {
+      "id": "magit-refresh",
+      "label": "Refresh",
+      "binding": "g",
+      "doc": "Refresh some buffers belonging to the current repository.",
+      "primary": false,
+      "destructive": false
+    }
+  ],
+  "opaqueRanges": []
+}

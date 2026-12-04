@@ -1,0 +1,652 @@
+#+TITLE: Gmacs
+#+SUBTITLE: A friendly graphical face for the Emacs you already run
+#+STARTUP: showall
+#+OPTIONS: toc:2 num:nil
+
+# Names of commands, variables and functions in this file were checked
+# against API.org draft 1 (2026-12-03).  Anything not confirmed there
+# carries a "# TODO confirm against API.org" comment line directly above it,
+# for the release audit to reconcile.
+
+# TODO screenshot pending: doc/screenshot.png does not exist yet; capture it in Beginner mode, light theme, from a scratch buffer with no private content.
+#+CAPTION: Gmacs showing an Org file as an outline, with the action bar and its keybindings. (Screenshot pending.)
+[[file:doc/screenshot.png]]
+
+/The screenshot above is a placeholder. It will be added before the first
+release./
+
+Gmacs turns a running Emacs into a point-and-click application in your web
+browser. Your Org files become collapsible outlines, AI chat sessions become
+chat transcripts, package lists become sortable tables, and every command
+the buffer offers becomes a labelled button that shows you its keyboard
+shortcut.
+
+*Before you install, please read [[#known-limitations][Known limitations]].*
+Gmacs makes real trade-offs, and they are listed honestly there.
+
+* Contents
+- [[#what-gmacs-is][What Gmacs is]]
+- [[#a-short-tour][A short tour]]
+- [[#known-limitations][Known limitations]]
+- [[#requirements][Requirements]]
+- [[#installation][Installation]]
+- [[#getting-started][Getting started]]
+- [[#settings][Settings]]
+- [[#security-model][Security model]]
+- [[#multiple-daemons][Multiple daemons]]
+- [[#writing-adapters][Writing adapters]]
+- [[#running-the-tests][Running the tests]]
+- [[#further-documentation][Further documentation]]
+- [[#licence][Licence]]
+
+* What Gmacs is
+:PROPERTIES:
+:CUSTOM_ID: what-gmacs-is
+:END:
+
+*Gmacs is makeup over Emacs.* It adds no editing features of its own.
+Everything you do in the browser is a real Emacs command running in the
+real buffer, and the page is redrawn from what Emacs reports back. Your
+keybindings, hooks, undo history, auto-save and every package you have
+installed keep working, because nothing is bypassed. Close the browser and
+nothing is lost. Open two browsers and they always agree, because neither
+of them holds any state of its own.
+
+*It is built for someone who has never used Emacs.* They should be able to
+open the page and operate the editor without knowing a single keybinding:
+every available action is a visible button with a plain-English label and a
+tooltip taken from the command's own documentation.
+
+*It teaches Emacs instead of hiding it.* Every button also shows its
+keybinding. A beginner clicks "Move Section Down", sees =M-S-<down>= on the
+button, and some weeks later uses the keyboard instead.
+
+*Experienced users get Advanced mode*, which only ever adds things: raw
+command names, an elisp evaluator, a view of the exact data Emacs sent to
+the page, per-buffer control over how a buffer is interpreted, and denser
+layout. Advanced mode never rearranges the screen.
+
+*Everything is local.* Gmacs runs inside your Emacs daemon, listens only on
+your own machine, makes no network calls, loads nothing from the internet
+and collects nothing. There is no Node, Python or other helper process: the
+server is written in Emacs Lisp and the page is plain HTML, CSS and
+JavaScript shipped inside the package.
+
+* A short tour
+:PROPERTIES:
+:CUSTOM_ID: a-short-tour
+:END:
+
+The page has a sidebar listing your buffers grouped by kind, tabs, and one
+main view. What the main view looks like depends on the kind of buffer.
+
+** Every buffer works: the procedural cascade
+
+Gmacs never says "unsupported". When no dedicated adapter claims a buffer,
+a general-purpose layer works out its structure. Its rule is to *harvest,
+not guess*: most Emacs modes already describe their own structure, and
+Gmacs prefers that description over anything it could infer from the text.
+It tries these in order and uses the first that fits:
+
+| Step | What Gmacs looks for                                    | You get                    |
+|------+---------------------------------------------------------+----------------------------|
+|    1 | A table the mode already declared (=tabulated-list-mode=) | A sortable table           |
+|    2 | A live shell-like process with a prompt                 | A chat or log view         |
+|    3 | The mode's own index of definitions (=imenu=)           | An outline                 |
+|    4 | The mode's heading pattern (=outline-regexp=)           | An outline                 |
+|    5 | A programming mode, or text that is mostly code         | Highlighted code           |
+|    6 | Recognisable shapes: diffs, Markdown fences, log timestamps, JSON | Whatever fits    |
+|    7 | Nothing recognised                                      | Plain, readable text       |
+
+Step 1 alone turns =*Packages*=, =*Buffer List*=, =proced=, the bookmark
+list and a long tail of third-party modes into sortable tables with no
+guessing at all.
+
+When Gmacs guesses wrong, a log file shown as code, say, you can tell it
+what a buffer is: per buffer from Advanced mode, or permanently with
+=gmacs-extractor-overrides= (see [[#settings][Settings]]).
+
+** AI Chats
+
+Chat sessions with AI tools are shown as a conversation, one turn per
+message, with the speaker (you, the assistant, a tool, the system) clearly
+marked and code blocks pulled out and highlighted. Version 1 understands:
+
+- =agent-shell= sessions
+- =eat= terminals running a command-line AI assistant
+- ordinary =comint= shells (=M-x shell= and friends), as a fallback
+
+The same chat view serves all three, because Gmacs detects buffers by mode
+but draws them by category. A chat can be exported to a Markdown file.
+Other AI tools work too, through the general cascade; a dedicated chat view
+for them needs an adapter (see [[#writing-adapters][Writing adapters]]).
+
+** Code
+
+Source files are shown with the same highlighting your Emacs uses, because
+Gmacs reads the colours your major mode and theme already applied rather
+than re-highlighting the text itself. Any language your Emacs can
+highlight, Gmacs can show. A visible *Save* button with a modified
+indicator replaces =C-x C-s= for people who do not know it yet, and shows
+them that it exists.
+
+** Version Control, with charts
+
+- *Magit status* buffers become an outline of their sections: staged,
+  unstaged, untracked, recent commits.
+- *Diffs* become a proper diff view: files, hunks, added and removed lines,
+  old and new line numbers.
+- *Charts.* Two charts read directly from =git log=, so they work in any
+  Git repository whatever Git interface you use: commit activity over the
+  last 90 days, and the files with the most lines changed. In addition, any
+  table with a numeric column (=proced=, the package list, a CSV buffer) can
+  be flipped into a bar or line chart. Charts are drawn as plain SVG by
+  Gmacs itself; no charting library is loaded.
+
+/Status: the chart feature is designed and specified but is switched off
+until its definition is approved ([[file:DESIGN.org][DESIGN.org]] §12). Magit
+status and diffs do not depend on that approval./
+
+** Everywhere
+
+- *Action bar*: the handful of commands that matter most for this kind of
+  buffer, each with a label, its keybinding and its documentation.
+- *Command palette*: every other command bound in the buffer, searchable,
+  with descriptions. It is the browser's =M-x=.
+- *Destructive actions ask first* in Beginner mode.
+- *Light and dark themes* (=gmacs-theme=), with every colour, spacing and
+  radius drawn from one set of design tokens.
+- *Export* writes files through Emacs (chat to Markdown; Org through Emacs'
+  own =org-export=) and tells you where it put them.
+- *Saved layouts*: name the arrangement of tabs and views and restore it
+  later. Buffers that no longer exist are shown as missing, never silently
+  dropped.
+
+* Known limitations
+:PROPERTIES:
+:CUSTOM_ID: known-limitations
+:END:
+
+These are deliberate trade-offs, not bugs waiting for a fix. Each one is
+explained, with its reasoning, in [[file:DESIGN.org][DESIGN.org]].
+
+1. *The page freezes whenever Emacs is busy.* Emacs is single-threaded and
+   Gmacs runs inside it. A slow Magit refresh, a blocking AI request or a
+   long command occupies the same thread that answers the browser, so the
+   page stops responding until Emacs finishes, and then recovers. Emacs
+   threads are cooperative, so they do not fix this. Every keystroke is
+   also a round trip to Emacs: there is no typing ahead locally.
+
+2. *The browser layout is not your Emacs frame.* Gmacs arranges its own
+   sidebar, tabs and views and does not mirror your Emacs windows. The
+   /content/ is Emacs'; the /layout/ is Gmacs'. Emacs window commands, such
+   as =C-x 2=, remain available in the palette but act on the daemon's own
+   frame, not on the page.
+
+3. *Showing Gmacs inside Emacs (=M-x gmacs-open-here=) is unsupported and
+   untested.* It uses Emacs' xwidget browser, which needs an Emacs built
+   with xwidget support and has awkward input handling on macOS. It is
+   excluded from the test suite on purpose and may be removed. Use an
+   external browser.
+
+4. *The browser code has no automated tests.* Gmacs ships no Node
+   toolchain, so there is no JavaScript test runner and no headless
+   browser. To compensate, every decision worth testing (classification,
+   structure, actions, change computation) is made in Emacs Lisp, where the
+   test suite reaches it; the browser only draws what it is told. The
+   browser side is checked by hand against a written checklist
+   ([[file:VERIFICATION.org][VERIFICATION.org]]).
+
+5. *Loopback only, never remote.* Gmacs listens on =127.0.0.1= and nowhere
+   else. There is no remote access, no LAN mode, no TLS, no login and no
+   multi-user mode, and none is planned. Do not try to expose it: anyone who
+   can reach it can run any command in your Emacs.
+
+6. *Tested on Emacs 31.1 only.* The package declares an older minimum (see
+   [[#requirements][Requirements]]) because nothing known prevents it, but
+   no other version is tested and there is no multi-version CI.
+
+7. *Curation debt is permanent.* A real buffer has hundreds of bound
+   commands, and an action bar with two hundred buttons is worse than none.
+   Each kind of buffer needs a hand-picked short list of primary actions.
+   That is judgment, not code, and every new category and adapter owes one
+   forever. Where it has not been done well, the action bar is thinner or
+   noisier than it should be; the full palette is always available.
+
+# TODO confirm against API.org: API.org 10.7 does not say how feat/settings treats a later customize save made outside Gmacs; verify this item before release and delete it if it has been prevented.
+Smaller limitations, stated for completeness (the last item is flagged for
+verification before release):
+
+- *Guesses can be wrong.* The general cascade will sometimes show a log
+  file as code. Override it per buffer or per mode.
+- *Only the visible part of a large buffer is processed*, plus a margin,
+  to keep Emacs responsive. The page shows how much of the buffer it is
+  looking at.
+- *A Gmacs bug is a bug inside your editor*, not in a separate process you
+  can kill. Every handler is guarded and =M-x gmacs-stop= is built to tear
+  the server down even from a broken state.
+- *Charts are switched off* pending design approval (see the tour above).
+- *Export formats are limited* in version 1 to chat-to-Markdown and
+  whatever =org-export= provides.
+- *Layout restore is best effort.* Restarting a daemon kills its buffers;
+  missing ones are listed as missing.
+- *Dedicated AI chat views* exist only for =agent-shell=, =eat= and
+  =comint= in version 1.
+- *Custom saves everything together.* If you never set =custom-file=
+  yourself and later save an option through =M-x customize=, Emacs writes
+  /all/ saved options to your init file, which can include the Gmacs
+  settings it has loaded. Setting =custom-file= in your own configuration
+  avoids this, and is good practice anyway.
+
+* Requirements
+:PROPERTIES:
+:CUSTOM_ID: requirements
+:END:
+
+# TODO confirm against API.org: the release brief says the declared floor is Emacs 30.1, but API.org 2 and the gmacs.el header declare ((emacs "29.1") (websocket "1.12")). This README follows the header; reconcile both before release.
+- *Emacs 29.1 or later*, as declared in =Package-Requires=. *Tested on
+  Emacs 31.1 only.*
+- *[[https://github.com/ahyatt/emacs-websocket][websocket]] 1.12 or later*,
+  available from GNU ELPA and MELPA. =package-vc-install= normally
+  installs it for you when a package archive is configured.
+- *A web browser* on the same machine. No internet connection is needed.
+- *Not required, and deliberately not used: =simple-httpd=.* Gmacs runs its
+  own small web server. See [[#security-model][Security model]] for why.
+
+Optional, used only when present (Gmacs never requires them and runs fine
+without them):
+
+- =magit=, =eat=, =agent-shell=, for their dedicated views
+- =git= on your =PATH=, for the version-control charts
+- an Emacs built with xwidget support, for the unsupported
+  =gmacs-open-here=
+
+* Installation
+:PROPERTIES:
+:CUSTOM_ID: installation
+:END:
+
+** With =package-vc-install= (Emacs 29 and later)
+
+#+begin_src elisp
+(package-vc-install "https://github.com/johnliumesa-sudo/Gmacs")
+#+end_src
+
+** With =use-package= (Emacs 30 and later)
+
+Emacs 30's built-in =use-package= can install straight from Git:
+
+#+begin_src elisp
+(use-package gmacs
+  :vc (:url "https://github.com/johnliumesa-sudo/Gmacs" :rev :newest)
+  :commands (gmacs-start gmacs-open gmacs-stop gmacs-restart)
+  :bind ("C-c g" . gmacs-open))
+#+end_src
+
+The key =C-c g= is only an example; pick any free key, or none.
+
+** From a clone
+
+#+begin_src sh
+git clone https://github.com/johnliumesa-sudo/Gmacs.git ~/src/Gmacs
+#+end_src
+
+#+begin_src elisp
+(add-to-list 'load-path "~/src/Gmacs")
+(require 'gmacs)
+#+end_src
+
+Install =websocket= first with =M-x package-install RET websocket RET=.
+
+There is nothing else to configure. No port, no password, no certificate,
+no file to edit.
+
+* Getting started
+:PROPERTIES:
+:CUSTOM_ID: getting-started
+:END:
+
+#+begin_example
+M-x gmacs-start
+#+end_example
+
+That is the whole setup. Gmacs picks free ports itself, generates a fresh
+secret for this session, and opens your browser at the right address. You
+never see or type the secret.
+
+| Command                | What it does                                                                 |
+|------------------------+------------------------------------------------------------------------------|
+| =M-x gmacs-start=      | Start Gmacs and open the browser. If it is already running, just reopen the page. |
+| =M-x gmacs-open=       | Open (or reopen) the page in your browser, starting Gmacs first if needed.   |
+| =M-x gmacs-stop=       | Stop Gmacs: disconnect every page, close the server, remove this session's registry entry. Safe to run when Gmacs is not running. |
+| =M-x gmacs-restart=    | Stop, then start. The secret changes, so pages from the old session stop working; =gmacs-open= gives you a fresh one. |
+| =M-x gmacs-open-here=  | Show the page in an Emacs window via xwidgets. *Unsupported and untested*; see Known limitations. |
+| =M-x gmacs-version=    | Show the installed Gmacs version.                                            |
+
+Closing the browser tab does not stop Gmacs and does not affect any
+buffer. Use =M-x gmacs-open= to get back.
+
+* Settings
+:PROPERTIES:
+:CUSTOM_ID: settings
+:END:
+
+Change settings from the Settings tab in the page, or with
+=M-x customize-group RET gmacs RET=.
+
+** Where settings are stored, and why never in your init file
+
+Settings saved from the page are written to *=~/.emacs.d/gmacs-settings.el=*
+(more precisely, =gmacs-settings.el= inside your =user-emacs-directory=),
+and loaded every time Gmacs starts. *Gmacs never writes to your =init.el=
+or to your =custom-file=.*
+
+The reason is a trap in Emacs itself. When =custom-file= is not set, which
+is the default, Emacs' "save this option" writes straight into your init
+file. Many people keep a carefully hand-written init file and would not
+expect a graphical settings page to edit it. Gmacs therefore always
+directs its own saves to its own file, and its test suite checks that the
+init file is byte-for-byte unchanged after settings are saved.
+
+Because Gmacs loads =gmacs-settings.el= when it starts, a value saved from
+the page takes precedence over a value set earlier in your init file. To
+keep the file somewhere else, set =gmacs-custom-file= before =gmacs-start=
+runs.
+
+** The settings you are most likely to want
+
+| Option                       | Default          | Meaning                                                                 |
+|------------------------------+------------------+-------------------------------------------------------------------------|
+| =gmacs-advanced-mode=        | =nil=            | Advanced mode: command names, evaluator, data inspector, denser layout. |
+| =gmacs-theme=                | =auto=           | =auto=, =light= or =dark=.                                              |
+| =gmacs-confirm-destructive=  | =t=              | Ask before running commands that delete or discard.                    |
+| =gmacs-export-directory=     | ="~/Downloads"=  | Where exports are written.                                              |
+| =gmacs-extractor-overrides=  | =nil=            | Force how a mode or buffer is shown (below).                            |
+| =gmacs-custom-file=          | =~/.emacs.d/gmacs-settings.el= | Where settings are saved.                                 |
+
+Forcing how buffers are shown. The key is a major mode (matched with
+=derived-mode-p=) or a regexp on the buffer name:
+
+#+begin_src elisp
+(setopt gmacs-extractor-overrides
+        '((org-mode        . gmacs-extractor-procedural)
+          ("\\*scratch\\*" . gmacs-extractor-code)))
+#+end_src
+
+For a single buffer, set the buffer-local variable =gmacs-buffer-extractor=,
+or use the extractor picker in Advanced mode.
+
+* Security model
+:PROPERTIES:
+:CUSTOM_ID: security-model
+:END:
+
+Gmacs gives a web page the power to run any command in your Emacs. That is
+the point of it, and it is also why the following rules exist. In plain
+words:
+
+- *Only your own computer can connect.* Gmacs listens on =127.0.0.1=
+  (loopback) only, never on your network, Wi-Fi, VPN or Tailscale address.
+  It also rejects any connection that does not come from loopback, as a
+  second, independent check. A test that can never be skipped fails the
+  build if the server ever listens anywhere else.
+
+- *The page needs a secret.* Each =gmacs-start= generates a new random
+  256-bit token. It is part of the address Gmacs opens for you and is
+  required both when the page loads and when its live connection opens.
+  Without it, nothing is served. *Treat the address like a password*:
+  anyone holding it while Gmacs runs can control your Emacs. Do not paste
+  it into chats or bug reports.
+
+- *Other websites cannot sneak in.* A malicious web page open in the same
+  browser can try to reach local servers by pointing its own domain name at
+  =127.0.0.1= (an attack called DNS rebinding). Gmacs refuses any request
+  whose =Host= is not exactly =127.0.0.1:PORT= or =localhost:PORT=, and any
+  live connection whose =Origin= is not Gmacs' own page.
+
+- *No TLS and no login*, because traffic never leaves your machine; they
+  would add certificates and passwords without adding protection.
+
+- *Gmacs serves only its own files.* The server hands out the HTML, CSS and
+  JavaScript inside the package and nothing else. Exports are written to
+  disk by Emacs and never offered as downloads, so there is no way to ask
+  the server for an arbitrary file.
+
+- *Nothing leaves your machine.* No CDN, no web fonts, no analytics, no
+  update checks. A test fails the build if any shipped file references an
+  external address.
+
+- *Why not =simple-httpd=?* =simple-httpd= keeps the address it listens on
+  in one global variable, =httpd-host=, shared by every package that uses
+  it. Some configurations set it to ="0.0.0.0"= (every interface) for
+  other tools, such as =org-roam-ui=. A Gmacs built on it would silently
+  inherit that and expose your editor to the network with no error. Gmacs
+  runs its own listener instead, and its tests fail if any Gmacs file even
+  mentions =httpd-host=.
+
+- *Beginner mode is a comfort setting, not a security boundary.* It hides
+  the evaluator and raw commands, but anyone holding the address can switch
+  to Advanced mode. The token is the boundary.
+
+** The command filter
+
+Every command the page asks Emacs to run, whether from a button, a
+keystroke or the Advanced-mode evaluator, first passes through the hook
+=gmacs-command-filter-functions=. Each function receives the command (a
+symbol) and its arguments (a list). If any function returns =nil=, the
+command is refused. A function that signals an error also refuses it, so
+the filter fails closed.
+
+By default the hook is empty and everything is allowed: this is your own
+editor, not a sandbox. To stop the page from deleting files:
+
+#+begin_src elisp
+(defun my-gmacs-deny-file-deletion (command _args)
+  "Refuse file-deleting COMMANDs requested from the Gmacs page."
+  (not (memq command '(delete-file delete-directory
+                       dired-do-delete dired-do-flagged-delete))))
+
+(add-hook 'gmacs-command-filter-functions #'my-gmacs-deny-file-deletion)
+#+end_src
+
+The filter matches *commands, not effects*. A command that deletes a file
+internally is not =delete-file=, which is why the example also names the
+Dired deletion commands. The evaluator is filtered as the command =eval=
+with the form as its argument, so a filter that refuses =eval= switches the
+evaluator off entirely.
+
+* Multiple daemons
+:PROPERTIES:
+:CUSTOM_ID: multiple-daemons
+:END:
+
+If you run several Emacs daemons (=emacs --daemon=work=,
+=emacs --daemon=notes=, ...), each one runs its own independent Gmacs
+server on its own ports with its own token.
+
+*The session registry.* On =gmacs-start=, a daemon writes a small file
+=~/.emacs.d/gmacs/sessions/<server-name>.json= holding its name, ports,
+process id, token and address. Every Gmacs page reads that directory and
+shows a daemon switcher; picking an entry takes you to that daemon's own
+page.
+
+- *No proxying.* One daemon never relays for another. If a daemon is busy,
+  only its own page freezes; the others carry on.
+- *The token is on disk,* in a directory readable only by you (mode
+  =0700=) in files readable only by you (mode =0600=). That is the same
+  protection Emacs already gives its own server socket, which also grants
+  full control of Emacs to anyone who can open it.
+- *Stale entries.* A daemon that dies without =gmacs-stop= leaves its file
+  behind. The switcher checks whether each daemon is alive and marks dead
+  ones instead of hiding them. =gmacs-stop= removes its own entry;
+  evaluating =(gmacs-session-prune)= removes the entries of dead daemons.
+- *Discovery is a directory read*, never a network scan.
+- *Saved layouts are per daemon*, because buffers differ between daemons.
+
+* Writing adapters
+:PROPERTIES:
+:CUSTOM_ID: writing-adapters
+:END:
+
+# TODO confirm against API.org: the adapter-authoring guide does not exist yet; doc/adapters.org is the proposed path (VERIFICATION.org 6 requires the guide).
+The full guide, with a worked example, is [[file:doc/adapters.org][doc/adapters.org]]
+(/pending/). In brief:
+
+- *Adapters (extractors) are per mode; views are per category.* An adapter
+  is Emacs Lisp that turns one kind of buffer into a description of its
+  content. There are only seven categories, each drawn by one browser view:
+  =chat=, =outline=, =code=, =table=, =diff=, =chart= and =generic=. A new
+  adapter reuses those views and needs no browser code.
+
+- *The probe registry.* Each adapter registers a /probe/ (a fast predicate:
+  "is this buffer mine, and how sure am I?") and a /priority/ (who wins
+  when several claim the same buffer). The general cascade sits at
+  priority 0 and always claims, so every buffer resolves to exactly one
+  adapter. Gmacs itself never ships above 120; *third-party adapters use
+  121 and up*.
+
+- *Schema version 1.* An adapter returns a tree of nodes in the version 1
+  view model ([[file:DESIGN.org][DESIGN.org]] §4; field-level detail in
+  =API.org=). Every node carries a stable =id= and the buffer position
+  =pos= it came from, so a click on it can be turned back into a real
+  command at the right place. Build nodes with the =gmacs-node-*=
+  constructors rather than by hand. Adapters must not lose text:
+  concatenating the text of the view must reproduce the buffer region,
+  which the test suite checks for every fixture.
+
+- *The =html= escape hatch.* When no standard node fits, an adapter may emit
+  an =html= node holding raw markup. It then owns its own escaping, and it
+  must record the buffer range the node replaces with
+  =gmacs-record-opaque-range=, or the no-content-loss check fails. Needing
+  a genuinely new kind of view is a change to Gmacs itself, not an adapter.
+
+- *Curated actions.* A category's short list of primary actions is
+  registered with =gmacs-actions-register-curated=. This is the
+  [[#known-limitations][curation debt]] every adapter takes on.
+
+The smallest possible adapter, which only proves the wiring:
+
+#+begin_src elisp
+(require 'gmacs-core)
+
+(defun my-notes-gmacs-probe (_buffer)
+  "Claim `my-notes-mode' buffers with confidence 0.9."
+  (and (derived-mode-p 'my-notes-mode) 0.9))
+
+(defun my-notes-gmacs-extract (_buffer region)
+  "Describe REGION of a `my-notes-mode' buffer as one line node per line."
+  (let ((start (plist-get region :start))
+        (end   (plist-get region :end))
+        (root  (gmacs-make-id nil "r")))
+    (gmacs-extraction
+     :category "generic"
+     :view (gmacs-node-document
+            :id root :pos start
+            :children (gmacs-lines-in-region start end root)))))
+
+(gmacs-register-extractor 'my-notes-gmacs-extractor
+  :probe    #'my-notes-gmacs-probe
+  :extract  #'my-notes-gmacs-extract
+  :priority 130
+  :category "generic"
+  :label    "My notes")
+#+end_src
+
+Adapters for optional packages must not =require= them. Guard the probe
+with =(featurep 'the-package)= so Gmacs still loads where that package is
+absent.
+
+* Running the tests
+:PROPERTIES:
+:CUSTOM_ID: running-the-tests
+:END:
+
+The suite is plain ERT, with no build tool (no Cask, Eask, Eldev or
+makem.sh). It runs inside a live Emacs through =emacsclient= and returns a
+summary string instead of exiting, so it never kills the Emacs it runs in.
+
+We recommend a throwaway daemon, so your working Emacs is untouched. From
+the root of a checkout:
+
+#+begin_src sh
+# Start a disposable daemon named gmacs-test (if needed) and run everything.
+emacsclient -s gmacs-test -a '' --eval \
+  "(progn (load \"$PWD/test/run-tests.el\" nil t) (gmacs-run-tests))"
+
+# Run one area only: a string argument is a regexp on test names.
+emacsclient -s gmacs-test --eval \
+  "(progn (load \"$PWD/test/run-tests.el\" nil t) (gmacs-run-tests \"gmacs-test-procedural-\"))"
+
+# Shut the disposable daemon down afterwards.
+emacsclient -s gmacs-test --eval '(kill-emacs)'
+#+end_src
+
+If you run these from a shell inside Emacs, unset =EMACS_SOCKET_NAME=
+first so =-s= is honoured. The result looks like
+="N tests: P passed, F failed, S skipped"=, followed by one line per
+failure. To test a different checkout from the same daemon, set the
+environment variable =GMACS_PACKAGE_ROOT= or the variable
+=gmacs-test-package-root= before loading =run-tests.el=.
+
+** The three invariants
+
+Three tests are never skipped, never marked as expected failures, and
+block every merge when red:
+
+| Invariant | Test                                          | Guarantees                                                        |
+|-----------+-----------------------------------------------+-------------------------------------------------------------------|
+| I1        | =gmacs-test-listener-binds-loopback-only=     | The real socket is bound to =127.0.0.1= and nothing else; =simple-httpd= is never used. |
+| I2        | =gmacs-test-no-content-loss=                  | For every fixture, no buffer text disappears from the view.       |
+| I3        | =gmacs-test-assets-contain-no-external-urls=  | No shipped HTML, CSS or JavaScript points at the internet.        |
+
+To run only those three:
+
+#+begin_src sh
+emacsclient -s gmacs-test -a '' --eval \
+  "(progn (load \"$PWD/test/run-tests.el\" nil t)
+          (gmacs-run-tests '(member gmacs-test-listener-binds-loopback-only
+                                    gmacs-test-no-content-loss
+                                    gmacs-test-assets-contain-no-external-urls)))"
+#+end_src
+
+The suite never writes outside =test/= and the system temporary directory,
+never touches your init file or =custom-file=, needs no network, and leaves
+no server, timer, process or buffer behind (a test checks the last of
+these). A module that is missing makes its tests /fail/ with
+="Gmacs API missing: SYMBOL"=, never silently skip.
+
+What is not tested automatically, and why, is listed in
+[[file:TESTING.org][TESTING.org]] §6: the browser JavaScript, visual polish,
+the xwidget path, and Emacs versions other than 31.1.
+
+* Further documentation
+:PROPERTIES:
+:CUSTOM_ID: further-documentation
+:END:
+
+- [[file:DESIGN.org][DESIGN.org]]: what Gmacs is, every design decision,
+  and the cost each one accepts.
+- =API.org=: the exact names, signatures and data shapes.
+- [[file:TESTING.org][TESTING.org]]: what is tested, how, and what is not.
+- [[file:VERIFICATION.org][VERIFICATION.org]]: the manual checks every
+  change must pass before it is merged, and the release checklist.
+- =doc/adapters.org=: the adapter-authoring guide (/pending/).
+
+* Licence
+:PROPERTIES:
+:CUSTOM_ID: licence
+:END:
+
+Gmacs is free software: you can redistribute it and/or modify it under the
+terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version (=GPL-3.0-or-later=), as is conventional for Emacs packages.
+
+Gmacs is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE. See the GNU General Public License for more
+details.
+
+# TODO confirm against API.org: no LICENSE file exists yet and the package headers carry no licence notice; both are owned by the package author.
+/The =LICENSE= file containing the full licence text is added by the
+package author and is pending./

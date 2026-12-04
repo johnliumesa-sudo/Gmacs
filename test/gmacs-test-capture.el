@@ -43,9 +43,12 @@
 (defconst gmacs-test-capture-locals
   '(tabulated-list-format tabulated-list-entries tabulated-list-sort-key
                           tabulated-list-padding comint-prompt-regexp
-                          comint-last-prompt outline-regexp outline-minor-mode)
+                          comint-last-prompt outline-regexp outline-minor-mode
+                          proced-header-line)
   "Buffer-local variables recorded in a fixture when they are local.
-`buffer-file-name' is always recorded, rewritten to a neutral path.")
+`buffer-file-name' is always recorded, rewritten to a neutral path.
+`proced-header-line' is here because proced is not a tabulated-list
+derivative on every Emacs, and its column labels live only there.")
 
 (defconst gmacs-test-capture-neutral-directory "/tmp/gmacs-fixture/"
   "Directory every captured `buffer-file-name' is rewritten into.")

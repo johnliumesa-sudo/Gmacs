@@ -1,0 +1,2640 @@
+{
+  "schemaVersion": 1,
+  "session": {
+    "daemon": "0",
+    "generatedAt": 1764800000
+  },
+  "buffer": {
+    "name": "pocket-tally.el",
+    "file": "/tmp/gmacs-fixture/pocket-tally.el",
+    "majorMode": "emacs-lisp-mode",
+    "modified": false,
+    "readOnly": false,
+    "point": 1,
+    "category": "code",
+    "extractor": "gmacs-extractor-code",
+    "confidence": 0.85
+  },
+  "region": {
+    "start": 1,
+    "end": 4213,
+    "bufferEnd": 4213
+  },
+  "view": {
+    "type": "document",
+    "id": "r",
+    "pos": 1,
+    "children": [
+      {
+        "type": "code",
+        "id": "r/p1",
+        "pos": 1,
+        "language": "elisp",
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p1/s1",
+            "pos": 1,
+            "text": ";;; pocket-tally.el --- Count things with named tallies  -*- lexical-binding: t; -*-\n",
+            "face": "gmacs-face--comment",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s86",
+            "pos": 86,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s87",
+            "pos": 87,
+            "text": ";; This file is an original sample written for a test corpus.\n",
+            "face": "gmacs-face--comment",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s149",
+            "pos": 149,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s150",
+            "pos": 150,
+            "text": ";;; Commentary:\n",
+            "face": "gmacs-face--comment",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s166",
+            "pos": 166,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s167",
+            "pos": 167,
+            "text": ";; Pocket Tally keeps a handful of named counters.  Each tally has a\n",
+            "face": "gmacs-face--comment",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s236",
+            "pos": 236,
+            "text": ";; name, a count and an optional goal.  Tallies can be bumped up or\n",
+            "face": "gmacs-face--comment",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s304",
+            "pos": 304,
+            "text": ";; down, reset, and summarised in the echo area.\n",
+            "face": "gmacs-face--comment",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s353",
+            "pos": 353,
+            "text": ";;\n",
+            "face": "gmacs-face--comment",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s356",
+            "pos": 356,
+            "text": ";; Start with `",
+            "face": "gmacs-face--comment",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s371",
+            "pos": 371,
+            "text": "pocket-tally-bump",
+            "face": "gmacs-face--constant",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s388",
+            "pos": 388,
+            "text": "' and name a new tally at the prompt.\n",
+            "face": "gmacs-face--comment",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s426",
+            "pos": 426,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s427",
+            "pos": 427,
+            "text": ";;; Code:\n",
+            "face": "gmacs-face--comment",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s437",
+            "pos": 437,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s438",
+            "pos": 438,
+            "text": "(",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s439",
+            "pos": 439,
+            "text": "require",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s446",
+            "pos": 446,
+            "text": " '",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s448",
+            "pos": 448,
+            "text": "cl-lib",
+            "face": "gmacs-face--constant",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s454",
+            "pos": 454,
+            "text": ")\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s456",
+            "pos": 456,
+            "text": "(",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s457",
+            "pos": 457,
+            "text": "require",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s464",
+            "pos": 464,
+            "text": " '",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s466",
+            "pos": 466,
+            "text": "subr-x",
+            "face": "gmacs-face--constant",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s472",
+            "pos": 472,
+            "text": ")\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s474",
+            "pos": 474,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s475",
+            "pos": 475,
+            "text": "(",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s476",
+            "pos": 476,
+            "text": "defgroup",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s484",
+            "pos": 484,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s485",
+            "pos": 485,
+            "text": "pocket-tally",
+            "face": "gmacs-face--type",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s497",
+            "pos": 497,
+            "text": " nil\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s502",
+            "pos": 502,
+            "text": "  ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s504",
+            "pos": 504,
+            "text": "\"Count things with named tallies.\"",
+            "face": "gmacs-face--doc",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s538",
+            "pos": 538,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s539",
+            "pos": 539,
+            "text": "  ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s541",
+            "pos": 541,
+            "text": ":group",
+            "face": "gmacs-face--builtin",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s547",
+            "pos": 547,
+            "text": " 'convenience\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s561",
+            "pos": 561,
+            "text": "  ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s563",
+            "pos": 563,
+            "text": ":prefix",
+            "face": "gmacs-face--builtin",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s570",
+            "pos": 570,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s571",
+            "pos": 571,
+            "text": "\"pocket-tally-\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s586",
+            "pos": 586,
+            "text": ")\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s588",
+            "pos": 588,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s589",
+            "pos": 589,
+            "text": "(",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s590",
+            "pos": 590,
+            "text": "defcustom",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s599",
+            "pos": 599,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s600",
+            "pos": 600,
+            "text": "pocket-tally-step",
+            "face": "gmacs-face--variable",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s617",
+            "pos": 617,
+            "text": " 1\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s620",
+            "pos": 620,
+            "text": "  ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s622",
+            "pos": 622,
+            "text": "\"How much a single bump changes a tally.\"",
+            "face": "gmacs-face--doc",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s663",
+            "pos": 663,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s664",
+            "pos": 664,
+            "text": "  ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s666",
+            "pos": 666,
+            "text": ":type",
+            "face": "gmacs-face--builtin",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s671",
+            "pos": 671,
+            "text": " 'integer\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s681",
+            "pos": 681,
+            "text": "  ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s683",
+            "pos": 683,
+            "text": ":group",
+            "face": "gmacs-face--builtin",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s689",
+            "pos": 689,
+            "text": " 'pocket-tally)\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s705",
+            "pos": 705,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s706",
+            "pos": 706,
+            "text": "(",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s707",
+            "pos": 707,
+            "text": "defcustom",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s716",
+            "pos": 716,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s717",
+            "pos": 717,
+            "text": "pocket-tally-show-goal",
+            "face": "gmacs-face--variable",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s739",
+            "pos": 739,
+            "text": " t\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s742",
+            "pos": 742,
+            "text": "  ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s744",
+            "pos": 744,
+            "text": "\"When non-nil, summaries mention how far each tally is from its goal.\"",
+            "face": "gmacs-face--doc",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s814",
+            "pos": 814,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s815",
+            "pos": 815,
+            "text": "  ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s817",
+            "pos": 817,
+            "text": ":type",
+            "face": "gmacs-face--builtin",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s822",
+            "pos": 822,
+            "text": " 'boolean\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s832",
+            "pos": 832,
+            "text": "  ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s834",
+            "pos": 834,
+            "text": ":group",
+            "face": "gmacs-face--builtin",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s840",
+            "pos": 840,
+            "text": " 'pocket-tally)\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s856",
+            "pos": 856,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s857",
+            "pos": 857,
+            "text": "(",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s858",
+            "pos": 858,
+            "text": "defvar",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s864",
+            "pos": 864,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s865",
+            "pos": 865,
+            "text": "pocket-tally--table",
+            "face": "gmacs-face--variable",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s884",
+            "pos": 884,
+            "text": " nil\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s889",
+            "pos": 889,
+            "text": "  ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s891",
+            "pos": 891,
+            "text": "\"Alist of (NAME . TALLY) for every tally that exists.\"",
+            "face": "gmacs-face--doc",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s945",
+            "pos": 945,
+            "text": ")\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s947",
+            "pos": 947,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s948",
+            "pos": 948,
+            "text": "(",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s949",
+            "pos": 949,
+            "text": "defvar",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s955",
+            "pos": 955,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s956",
+            "pos": 956,
+            "text": "pocket-tally-bump-hook",
+            "face": "gmacs-face--variable",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s978",
+            "pos": 978,
+            "text": " nil\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s983",
+            "pos": 983,
+            "text": "  ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s985",
+            "pos": 985,
+            "text": "\"Hook run after a tally changes, with the tally as its argument.\"",
+            "face": "gmacs-face--doc",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1050",
+            "pos": 1050,
+            "text": ")\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1052",
+            "pos": 1052,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1053",
+            "pos": 1053,
+            "text": "(",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1054",
+            "pos": 1054,
+            "text": "cl-defstruct",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1066",
+            "pos": 1066,
+            "text": " (",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1068",
+            "pos": 1068,
+            "text": "pocket-tally",
+            "face": "gmacs-face--type",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1080",
+            "pos": 1080,
+            "text": " (",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1082",
+            "pos": 1082,
+            "text": ":constructor",
+            "face": "gmacs-face--builtin",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1094",
+            "pos": 1094,
+            "text": " pocket-tally--make))\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1116",
+            "pos": 1116,
+            "text": "  ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1118",
+            "pos": 1118,
+            "text": "\"One named counter.\"",
+            "face": "gmacs-face--doc",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1138",
+            "pos": 1138,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1139",
+            "pos": 1139,
+            "text": "  (name ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1147",
+            "pos": 1147,
+            "text": "\"\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1149",
+            "pos": 1149,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1150",
+            "pos": 1150,
+            "text": ":type",
+            "face": "gmacs-face--builtin",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1155",
+            "pos": 1155,
+            "text": " string)\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1164",
+            "pos": 1164,
+            "text": "  (count 0 ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1175",
+            "pos": 1175,
+            "text": ":type",
+            "face": "gmacs-face--builtin",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1180",
+            "pos": 1180,
+            "text": " integer)\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1190",
+            "pos": 1190,
+            "text": "  (goal nil))\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1204",
+            "pos": 1204,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1205",
+            "pos": 1205,
+            "text": "(",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1206",
+            "pos": 1206,
+            "text": "defun",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1211",
+            "pos": 1211,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1212",
+            "pos": 1212,
+            "text": "pocket-tally-names",
+            "face": "gmacs-face--function",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1230",
+            "pos": 1230,
+            "text": " ()\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1234",
+            "pos": 1234,
+            "text": "  ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1236",
+            "pos": 1236,
+            "text": "\"Return the names of every tally, sorted alphabetically.\"",
+            "face": "gmacs-face--doc",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1293",
+            "pos": 1293,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1294",
+            "pos": 1294,
+            "text": "  (sort (mapcar #'car pocket-tally--table) #'string<))\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1349",
+            "pos": 1349,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1350",
+            "pos": 1350,
+            "text": "(",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1351",
+            "pos": 1351,
+            "text": "defun",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1356",
+            "pos": 1356,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1357",
+            "pos": 1357,
+            "text": "pocket-tally-get",
+            "face": "gmacs-face--function",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1373",
+            "pos": 1373,
+            "text": " (name)\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1381",
+            "pos": 1381,
+            "text": "  ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1383",
+            "pos": 1383,
+            "text": "\"Return the tally called NAME, creating it when it does not exist.\"",
+            "face": "gmacs-face--doc",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1450",
+            "pos": 1450,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1451",
+            "pos": 1451,
+            "text": "  (",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1454",
+            "pos": 1454,
+            "text": "or",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1456",
+            "pos": 1456,
+            "text": " (cdr (assoc name pocket-tally--table))\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1496",
+            "pos": 1496,
+            "text": "      (",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1503",
+            "pos": 1503,
+            "text": "let",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1506",
+            "pos": 1506,
+            "text": " ((tally (pocket-tally--make ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1535",
+            "pos": 1535,
+            "text": ":name",
+            "face": "gmacs-face--builtin",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1540",
+            "pos": 1540,
+            "text": " name)))\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1549",
+            "pos": 1549,
+            "text": "        (",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1558",
+            "pos": 1558,
+            "text": "push",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1562",
+            "pos": 1562,
+            "text": " (cons name tally) pocket-tally--table)\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1602",
+            "pos": 1602,
+            "text": "        tally)))\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1619",
+            "pos": 1619,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1620",
+            "pos": 1620,
+            "text": "(",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1621",
+            "pos": 1621,
+            "text": "defun",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1626",
+            "pos": 1626,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1627",
+            "pos": 1627,
+            "text": "pocket-tally--read-name",
+            "face": "gmacs-face--function",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1650",
+            "pos": 1650,
+            "text": " (prompt)\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1660",
+            "pos": 1660,
+            "text": "  ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1662",
+            "pos": 1662,
+            "text": "\"Read a tally name with PROMPT, offering the existing names.\"",
+            "face": "gmacs-face--doc",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1723",
+            "pos": 1723,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1724",
+            "pos": 1724,
+            "text": "  (",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1727",
+            "pos": 1727,
+            "text": "let",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1730",
+            "pos": 1730,
+            "text": " ((name (completing-read prompt (pocket-tally-names))))\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1786",
+            "pos": 1786,
+            "text": "    (",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1791",
+            "pos": 1791,
+            "text": "when",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1795",
+            "pos": 1795,
+            "text": " (string-empty-p (string-trim name))\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1832",
+            "pos": 1832,
+            "text": "      (",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1839",
+            "pos": 1839,
+            "text": "user-error",
+            "face": "gmacs-face--warning",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1849",
+            "pos": 1849,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1850",
+            "pos": 1850,
+            "text": "\"A tally needs a name\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1872",
+            "pos": 1872,
+            "text": "))\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1875",
+            "pos": 1875,
+            "text": "    (string-trim name)))\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1900",
+            "pos": 1900,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1901",
+            "pos": 1901,
+            "text": "(",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1902",
+            "pos": 1902,
+            "text": "defun",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1907",
+            "pos": 1907,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1908",
+            "pos": 1908,
+            "text": "pocket-tally-bump",
+            "face": "gmacs-face--function",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1925",
+            "pos": 1925,
+            "text": " (name ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1932",
+            "pos": 1932,
+            "text": "&optional",
+            "face": "gmacs-face--type",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1941",
+            "pos": 1941,
+            "text": " amount)\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1950",
+            "pos": 1950,
+            "text": "  ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1952",
+            "pos": 1952,
+            "text": "\"Add AMOUNT to the tally called NAME and return the new count.\n",
+            "face": "gmacs-face--doc",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2015",
+            "pos": 2015,
+            "text": "AMOUNT defaults to `",
+            "face": "gmacs-face--doc",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2035",
+            "pos": 2035,
+            "text": "pocket-tally-step",
+            "face": "gmacs-face--constant",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2052",
+            "pos": 2052,
+            "text": "'.  A negative AMOUNT counts down,\n",
+            "face": "gmacs-face--doc",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2087",
+            "pos": 2087,
+            "text": "but a tally never goes below zero.\"",
+            "face": "gmacs-face--doc",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2122",
+            "pos": 2122,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2123",
+            "pos": 2123,
+            "text": "  (",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2126",
+            "pos": 2126,
+            "text": "interactive",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2137",
+            "pos": 2137,
+            "text": " (list (pocket-tally--read-name ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2169",
+            "pos": 2169,
+            "text": "\"Bump tally: \"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2183",
+            "pos": 2183,
+            "text": ")\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2185",
+            "pos": 2185,
+            "text": "                     (",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2207",
+            "pos": 2207,
+            "text": "and",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2210",
+            "pos": 2210,
+            "text": " current-prefix-arg\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2230",
+            "pos": 2230,
+            "text": "                          (prefix-numeric-value current-prefix-arg))))\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2301",
+            "pos": 2301,
+            "text": "  (",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2304",
+            "pos": 2304,
+            "text": "let*",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2308",
+            "pos": 2308,
+            "text": " ((tally (pocket-tally-get name))\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2342",
+            "pos": 2342,
+            "text": "         (step (",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2358",
+            "pos": 2358,
+            "text": "or",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2360",
+            "pos": 2360,
+            "text": " amount pocket-tally-step))\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2388",
+            "pos": 2388,
+            "text": "         (count (max 0 (+ (pocket-tally-count tally) step))))\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2450",
+            "pos": 2450,
+            "text": "    (",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2455",
+            "pos": 2455,
+            "text": "setf",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2459",
+            "pos": 2459,
+            "text": " (pocket-tally-count tally) count)\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2494",
+            "pos": 2494,
+            "text": "    (run-hook-with-args 'pocket-tally-bump-hook tally)\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2549",
+            "pos": 2549,
+            "text": "    (",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2554",
+            "pos": 2554,
+            "text": "when",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2558",
+            "pos": 2558,
+            "text": " (called-interactively-p 'interactive)\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2597",
+            "pos": 2597,
+            "text": "      (message ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2612",
+            "pos": 2612,
+            "text": "\"%s: %d\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2620",
+            "pos": 2620,
+            "text": " name count))\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2634",
+            "pos": 2634,
+            "text": "    count))\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2646",
+            "pos": 2646,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2647",
+            "pos": 2647,
+            "text": "(",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2648",
+            "pos": 2648,
+            "text": "defun",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2653",
+            "pos": 2653,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2654",
+            "pos": 2654,
+            "text": "pocket-tally-reset",
+            "face": "gmacs-face--function",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2672",
+            "pos": 2672,
+            "text": " (name)\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2680",
+            "pos": 2680,
+            "text": "  ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2682",
+            "pos": 2682,
+            "text": "\"Set the tally called NAME back to zero.\"",
+            "face": "gmacs-face--doc",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2723",
+            "pos": 2723,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2724",
+            "pos": 2724,
+            "text": "  (",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2727",
+            "pos": 2727,
+            "text": "interactive",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2738",
+            "pos": 2738,
+            "text": " (list (pocket-tally--read-name ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2770",
+            "pos": 2770,
+            "text": "\"Reset tally: \"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2785",
+            "pos": 2785,
+            "text": ")))\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2789",
+            "pos": 2789,
+            "text": "  (",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2792",
+            "pos": 2792,
+            "text": "setf",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2796",
+            "pos": 2796,
+            "text": " (pocket-tally-count (pocket-tally-get name)) 0))\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2846",
+            "pos": 2846,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2847",
+            "pos": 2847,
+            "text": "(",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2848",
+            "pos": 2848,
+            "text": "defun",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2853",
+            "pos": 2853,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2854",
+            "pos": 2854,
+            "text": "pocket-tally-set-goal",
+            "face": "gmacs-face--function",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2875",
+            "pos": 2875,
+            "text": " (name goal)\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2888",
+            "pos": 2888,
+            "text": "  ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2890",
+            "pos": 2890,
+            "text": "\"Give the tally called NAME a GOAL to count towards.\"",
+            "face": "gmacs-face--doc",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2943",
+            "pos": 2943,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2944",
+            "pos": 2944,
+            "text": "  (",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2947",
+            "pos": 2947,
+            "text": "interactive",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2958",
+            "pos": 2958,
+            "text": " (list (pocket-tally--read-name ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2990",
+            "pos": 2990,
+            "text": "\"Goal for tally: \"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3008",
+            "pos": 3008,
+            "text": ")\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3010",
+            "pos": 3010,
+            "text": "                     (read-number ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3044",
+            "pos": 3044,
+            "text": "\"Goal: \"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3052",
+            "pos": 3052,
+            "text": " 10)))\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3059",
+            "pos": 3059,
+            "text": "  (",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3062",
+            "pos": 3062,
+            "text": "setf",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3066",
+            "pos": 3066,
+            "text": " (pocket-tally-goal (pocket-tally-get name)) goal))\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3118",
+            "pos": 3118,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3119",
+            "pos": 3119,
+            "text": "(",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3120",
+            "pos": 3120,
+            "text": "defun",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3125",
+            "pos": 3125,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3126",
+            "pos": 3126,
+            "text": "pocket-tally--describe",
+            "face": "gmacs-face--function",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3148",
+            "pos": 3148,
+            "text": " (tally)\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3157",
+            "pos": 3157,
+            "text": "  ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3159",
+            "pos": 3159,
+            "text": "\"Return a one-line description of TALLY.\"",
+            "face": "gmacs-face--doc",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3200",
+            "pos": 3200,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3201",
+            "pos": 3201,
+            "text": "  (",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3204",
+            "pos": 3204,
+            "text": "let",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3207",
+            "pos": 3207,
+            "text": " ((goal (pocket-tally-goal tally))\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3242",
+            "pos": 3242,
+            "text": "        (count (pocket-tally-count tally)))\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3286",
+            "pos": 3286,
+            "text": "    (",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3291",
+            "pos": 3291,
+            "text": "if",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3293",
+            "pos": 3293,
+            "text": " (",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3295",
+            "pos": 3295,
+            "text": "and",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3298",
+            "pos": 3298,
+            "text": " pocket-tally-show-goal goal)\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3328",
+            "pos": 3328,
+            "text": "        (format ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3344",
+            "pos": 3344,
+            "text": "\"%s %d/%d\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3354",
+            "pos": 3354,
+            "text": " (pocket-tally-name tally) count goal)\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3393",
+            "pos": 3393,
+            "text": "      (format ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3407",
+            "pos": 3407,
+            "text": "\"%s %d\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3414",
+            "pos": 3414,
+            "text": " (pocket-tally-name tally) count))))\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3451",
+            "pos": 3451,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3452",
+            "pos": 3452,
+            "text": "(",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3453",
+            "pos": 3453,
+            "text": "defun",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3458",
+            "pos": 3458,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3459",
+            "pos": 3459,
+            "text": "pocket-tally-summary",
+            "face": "gmacs-face--function",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3479",
+            "pos": 3479,
+            "text": " ()\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3483",
+            "pos": 3483,
+            "text": "  ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3485",
+            "pos": 3485,
+            "text": "\"Show every tally in the echo area and return the summary string.\"",
+            "face": "gmacs-face--doc",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3551",
+            "pos": 3551,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3552",
+            "pos": 3552,
+            "text": "  (",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3555",
+            "pos": 3555,
+            "text": "interactive",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3566",
+            "pos": 3566,
+            "text": ")\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3568",
+            "pos": 3568,
+            "text": "  (",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3571",
+            "pos": 3571,
+            "text": "let",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3574",
+            "pos": 3574,
+            "text": " ((summary (",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3586",
+            "pos": 3586,
+            "text": "if",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3588",
+            "pos": 3588,
+            "text": " pocket-tally--table\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3609",
+            "pos": 3609,
+            "text": "                     (mapconcat (",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3642",
+            "pos": 3642,
+            "text": "lambda",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3648",
+            "pos": 3648,
+            "text": " (name)\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3656",
+            "pos": 3656,
+            "text": "                                  (pocket-tally--describe\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3714",
+            "pos": 3714,
+            "text": "                                   (pocket-tally-get name)))\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3775",
+            "pos": 3775,
+            "text": "                                (pocket-tally-names)\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3828",
+            "pos": 3828,
+            "text": "                                ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3860",
+            "pos": 3860,
+            "text": "\", \"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3864",
+            "pos": 3864,
+            "text": ")\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3866",
+            "pos": 3866,
+            "text": "                   ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3885",
+            "pos": 3885,
+            "text": "\"No tallies yet\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3901",
+            "pos": 3901,
+            "text": ")))\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3905",
+            "pos": 3905,
+            "text": "    (message ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3918",
+            "pos": 3918,
+            "text": "\"%s\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3922",
+            "pos": 3922,
+            "text": " summary)\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3932",
+            "pos": 3932,
+            "text": "    summary))\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3946",
+            "pos": 3946,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3947",
+            "pos": 3947,
+            "text": "(",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3948",
+            "pos": 3948,
+            "text": "defmacro",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3956",
+            "pos": 3956,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3957",
+            "pos": 3957,
+            "text": "pocket-tally-with-fresh-table",
+            "face": "gmacs-face--function",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3986",
+            "pos": 3986,
+            "text": " (",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3988",
+            "pos": 3988,
+            "text": "&rest",
+            "face": "gmacs-face--type",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3993",
+            "pos": 3993,
+            "text": " body)\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s4000",
+            "pos": 4000,
+            "text": "  ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s4002",
+            "pos": 4002,
+            "text": "\"Run BODY with an empty tally table, restoring the old one afterwards.\"",
+            "face": "gmacs-face--doc",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s4073",
+            "pos": 4073,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s4074",
+            "pos": 4074,
+            "text": "  (",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s4077",
+            "pos": 4077,
+            "text": "declare",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s4084",
+            "pos": 4084,
+            "text": " (indent 0) (debug t))\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s4107",
+            "pos": 4107,
+            "text": "  `(",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s4111",
+            "pos": 4111,
+            "text": "let",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s4114",
+            "pos": 4114,
+            "text": " ((pocket-tally--table nil))\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s4143",
+            "pos": 4143,
+            "text": "     ,@body))\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s4157",
+            "pos": 4157,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s4158",
+            "pos": 4158,
+            "text": "(",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s4159",
+            "pos": 4159,
+            "text": "provide",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s4166",
+            "pos": 4166,
+            "text": " '",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s4168",
+            "pos": 4168,
+            "text": "pocket-tally",
+            "face": "gmacs-face--constant",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s4180",
+            "pos": 4180,
+            "text": ")\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s4182",
+            "pos": 4182,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s4183",
+            "pos": 4183,
+            "text": ";;; pocket-tally.el ends here\n",
+            "face": "gmacs-face--comment",
+            "link": null
+          }
+        ]
+      }
+    ]
+  },
+  "actions": [],
+  "opaqueRanges": []
+}

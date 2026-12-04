@@ -1,0 +1,784 @@
+{
+  "schemaVersion": 1,
+  "session": {
+    "daemon": "0",
+    "generatedAt": 1764800000
+  },
+  "buffer": {
+    "name": "basic.org",
+    "file": "/tmp/gmacs-fixture/basic.org",
+    "majorMode": "org-mode",
+    "modified": false,
+    "readOnly": false,
+    "point": 1,
+    "category": "outline",
+    "extractor": "gmacs-extractor-procedural",
+    "confidence": 0.8
+  },
+  "region": {
+    "start": 1,
+    "end": 1796,
+    "bufferEnd": 1796
+  },
+  "view": {
+    "type": "document",
+    "id": "r",
+    "pos": 1,
+    "children": [
+      {
+        "type": "line",
+        "id": "r/p1",
+        "pos": 1,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p1/s1",
+            "pos": 1,
+            "text": "#+TITLE: Seed Germination Notebook",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p36",
+        "pos": 36,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p36/s36",
+            "pos": 36,
+            "text": "#+STARTUP: showall",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "id": "r/p56",
+        "pos": 56,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p56/s56",
+            "pos": 56,
+            "text": "A short record of a kitchen-table experiment on how warmth changes the\ntime radish seeds take to sprout.",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p162",
+        "pos": 162,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p162/s162",
+            "pos": 162,
+            "text": "* ",
+            "face": "gmacs-face--heading-1",
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "section",
+        "id": "r/introduction",
+        "pos": 162,
+        "level": 1,
+        "title": "Introduction",
+        "collapsed": false,
+        "children": [
+          {
+            "type": "paragraph",
+            "id": "r/introduction/p177",
+            "pos": 177,
+            "spans": [
+              {
+                "type": "span",
+                "id": "r/introduction/p177/s177",
+                "pos": 177,
+                "text": "Radish seeds are cheap, quick and forgiving, which makes them a good\nsubject for a first experiment. The question here is simple: does a\nwarmer spot make them sprout sooner?",
+                "face": null,
+                "link": null
+              }
+            ]
+          },
+          {
+            "type": "line",
+            "id": "r/introduction/p352",
+            "pos": 352,
+            "spans": [
+              {
+                "type": "span",
+                "id": "r/introduction/p352/s352",
+                "pos": 352,
+                "text": "** ",
+                "face": "gmacs-face--heading-2",
+                "link": null
+              }
+            ]
+          },
+          {
+            "type": "section",
+            "id": "r/introduction/background",
+            "pos": 352,
+            "level": 2,
+            "title": "Background",
+            "collapsed": false,
+            "children": [
+              {
+                "type": "paragraph",
+                "id": "r/introduction/background/p366",
+                "pos": 366,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/introduction/background/p366/s366",
+                    "pos": 366,
+                    "text": "Most seed packets suggest a soil temperature between 10 and 30 degrees.\nWithin that band warmer is usually faster, but the packets never say by\nhow much.",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p521",
+        "pos": 521,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p521/s521",
+            "pos": 521,
+            "text": "* ",
+            "face": "gmacs-face--heading-1",
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "section",
+        "id": "r/method",
+        "pos": 521,
+        "level": 1,
+        "title": "Method",
+        "collapsed": false,
+        "children": [
+          {
+            "type": "paragraph",
+            "id": "r/method/p530",
+            "pos": 530,
+            "spans": [
+              {
+                "type": "span",
+                "id": "r/method/p530/s530",
+                "pos": 530,
+                "text": "Three trays were prepared with the same paper towel, the same water and\ntwenty seeds each.",
+                "face": null,
+                "link": null
+              }
+            ]
+          },
+          {
+            "type": "line",
+            "id": "r/method/p622",
+            "pos": 622,
+            "spans": [
+              {
+                "type": "span",
+                "id": "r/method/p622/s622",
+                "pos": 622,
+                "text": "** ",
+                "face": "gmacs-face--heading-2",
+                "link": null
+              }
+            ]
+          },
+          {
+            "type": "section",
+            "id": "r/method/materials",
+            "pos": 622,
+            "level": 2,
+            "title": "Materials",
+            "collapsed": false,
+            "children": [
+              {
+                "type": "line",
+                "id": "r/method/materials/p635",
+                "pos": 635,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/method/materials/p635/s635",
+                    "pos": 635,
+                    "text": "- three shallow trays",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              },
+              {
+                "type": "line",
+                "id": "r/method/materials/p657",
+                "pos": 657,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/method/materials/p657/s657",
+                    "pos": 657,
+                    "text": "- paper towels, folded twice",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              },
+              {
+                "type": "line",
+                "id": "r/method/materials/p686",
+                "pos": 686,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/method/materials/p686/s686",
+                    "pos": 686,
+                    "text": "- sixty radish seeds from one packet",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              },
+              {
+                "type": "line",
+                "id": "r/method/materials/p723",
+                "pos": 723,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/method/materials/p723/s723",
+                    "pos": 723,
+                    "text": "- a kitchen thermometer",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "line",
+            "id": "r/method/p748",
+            "pos": 748,
+            "spans": [
+              {
+                "type": "span",
+                "id": "r/method/p748/s748",
+                "pos": 748,
+                "text": "** ",
+                "face": "gmacs-face--heading-2",
+                "link": null
+              }
+            ]
+          },
+          {
+            "type": "section",
+            "id": "r/method/procedure",
+            "pos": 748,
+            "level": 2,
+            "title": "Procedure",
+            "collapsed": false,
+            "children": [
+              {
+                "type": "line",
+                "id": "r/method/procedure/p761",
+                "pos": 761,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/method/procedure/p761/s761",
+                    "pos": 761,
+                    "text": "1. Soak the towels and lay one in each tray.",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              },
+              {
+                "type": "line",
+                "id": "r/method/procedure/p806",
+                "pos": 806,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/method/procedure/p806/s806",
+                    "pos": 806,
+                    "text": "2. Space twenty seeds evenly on each towel.",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              },
+              {
+                "type": "line",
+                "id": "r/method/procedure/p850",
+                "pos": 850,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/method/procedure/p850/s850",
+                    "pos": 850,
+                    "text": "3. Put the trays in a cool, a mild and a warm spot.",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              },
+              {
+                "type": "line",
+                "id": "r/method/procedure/p902",
+                "pos": 902,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/method/procedure/p902/s902",
+                    "pos": 902,
+                    "text": "4. Check twice a day and count the sprouted seeds.",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p954",
+        "pos": 954,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p954/s954",
+            "pos": 954,
+            "text": "* ",
+            "face": "gmacs-face--heading-1",
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "section",
+        "id": "r/results",
+        "pos": 954,
+        "level": 1,
+        "title": "Results",
+        "collapsed": false,
+        "children": [
+          {
+            "type": "paragraph",
+            "id": "r/results/p964",
+            "pos": 964,
+            "spans": [
+              {
+                "type": "span",
+                "id": "r/results/p964/s964",
+                "pos": 964,
+                "text": "Counts after four days are below. A seed counted as sprouted once its\nroot was longer than the seed itself.",
+                "face": null,
+                "link": null
+              }
+            ]
+          },
+          {
+            "type": "line",
+            "id": "r/results/p1073",
+            "pos": 1073,
+            "spans": [
+              {
+                "type": "span",
+                "id": "r/results/p1073/s1073",
+                "pos": 1073,
+                "text": "| Tray | Spot | Temp (C) | Sprouted | Days |",
+                "face": null,
+                "link": null
+              }
+            ]
+          },
+          {
+            "type": "line",
+            "id": "r/results/p1118",
+            "pos": 1118,
+            "spans": [
+              {
+                "type": "span",
+                "id": "r/results/p1118/s1118",
+                "pos": 1118,
+                "text": "|------+------+----------+----------+------|",
+                "face": null,
+                "link": null
+              }
+            ]
+          },
+          {
+            "type": "line",
+            "id": "r/results/p1163",
+            "pos": 1163,
+            "spans": [
+              {
+                "type": "span",
+                "id": "r/results/p1163/s1163",
+                "pos": 1163,
+                "text": "| A    | cool |       14 |       11 |  3.5 |",
+                "face": null,
+                "link": null
+              }
+            ]
+          },
+          {
+            "type": "line",
+            "id": "r/results/p1208",
+            "pos": 1208,
+            "spans": [
+              {
+                "type": "span",
+                "id": "r/results/p1208/s1208",
+                "pos": 1208,
+                "text": "| B    | mild |       20 |       17 |  2.5 |",
+                "face": null,
+                "link": null
+              }
+            ]
+          },
+          {
+            "type": "line",
+            "id": "r/results/p1253",
+            "pos": 1253,
+            "spans": [
+              {
+                "type": "span",
+                "id": "r/results/p1253/s1253",
+                "pos": 1253,
+                "text": "| C    | warm |       26 |       19 |  1.5 |",
+                "face": null,
+                "link": null
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "id": "r/results/p1299",
+            "pos": 1299,
+            "spans": [
+              {
+                "type": "span",
+                "id": "r/results/p1299/s1299",
+                "pos": 1299,
+                "text": "The totals were worked out with a few lines of Python:",
+                "face": null,
+                "link": null
+              }
+            ]
+          },
+          {
+            "type": "code",
+            "id": "r/results/p1355",
+            "pos": 1355,
+            "language": "python",
+            "spans": [
+              {
+                "type": "span",
+                "id": "r/results/p1355/s1355",
+                "pos": 1355,
+                "text": "#+begin_src python\n",
+                "face": null,
+                "link": null
+              },
+              {
+                "type": "span",
+                "id": "r/results/p1355/s1374",
+                "pos": 1374,
+                "text": "counts",
+                "face": "gmacs-face--variable",
+                "link": null
+              },
+              {
+                "type": "span",
+                "id": "r/results/p1355/s1380",
+                "pos": 1380,
+                "text": " ",
+                "face": null,
+                "link": null
+              },
+              {
+                "type": "span",
+                "id": "r/results/p1355/s1381",
+                "pos": 1381,
+                "text": "=",
+                "face": "gmacs-face--punctuation",
+                "link": null
+              },
+              {
+                "type": "span",
+                "id": "r/results/p1355/s1382",
+                "pos": 1382,
+                "text": " {",
+                "face": null,
+                "link": null
+              },
+              {
+                "type": "span",
+                "id": "r/results/p1355/s1384",
+                "pos": 1384,
+                "text": "\"A\"",
+                "face": "gmacs-face--string",
+                "link": null
+              },
+              {
+                "type": "span",
+                "id": "r/results/p1355/s1387",
+                "pos": 1387,
+                "text": ": 11, ",
+                "face": null,
+                "link": null
+              },
+              {
+                "type": "span",
+                "id": "r/results/p1355/s1393",
+                "pos": 1393,
+                "text": "\"B\"",
+                "face": "gmacs-face--string",
+                "link": null
+              },
+              {
+                "type": "span",
+                "id": "r/results/p1355/s1396",
+                "pos": 1396,
+                "text": ": 17, ",
+                "face": null,
+                "link": null
+              },
+              {
+                "type": "span",
+                "id": "r/results/p1355/s1402",
+                "pos": 1402,
+                "text": "\"C\"",
+                "face": "gmacs-face--string",
+                "link": null
+              },
+              {
+                "type": "span",
+                "id": "r/results/p1355/s1405",
+                "pos": 1405,
+                "text": ": 19}\n",
+                "face": null,
+                "link": null
+              },
+              {
+                "type": "span",
+                "id": "r/results/p1355/s1411",
+                "pos": 1411,
+                "text": "total",
+                "face": "gmacs-face--variable",
+                "link": null
+              },
+              {
+                "type": "span",
+                "id": "r/results/p1355/s1416",
+                "pos": 1416,
+                "text": " ",
+                "face": null,
+                "link": null
+              },
+              {
+                "type": "span",
+                "id": "r/results/p1355/s1417",
+                "pos": 1417,
+                "text": "=",
+                "face": "gmacs-face--punctuation",
+                "link": null
+              },
+              {
+                "type": "span",
+                "id": "r/results/p1355/s1418",
+                "pos": 1418,
+                "text": " ",
+                "face": null,
+                "link": null
+              },
+              {
+                "type": "span",
+                "id": "r/results/p1355/s1419",
+                "pos": 1419,
+                "text": "sum",
+                "face": "gmacs-face--builtin",
+                "link": null
+              },
+              {
+                "type": "span",
+                "id": "r/results/p1355/s1422",
+                "pos": 1422,
+                "text": "(counts.values())\n",
+                "face": null,
+                "link": null
+              },
+              {
+                "type": "span",
+                "id": "r/results/p1355/s1440",
+                "pos": 1440,
+                "text": "print",
+                "face": "gmacs-face--builtin",
+                "link": null
+              },
+              {
+                "type": "span",
+                "id": "r/results/p1355/s1445",
+                "pos": 1445,
+                "text": "(f",
+                "face": null,
+                "link": null
+              },
+              {
+                "type": "span",
+                "id": "r/results/p1355/s1447",
+                "pos": 1447,
+                "text": "\"",
+                "face": "gmacs-face--string",
+                "link": null
+              },
+              {
+                "type": "span",
+                "id": "r/results/p1355/s1448",
+                "pos": 1448,
+                "text": "{total}",
+                "face": null,
+                "link": null
+              },
+              {
+                "type": "span",
+                "id": "r/results/p1355/s1455",
+                "pos": 1455,
+                "text": " of 60 seeds sprouted\"",
+                "face": "gmacs-face--string",
+                "link": null
+              },
+              {
+                "type": "span",
+                "id": "r/results/p1355/s1477",
+                "pos": 1477,
+                "text": ")\n#+end_src",
+                "face": null,
+                "link": null
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p1490",
+        "pos": 1490,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p1490/s1490",
+            "pos": 1490,
+            "text": "* ",
+            "face": "gmacs-face--heading-1",
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "section",
+        "id": "r/discussion",
+        "pos": 1490,
+        "level": 1,
+        "title": "Discussion",
+        "collapsed": false,
+        "children": [
+          {
+            "type": "paragraph",
+            "id": "r/discussion/p1503",
+            "pos": 1503,
+            "spans": [
+              {
+                "type": "span",
+                "id": "r/discussion/p1503/s1503",
+                "pos": 1503,
+                "text": "Warmth clearly helped: the warm tray sprouted in well under half the\ntime of the cool one. Twenty seeds per tray is a small sample, so the\nnext run should use more seeds and repeat each tray at least twice.",
+                "face": null,
+                "link": null
+              }
+            ]
+          },
+          {
+            "type": "line",
+            "id": "r/discussion/p1711",
+            "pos": 1711,
+            "spans": [
+              {
+                "type": "span",
+                "id": "r/discussion/p1711/s1711",
+                "pos": 1711,
+                "text": "** ",
+                "face": "gmacs-face--heading-2",
+                "link": null
+              }
+            ]
+          },
+          {
+            "type": "section",
+            "id": "r/discussion/next_steps",
+            "pos": 1711,
+            "level": 2,
+            "title": "Next steps",
+            "collapsed": false,
+            "children": [
+              {
+                "type": "line",
+                "id": "r/discussion/next_steps/p1725",
+                "pos": 1725,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/discussion/next_steps/p1725/s1725",
+                    "pos": 1725,
+                    "text": "- repeat with forty seeds per tray",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              },
+              {
+                "type": "line",
+                "id": "r/discussion/next_steps/p1760",
+                "pos": 1760,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/discussion/next_steps/p1760/s1760",
+                    "pos": 1760,
+                    "text": "- log the temperature every morning",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "actions": [],
+  "opaqueRanges": []
+}

@@ -1,0 +1,876 @@
+{
+  "schemaVersion": 1,
+  "session": {
+    "daemon": "0",
+    "generatedAt": 1764800000
+  },
+  "buffer": {
+    "name": "*Packages*",
+    "file": null,
+    "majorMode": "package-menu-mode",
+    "modified": false,
+    "readOnly": false,
+    "point": 1,
+    "category": "table",
+    "extractor": "gmacs-extractor-procedural",
+    "confidence": 1.0
+  },
+  "region": {
+    "start": 1,
+    "end": 4321,
+    "bufferEnd": 4321
+  },
+  "view": {
+    "type": "document",
+    "id": "r",
+    "pos": 1,
+    "children": [
+      {
+        "type": "table",
+        "id": "r/tbl",
+        "pos": 1,
+        "columns": [
+          {
+            "key": "package",
+            "label": "Package",
+            "type": "text"
+          },
+          {
+            "key": "version",
+            "label": "Version",
+            "type": "text"
+          },
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "text"
+          },
+          {
+            "key": "archive",
+            "label": "Archive",
+            "type": "text"
+          },
+          {
+            "key": "description",
+            "label": "Description",
+            "type": "text"
+          }
+        ],
+        "rows": [
+          {
+            "id": "r/tbl/avy",
+            "pos": 1,
+            "cells": [
+              "avy",
+              "0.5.0",
+              "available",
+              "gnu",
+              "Jump to arbitrary positions in visible text and select text quickly."
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/consult",
+            "pos": 140,
+            "cells": [
+              "consult",
+              "3.10",
+              "available",
+              "gnu",
+              "Search and navigate via completing-read"
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/corfu",
+            "pos": 250,
+            "cells": [
+              "corfu",
+              "2.16",
+              "available",
+              "gnu",
+              "COmpletion in Region FUnction"
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/doom-modeline",
+            "pos": 350,
+            "cells": [
+              "doom-modeline",
+              "20261024.1549",
+              "available",
+              "melpa",
+              "A minimal and modern mode-line"
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/eglot",
+            "pos": 451,
+            "cells": [
+              "eglot",
+              "1.24",
+              "available",
+              "gnu",
+              "The Emacs Client for LSP servers"
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/erc",
+            "pos": 554,
+            "cells": [
+              "erc",
+              "5.6.2",
+              "available",
+              "gnu",
+              "An Emacs Internet Relay Chat client"
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/flymake",
+            "pos": 660,
+            "cells": [
+              "flymake",
+              "1.4.7",
+              "available",
+              "gnu",
+              "A universal on-the-fly syntax checker"
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/gptel",
+            "pos": 768,
+            "cells": [
+              "gptel",
+              "0.9.9.6",
+              "available",
+              "nongnu",
+              "Interact with ChatGPT or other LLMs"
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/lsp-mode",
+            "pos": 874,
+            "cells": [
+              "lsp-mode",
+              "20261020.1728",
+              "available",
+              "melpa",
+              "LSP mode"
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/marginalia",
+            "pos": 953,
+            "cells": [
+              "marginalia",
+              "2.13",
+              "available",
+              "gnu",
+              "Enrich existing commands with completion annotations"
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/markdown-mode",
+            "pos": 1076,
+            "cells": [
+              "markdown-mode",
+              "2.8",
+              "available",
+              "nongnu",
+              "Major mode for Markdown-formatted text"
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/orderless",
+            "pos": 1185,
+            "cells": [
+              "orderless",
+              "1.8",
+              "available",
+              "gnu",
+              "Completion style for matching regexps in any order"
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/org",
+            "pos": 1306,
+            "cells": [
+              "org",
+              "9.8.10",
+              "available",
+              "gnu",
+              "Outline-based notes management and organizer"
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/project",
+            "pos": 1421,
+            "cells": [
+              "project",
+              "0.12.0",
+              "available",
+              "gnu",
+              "Operations on the current project"
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/projectile",
+            "pos": 1525,
+            "cells": [
+              "projectile",
+              "3.4.0",
+              "available",
+              "nongnu",
+              "Manage and navigate projects in Emacs easily"
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/rust-mode",
+            "pos": 1640,
+            "cells": [
+              "rust-mode",
+              "1.0.6",
+              "available",
+              "nongnu",
+              "A major-mode for editing Rust source code"
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/transient",
+            "pos": 1752,
+            "cells": [
+              "transient",
+              "0.13.8",
+              "available",
+              "gnu",
+              "Transient commands"
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/treemacs",
+            "pos": 1841,
+            "cells": [
+              "treemacs",
+              "20251226.1307",
+              "available",
+              "melpa",
+              "A tree style file explorer package"
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/vertico",
+            "pos": 1946,
+            "cells": [
+              "vertico",
+              "2.15",
+              "available",
+              "gnu",
+              "VERTical Interactive COmpletion"
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/which-key",
+            "pos": 2048,
+            "cells": [
+              "which-key",
+              "3.6.1",
+              "available",
+              "gnu",
+              "Display available keybindings in popup"
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/eat",
+            "pos": 2157,
+            "cells": [
+              "eat",
+              "0.9.4",
+              "installed",
+              "",
+              "Emulate A Terminal, in a region, in a buffer and in Eshell"
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/flycheck",
+            "pos": 2286,
+            "cells": [
+              "flycheck",
+              "20260902.1403",
+              "installed",
+              "",
+              "On-the-fly syntax checking."
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/htmlize",
+            "pos": 2384,
+            "cells": [
+              "htmlize",
+              "20250724.1703",
+              "installed",
+              "",
+              "Convert buffer text and decorations to HTML."
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/magit",
+            "pos": 2499,
+            "cells": [
+              "magit",
+              "20260907.1411",
+              "installed",
+              "",
+              "A Git porcelain inside Emacs."
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/vterm",
+            "pos": 2599,
+            "cells": [
+              "vterm",
+              "20260730.1414",
+              "installed",
+              "",
+              "Fully-featured terminal emulator."
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/dash",
+            "pos": 2703,
+            "cells": [
+              "dash",
+              "20260221.1346",
+              "dependency",
+              "",
+              "A modern list library for Emacs."
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/s",
+            "pos": 2806,
+            "cells": [
+              "s",
+              "20260522.135",
+              "dependency",
+              "",
+              "The long lost Emacs string manipulation library."
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/websocket",
+            "pos": 2925,
+            "cells": [
+              "websocket",
+              "20260301.157",
+              "dependency",
+              "",
+              "Emacs WebSocket client and server."
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/with-editor",
+            "pos": 3030,
+            "cells": [
+              "with-editor",
+              "20260901.1435",
+              "dependency",
+              "",
+              "Use the Emacsclient as $EDITOR."
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/yasnippet",
+            "pos": 3132,
+            "cells": [
+              "yasnippet",
+              "20250602.1342",
+              "dependency",
+              "",
+              "Yet another snippet extension for Emacs."
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/eglot~2",
+            "pos": 3243,
+            "cells": [
+              "eglot",
+              "1.24.31",
+              "built-in",
+              "",
+              "The Emacs Client for LSP servers"
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/erc~2",
+            "pos": 3346,
+            "cells": [
+              "erc",
+              "5.6.2.31.1",
+              "built-in",
+              "",
+              "An Emacs Internet Relay Chat client"
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/flymake~2",
+            "pos": 3452,
+            "cells": [
+              "flymake",
+              "1.4.6",
+              "built-in",
+              "",
+              "A universal on-the-fly syntax checker"
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/org~2",
+            "pos": 3560,
+            "cells": [
+              "org",
+              "9.8.7",
+              "built-in",
+              "",
+              "Outline-based notes management and organizer"
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/project~2",
+            "pos": 3675,
+            "cells": [
+              "project",
+              "0.12.0",
+              "built-in",
+              "",
+              "Operations on the current project"
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/so-long",
+            "pos": 3779,
+            "cells": [
+              "so-long",
+              "1.1.2",
+              "built-in",
+              "",
+              "Say farewell to performance problems with minified code."
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/transient~2",
+            "pos": 3906,
+            "cells": [
+              "transient",
+              "0.13.3",
+              "built-in",
+              "",
+              "Transient commands"
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/use-package",
+            "pos": 3995,
+            "cells": [
+              "use-package",
+              "2.4.6",
+              "built-in",
+              "",
+              "A configuration macro for simplifying your .emacs"
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/which-key~2",
+            "pos": 4115,
+            "cells": [
+              "which-key",
+              "3.6.1",
+              "built-in",
+              "",
+              "Display available keybindings in popup"
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/xref",
+            "pos": 4224,
+            "cells": [
+              "xref",
+              "1.7.0",
+              "built-in",
+              "",
+              "Cross-referencing commands"
+            ],
+            "values": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          }
+        ],
+        "sortable": true
+      }
+    ]
+  },
+  "actions": [
+    {
+      "id": "package-menu-describe-package",
+      "label": "Describe Package",
+      "binding": "RET",
+      "doc": "Describe the current package.",
+      "primary": true,
+      "destructive": false
+    },
+    {
+      "id": "package-menu-mark-install",
+      "label": "Mark for Install",
+      "binding": "i",
+      "doc": "Mark the current package for installation and move to the next line.",
+      "primary": true,
+      "destructive": false
+    },
+    {
+      "id": "package-menu-mark-delete",
+      "label": "Mark for Deletion",
+      "binding": "d",
+      "doc": "Mark the current package for deletion and move to the next line.",
+      "primary": true,
+      "destructive": false
+    },
+    {
+      "id": "package-menu-mark-unmark",
+      "label": "Unmark",
+      "binding": "u",
+      "doc": "Clear any marks on the current package and move to the next line.",
+      "primary": false,
+      "destructive": false
+    },
+    {
+      "id": "package-menu-mark-upgrades",
+      "label": "Mark All Available Upgrades",
+      "binding": "U",
+      "doc": "Mark all upgradable packages in the Package Menu.",
+      "primary": false,
+      "destructive": false
+    },
+    {
+      "id": "package-menu-execute",
+      "label": "Execute Marked Actions",
+      "binding": "x",
+      "doc": "Perform Package Menu actions on marked packages.",
+      "primary": true,
+      "destructive": true
+    },
+    {
+      "id": "package-menu-filter-by-keyword",
+      "label": "Filter by Keyword",
+      "binding": "/ k",
+      "doc": "Filter the \"*Packages*\" buffer by KEYWORD.",
+      "primary": false,
+      "destructive": false
+    },
+    {
+      "id": "package-menu-filter-by-status",
+      "label": "Filter by Status",
+      "binding": "/ s",
+      "doc": "Filter the \"*Packages*\" buffer by STATUS.",
+      "primary": false,
+      "destructive": false
+    },
+    {
+      "id": "package-menu-toggle-hiding",
+      "label": "Display Older Versions",
+      "binding": "(",
+      "doc": "In Package Menu, toggle visibility of obsolete available packages.",
+      "primary": false,
+      "destructive": false
+    },
+    {
+      "id": "revert-buffer",
+      "label": "Refresh Package List",
+      "binding": "r",
+      "doc": "Replace current buffer text with the text of the visited file on disk.",
+      "primary": false,
+      "destructive": false
+    },
+    {
+      "id": "package-menu-quick-help",
+      "label": "Help",
+      "binding": "h",
+      "doc": "Show short help for key bindings in `package-menu-mode'.",
+      "primary": false,
+      "destructive": false
+    }
+  ],
+  "opaqueRanges": []
+}

@@ -1,0 +1,474 @@
+{
+  "schemaVersion": 1,
+  "session": {
+    "daemon": "0",
+    "generatedAt": 1764800000
+  },
+  "buffer": {
+    "name": "README.md",
+    "file": "/tmp/gmacs-fixture/README.md",
+    "majorMode": "text-mode",
+    "modified": false,
+    "readOnly": false,
+    "point": 1,
+    "category": "outline",
+    "extractor": "gmacs-extractor-procedural",
+    "confidence": 0.4
+  },
+  "region": {
+    "start": 1,
+    "end": 1289,
+    "bufferEnd": 1289
+  },
+  "view": {
+    "type": "document",
+    "id": "r",
+    "pos": 1,
+    "children": [
+      {
+        "type": "line",
+        "id": "r/p1",
+        "pos": 1,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p1/s1",
+            "pos": 1,
+            "text": "# ",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "section",
+        "id": "r/pocket_tally",
+        "pos": 1,
+        "level": 1,
+        "title": "Pocket Tally",
+        "collapsed": false,
+        "children": [
+          {
+            "type": "paragraph",
+            "id": "r/pocket_tally/p17",
+            "pos": 17,
+            "spans": [
+              {
+                "type": "span",
+                "id": "r/pocket_tally/p17/s17",
+                "pos": 17,
+                "text": "Pocket Tally keeps a handful of named counters inside Emacs. Use it to\ncount cups of tea, pages read, or laps of the garden.",
+                "face": null,
+                "link": null
+              }
+            ]
+          },
+          {
+            "type": "line",
+            "id": "r/pocket_tally/p143",
+            "pos": 143,
+            "spans": [
+              {
+                "type": "span",
+                "id": "r/pocket_tally/p143/s143",
+                "pos": 143,
+                "text": "## ",
+                "face": null,
+                "link": null
+              }
+            ]
+          },
+          {
+            "type": "section",
+            "id": "r/pocket_tally/install",
+            "pos": 143,
+            "level": 2,
+            "title": "Install",
+            "collapsed": false,
+            "children": [
+              {
+                "type": "paragraph",
+                "id": "r/pocket_tally/install/p155",
+                "pos": 155,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/pocket_tally/install/p155/s155",
+                    "pos": 155,
+                    "text": "Copy `pocket-tally.el` somewhere on your `load-path` and add this to\nyour init file:",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              },
+              {
+                "type": "code",
+                "id": "r/pocket_tally/install/p241",
+                "pos": 241,
+                "language": "elisp",
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/pocket_tally/install/p241/s241",
+                    "pos": 241,
+                    "text": "```elisp\n(require 'pocket-tally)\n(global-set-key (kbd \"C-c t\") #'pocket-tally-bump)\n```",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "line",
+            "id": "r/pocket_tally/p330",
+            "pos": 330,
+            "spans": [
+              {
+                "type": "span",
+                "id": "r/pocket_tally/p330/s330",
+                "pos": 330,
+                "text": "## ",
+                "face": null,
+                "link": null
+              }
+            ]
+          },
+          {
+            "type": "section",
+            "id": "r/pocket_tally/usage",
+            "pos": 330,
+            "level": 2,
+            "title": "Usage",
+            "collapsed": false,
+            "children": [
+              {
+                "type": "line",
+                "id": "r/pocket_tally/usage/p340",
+                "pos": 340,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/pocket_tally/usage/p340/s340",
+                    "pos": 340,
+                    "text": "- `pocket-tally-bump` adds one to a tally, creating it if needed.",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              },
+              {
+                "type": "line",
+                "id": "r/pocket_tally/usage/p406",
+                "pos": 406,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/pocket_tally/usage/p406/s406",
+                    "pos": 406,
+                    "text": "- `pocket-tally-reset` sets a tally back to zero.",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              },
+              {
+                "type": "line",
+                "id": "r/pocket_tally/usage/p456",
+                "pos": 456,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/pocket_tally/usage/p456/s456",
+                    "pos": 456,
+                    "text": "- `pocket-tally-summary` shows every tally in the echo area.",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              },
+              {
+                "type": "line",
+                "id": "r/pocket_tally/usage/p518",
+                "pos": 518,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/pocket_tally/usage/p518/s518",
+                    "pos": 518,
+                    "text": "### ",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              },
+              {
+                "type": "section",
+                "id": "r/pocket_tally/usage/counting_down",
+                "pos": 518,
+                "level": 3,
+                "title": "Counting down",
+                "collapsed": false,
+                "children": [
+                  {
+                    "type": "paragraph",
+                    "id": "r/pocket_tally/usage/counting_down/p537",
+                    "pos": 537,
+                    "spans": [
+                      {
+                        "type": "span",
+                        "id": "r/pocket_tally/usage/counting_down/p537/s537",
+                        "pos": 537,
+                        "text": "Give a negative prefix argument to count down instead. A tally never\ndrops below zero, so pressing it too often is harmless.",
+                        "face": null,
+                        "link": null
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "line",
+                "id": "r/pocket_tally/usage/p663",
+                "pos": 663,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/pocket_tally/usage/p663/s663",
+                    "pos": 663,
+                    "text": "### ",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              },
+              {
+                "type": "section",
+                "id": "r/pocket_tally/usage/goals",
+                "pos": 663,
+                "level": 3,
+                "title": "Goals",
+                "collapsed": false,
+                "children": [
+                  {
+                    "type": "line",
+                    "id": "r/pocket_tally/usage/goals/p674",
+                    "pos": 674,
+                    "spans": [
+                      {
+                        "type": "span",
+                        "id": "r/pocket_tally/usage/goals/p674/s674",
+                        "pos": 674,
+                        "text": "1. Run `pocket-tally-set-goal` and pick a tally.",
+                        "face": null,
+                        "link": null
+                      }
+                    ]
+                  },
+                  {
+                    "type": "line",
+                    "id": "r/pocket_tally/usage/goals/p723",
+                    "pos": 723,
+                    "spans": [
+                      {
+                        "type": "span",
+                        "id": "r/pocket_tally/usage/goals/p723/s723",
+                        "pos": 723,
+                        "text": "2. Enter the number you are aiming for.",
+                        "face": null,
+                        "link": null
+                      }
+                    ]
+                  },
+                  {
+                    "type": "line",
+                    "id": "r/pocket_tally/usage/goals/p763",
+                    "pos": 763,
+                    "spans": [
+                      {
+                        "type": "span",
+                        "id": "r/pocket_tally/usage/goals/p763/s763",
+                        "pos": 763,
+                        "text": "3. The summary now shows progress such as `tea 3/8`.",
+                        "face": null,
+                        "link": null
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "line",
+            "id": "r/pocket_tally/p817",
+            "pos": 817,
+            "spans": [
+              {
+                "type": "span",
+                "id": "r/pocket_tally/p817/s817",
+                "pos": 817,
+                "text": "## ",
+                "face": null,
+                "link": null
+              }
+            ]
+          },
+          {
+            "type": "section",
+            "id": "r/pocket_tally/configuration",
+            "pos": 817,
+            "level": 2,
+            "title": "Configuration",
+            "collapsed": false,
+            "children": [
+              {
+                "type": "line",
+                "id": "r/pocket_tally/configuration/p835",
+                "pos": 835,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/pocket_tally/configuration/p835/s835",
+                    "pos": 835,
+                    "text": "| Option                   | Default | Meaning                  |",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              },
+              {
+                "type": "line",
+                "id": "r/pocket_tally/configuration/p901",
+                "pos": 901,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/pocket_tally/configuration/p901/s901",
+                    "pos": 901,
+                    "text": "| ------------------------ | ------- | ------------------------ |",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              },
+              {
+                "type": "line",
+                "id": "r/pocket_tally/configuration/p967",
+                "pos": 967,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/pocket_tally/configuration/p967/s967",
+                    "pos": 967,
+                    "text": "| `pocket-tally-step`      | `1`     | Size of a single bump    |",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              },
+              {
+                "type": "line",
+                "id": "r/pocket_tally/configuration/p1033",
+                "pos": 1033,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/pocket_tally/configuration/p1033/s1033",
+                    "pos": 1033,
+                    "text": "| `pocket-tally-show-goal` | `t`     | Mention goals in summary |",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "line",
+            "id": "r/pocket_tally/p1100",
+            "pos": 1100,
+            "spans": [
+              {
+                "type": "span",
+                "id": "r/pocket_tally/p1100/s1100",
+                "pos": 1100,
+                "text": "## ",
+                "face": null,
+                "link": null
+              }
+            ]
+          },
+          {
+            "type": "section",
+            "id": "r/pocket_tally/running_the_tests",
+            "pos": 1100,
+            "level": 2,
+            "title": "Running the tests",
+            "collapsed": false,
+            "children": [
+              {
+                "type": "code",
+                "id": "r/pocket_tally/running_the_tests/p1122",
+                "pos": 1122,
+                "language": "sh",
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/pocket_tally/running_the_tests/p1122/s1122",
+                    "pos": 1122,
+                    "text": "```sh\nemacs --batch -l pocket-tally.el -l pocket-tally-tests.el -f ert-run-tests-batch\n```",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "line",
+            "id": "r/pocket_tally/p1214",
+            "pos": 1214,
+            "spans": [
+              {
+                "type": "span",
+                "id": "r/pocket_tally/p1214/s1214",
+                "pos": 1214,
+                "text": "## ",
+                "face": null,
+                "link": null
+              }
+            ]
+          },
+          {
+            "type": "section",
+            "id": "r/pocket_tally/license",
+            "pos": 1214,
+            "level": 2,
+            "title": "License",
+            "collapsed": false,
+            "children": [
+              {
+                "type": "paragraph",
+                "id": "r/pocket_tally/license/p1226",
+                "pos": 1226,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/pocket_tally/license/p1226/s1226",
+                    "pos": 1226,
+                    "text": "Released into the public domain. Do whatever you like with it.",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "actions": [],
+  "opaqueRanges": []
+}

@@ -1,0 +1,4496 @@
+{
+  "schemaVersion": 1,
+  "session": {
+    "daemon": "0",
+    "generatedAt": 1764800000
+  },
+  "buffer": {
+    "name": "shelf.py",
+    "file": "/tmp/gmacs-fixture/shelf.py",
+    "majorMode": "python-mode",
+    "modified": false,
+    "readOnly": false,
+    "point": 1,
+    "category": "code",
+    "extractor": "gmacs-extractor-code",
+    "confidence": 0.85
+  },
+  "region": {
+    "start": 1,
+    "end": 3643,
+    "bufferEnd": 3643
+  },
+  "view": {
+    "type": "document",
+    "id": "r",
+    "pos": 1,
+    "children": [
+      {
+        "type": "code",
+        "id": "r/p1",
+        "pos": 1,
+        "language": "python",
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p1/s1",
+            "pos": 1,
+            "text": "\"\"\"A tiny lending shelf for a neighbourhood book swap.\n",
+            "face": "gmacs-face--doc",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s56",
+            "pos": 56,
+            "text": "\n",
+            "face": "gmacs-face--doc",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s57",
+            "pos": 57,
+            "text": "Books are read from a plain text catalogue, one per line, in the form\n",
+            "face": "gmacs-face--doc",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s127",
+            "pos": 127,
+            "text": "``title | author | year``.  Loans are kept in memory only.\n",
+            "face": "gmacs-face--doc",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s186",
+            "pos": 186,
+            "text": "\"\"\"",
+            "face": "gmacs-face--doc",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s189",
+            "pos": 189,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s190",
+            "pos": 190,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s191",
+            "pos": 191,
+            "text": "from",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s195",
+            "pos": 195,
+            "text": " datetime ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s205",
+            "pos": 205,
+            "text": "import",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s211",
+            "pos": 211,
+            "text": " date, timedelta\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s228",
+            "pos": 228,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s229",
+            "pos": 229,
+            "text": "LOAN_DAYS",
+            "face": "gmacs-face--variable",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s238",
+            "pos": 238,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s239",
+            "pos": 239,
+            "text": "=",
+            "face": "gmacs-face--punctuation",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s240",
+            "pos": 240,
+            "text": " 21\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s244",
+            "pos": 244,
+            "text": "MAX_LOANS",
+            "face": "gmacs-face--variable",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s253",
+            "pos": 253,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s254",
+            "pos": 254,
+            "text": "=",
+            "face": "gmacs-face--punctuation",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s255",
+            "pos": 255,
+            "text": " 3\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s258",
+            "pos": 258,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s259",
+            "pos": 259,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s260",
+            "pos": 260,
+            "text": "class",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s265",
+            "pos": 265,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s266",
+            "pos": 266,
+            "text": "Book",
+            "face": "gmacs-face--type",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s270",
+            "pos": 270,
+            "text": ":\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s272",
+            "pos": 272,
+            "text": "    ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s276",
+            "pos": 276,
+            "text": "\"\"\"One physical copy of a book on the shelf.\"\"\"",
+            "face": "gmacs-face--doc",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s323",
+            "pos": 323,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s324",
+            "pos": 324,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s325",
+            "pos": 325,
+            "text": "    ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s329",
+            "pos": 329,
+            "text": "def",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s332",
+            "pos": 332,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s333",
+            "pos": 333,
+            "text": "__init__",
+            "face": "gmacs-face--function",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s341",
+            "pos": 341,
+            "text": "(",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s342",
+            "pos": 342,
+            "text": "self",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s346",
+            "pos": 346,
+            "text": ", title, author, year):\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s370",
+            "pos": 370,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s378",
+            "pos": 378,
+            "text": "self",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s382",
+            "pos": 382,
+            "text": ".",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s383",
+            "pos": 383,
+            "text": "title",
+            "face": "gmacs-face--variable",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s388",
+            "pos": 388,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s389",
+            "pos": 389,
+            "text": "=",
+            "face": "gmacs-face--punctuation",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s390",
+            "pos": 390,
+            "text": " title\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s397",
+            "pos": 397,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s405",
+            "pos": 405,
+            "text": "self",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s409",
+            "pos": 409,
+            "text": ".",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s410",
+            "pos": 410,
+            "text": "author",
+            "face": "gmacs-face--variable",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s416",
+            "pos": 416,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s417",
+            "pos": 417,
+            "text": "=",
+            "face": "gmacs-face--punctuation",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s418",
+            "pos": 418,
+            "text": " author\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s426",
+            "pos": 426,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s434",
+            "pos": 434,
+            "text": "self",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s438",
+            "pos": 438,
+            "text": ".",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s439",
+            "pos": 439,
+            "text": "year",
+            "face": "gmacs-face--variable",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s443",
+            "pos": 443,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s444",
+            "pos": 444,
+            "text": "=",
+            "face": "gmacs-face--punctuation",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s445",
+            "pos": 445,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s446",
+            "pos": 446,
+            "text": "int",
+            "face": "gmacs-face--builtin",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s449",
+            "pos": 449,
+            "text": "(year)\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s456",
+            "pos": 456,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s464",
+            "pos": 464,
+            "text": "self",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s468",
+            "pos": 468,
+            "text": ".",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s469",
+            "pos": 469,
+            "text": "on_loan",
+            "face": "gmacs-face--variable",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s476",
+            "pos": 476,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s477",
+            "pos": 477,
+            "text": "=",
+            "face": "gmacs-face--punctuation",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s478",
+            "pos": 478,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s479",
+            "pos": 479,
+            "text": "False",
+            "face": "gmacs-face--constant",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s484",
+            "pos": 484,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s485",
+            "pos": 485,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s486",
+            "pos": 486,
+            "text": "    ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s490",
+            "pos": 490,
+            "text": "def",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s493",
+            "pos": 493,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s494",
+            "pos": 494,
+            "text": "label",
+            "face": "gmacs-face--function",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s499",
+            "pos": 499,
+            "text": "(",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s500",
+            "pos": 500,
+            "text": "self",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s504",
+            "pos": 504,
+            "text": "):\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s507",
+            "pos": 507,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s515",
+            "pos": 515,
+            "text": "\"\"\"Return a short label such as 'Title (1999)'.\"\"\"",
+            "face": "gmacs-face--doc",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s565",
+            "pos": 565,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s566",
+            "pos": 566,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s574",
+            "pos": 574,
+            "text": "return",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s580",
+            "pos": 580,
+            "text": " f",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s582",
+            "pos": 582,
+            "text": "\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s583",
+            "pos": 583,
+            "text": "{",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s584",
+            "pos": 584,
+            "text": "self",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s588",
+            "pos": 588,
+            "text": ".title}",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s595",
+            "pos": 595,
+            "text": " (",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s597",
+            "pos": 597,
+            "text": "{",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s598",
+            "pos": 598,
+            "text": "self",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s602",
+            "pos": 602,
+            "text": ".year}",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s608",
+            "pos": 608,
+            "text": ")\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s610",
+            "pos": 610,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s611",
+            "pos": 611,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s612",
+            "pos": 612,
+            "text": "    ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s616",
+            "pos": 616,
+            "text": "def",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s619",
+            "pos": 619,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s620",
+            "pos": 620,
+            "text": "__repr__",
+            "face": "gmacs-face--function",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s628",
+            "pos": 628,
+            "text": "(",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s629",
+            "pos": 629,
+            "text": "self",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s633",
+            "pos": 633,
+            "text": "):\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s636",
+            "pos": 636,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s644",
+            "pos": 644,
+            "text": "return",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s650",
+            "pos": 650,
+            "text": " f",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s652",
+            "pos": 652,
+            "text": "\"Book(",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s658",
+            "pos": 658,
+            "text": "{",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s659",
+            "pos": 659,
+            "text": "self",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s663",
+            "pos": 663,
+            "text": ".title!r}",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s672",
+            "pos": 672,
+            "text": ", ",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s674",
+            "pos": 674,
+            "text": "{",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s675",
+            "pos": 675,
+            "text": "self",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s679",
+            "pos": 679,
+            "text": ".author!r}",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s689",
+            "pos": 689,
+            "text": ", ",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s691",
+            "pos": 691,
+            "text": "{",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s692",
+            "pos": 692,
+            "text": "self",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s696",
+            "pos": 696,
+            "text": ".year}",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s702",
+            "pos": 702,
+            "text": ")\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s704",
+            "pos": 704,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s705",
+            "pos": 705,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s706",
+            "pos": 706,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s707",
+            "pos": 707,
+            "text": "class",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s712",
+            "pos": 712,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s713",
+            "pos": 713,
+            "text": "Loan",
+            "face": "gmacs-face--type",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s717",
+            "pos": 717,
+            "text": ":\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s719",
+            "pos": 719,
+            "text": "    ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s723",
+            "pos": 723,
+            "text": "\"\"\"A book lent to one borrower until a due date.\"\"\"",
+            "face": "gmacs-face--doc",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s774",
+            "pos": 774,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s775",
+            "pos": 775,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s776",
+            "pos": 776,
+            "text": "    ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s780",
+            "pos": 780,
+            "text": "def",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s783",
+            "pos": 783,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s784",
+            "pos": 784,
+            "text": "__init__",
+            "face": "gmacs-face--function",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s792",
+            "pos": 792,
+            "text": "(",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s793",
+            "pos": 793,
+            "text": "self",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s797",
+            "pos": 797,
+            "text": ", book, borrower, start",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s820",
+            "pos": 820,
+            "text": "=",
+            "face": "gmacs-face--punctuation",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s821",
+            "pos": 821,
+            "text": "None",
+            "face": "gmacs-face--constant",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s825",
+            "pos": 825,
+            "text": "):\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s828",
+            "pos": 828,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s836",
+            "pos": 836,
+            "text": "self",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s840",
+            "pos": 840,
+            "text": ".",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s841",
+            "pos": 841,
+            "text": "book",
+            "face": "gmacs-face--variable",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s845",
+            "pos": 845,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s846",
+            "pos": 846,
+            "text": "=",
+            "face": "gmacs-face--punctuation",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s847",
+            "pos": 847,
+            "text": " book\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s853",
+            "pos": 853,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s861",
+            "pos": 861,
+            "text": "self",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s865",
+            "pos": 865,
+            "text": ".",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s866",
+            "pos": 866,
+            "text": "borrower",
+            "face": "gmacs-face--variable",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s874",
+            "pos": 874,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s875",
+            "pos": 875,
+            "text": "=",
+            "face": "gmacs-face--punctuation",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s876",
+            "pos": 876,
+            "text": " borrower\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s886",
+            "pos": 886,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s894",
+            "pos": 894,
+            "text": "self",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s898",
+            "pos": 898,
+            "text": ".",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s899",
+            "pos": 899,
+            "text": "start",
+            "face": "gmacs-face--variable",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s904",
+            "pos": 904,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s905",
+            "pos": 905,
+            "text": "=",
+            "face": "gmacs-face--punctuation",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s906",
+            "pos": 906,
+            "text": " start ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s913",
+            "pos": 913,
+            "text": "or",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s915",
+            "pos": 915,
+            "text": " date.today()\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s929",
+            "pos": 929,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s937",
+            "pos": 937,
+            "text": "self",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s941",
+            "pos": 941,
+            "text": ".",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s942",
+            "pos": 942,
+            "text": "due",
+            "face": "gmacs-face--variable",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s945",
+            "pos": 945,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s946",
+            "pos": 946,
+            "text": "=",
+            "face": "gmacs-face--punctuation",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s947",
+            "pos": 947,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s948",
+            "pos": 948,
+            "text": "self",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s952",
+            "pos": 952,
+            "text": ".start ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s959",
+            "pos": 959,
+            "text": "+",
+            "face": "gmacs-face--punctuation",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s960",
+            "pos": 960,
+            "text": " timedelta(days",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s975",
+            "pos": 975,
+            "text": "=",
+            "face": "gmacs-face--punctuation",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s976",
+            "pos": 976,
+            "text": "LOAN_DAYS)\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s987",
+            "pos": 987,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s988",
+            "pos": 988,
+            "text": "    ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s992",
+            "pos": 992,
+            "text": "def",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s995",
+            "pos": 995,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s996",
+            "pos": 996,
+            "text": "is_overdue",
+            "face": "gmacs-face--function",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1006",
+            "pos": 1006,
+            "text": "(",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1007",
+            "pos": 1007,
+            "text": "self",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1011",
+            "pos": 1011,
+            "text": ", today",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1018",
+            "pos": 1018,
+            "text": "=",
+            "face": "gmacs-face--punctuation",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1019",
+            "pos": 1019,
+            "text": "None",
+            "face": "gmacs-face--constant",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1023",
+            "pos": 1023,
+            "text": "):\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1026",
+            "pos": 1026,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1034",
+            "pos": 1034,
+            "text": "\"\"\"Return True when the loan is past its due date.\"\"\"",
+            "face": "gmacs-face--doc",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1087",
+            "pos": 1087,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1088",
+            "pos": 1088,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1096",
+            "pos": 1096,
+            "text": "return",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1102",
+            "pos": 1102,
+            "text": " (today ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1110",
+            "pos": 1110,
+            "text": "or",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1112",
+            "pos": 1112,
+            "text": " date.today()) ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1127",
+            "pos": 1127,
+            "text": ">",
+            "face": "gmacs-face--punctuation",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1128",
+            "pos": 1128,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1129",
+            "pos": 1129,
+            "text": "self",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1133",
+            "pos": 1133,
+            "text": ".due\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1138",
+            "pos": 1138,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1139",
+            "pos": 1139,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1140",
+            "pos": 1140,
+            "text": "class",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1145",
+            "pos": 1145,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1146",
+            "pos": 1146,
+            "text": "ShelfError",
+            "face": "gmacs-face--type",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1156",
+            "pos": 1156,
+            "text": "(",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1157",
+            "pos": 1157,
+            "text": "Exception",
+            "face": "gmacs-face--type",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1166",
+            "pos": 1166,
+            "text": "):\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1169",
+            "pos": 1169,
+            "text": "    ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1173",
+            "pos": 1173,
+            "text": "\"\"\"Raised when a lending rule would be broken.\"\"\"",
+            "face": "gmacs-face--doc",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1222",
+            "pos": 1222,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1223",
+            "pos": 1223,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1224",
+            "pos": 1224,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1225",
+            "pos": 1225,
+            "text": "class",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1230",
+            "pos": 1230,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1231",
+            "pos": 1231,
+            "text": "Shelf",
+            "face": "gmacs-face--type",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1236",
+            "pos": 1236,
+            "text": ":\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1238",
+            "pos": 1238,
+            "text": "    ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1242",
+            "pos": 1242,
+            "text": "\"\"\"All the books and the loans currently out.\"\"\"",
+            "face": "gmacs-face--doc",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1290",
+            "pos": 1290,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1291",
+            "pos": 1291,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1292",
+            "pos": 1292,
+            "text": "    ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1296",
+            "pos": 1296,
+            "text": "def",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1299",
+            "pos": 1299,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1300",
+            "pos": 1300,
+            "text": "__init__",
+            "face": "gmacs-face--function",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1308",
+            "pos": 1308,
+            "text": "(",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1309",
+            "pos": 1309,
+            "text": "self",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1313",
+            "pos": 1313,
+            "text": "):\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1316",
+            "pos": 1316,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1324",
+            "pos": 1324,
+            "text": "self",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1328",
+            "pos": 1328,
+            "text": ".",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1329",
+            "pos": 1329,
+            "text": "books",
+            "face": "gmacs-face--variable",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1334",
+            "pos": 1334,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1335",
+            "pos": 1335,
+            "text": "=",
+            "face": "gmacs-face--punctuation",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1336",
+            "pos": 1336,
+            "text": " []\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1340",
+            "pos": 1340,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1348",
+            "pos": 1348,
+            "text": "self",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1352",
+            "pos": 1352,
+            "text": ".",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1353",
+            "pos": 1353,
+            "text": "loans",
+            "face": "gmacs-face--variable",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1358",
+            "pos": 1358,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1359",
+            "pos": 1359,
+            "text": "=",
+            "face": "gmacs-face--punctuation",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1360",
+            "pos": 1360,
+            "text": " []\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1364",
+            "pos": 1364,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1365",
+            "pos": 1365,
+            "text": "    ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1369",
+            "pos": 1369,
+            "text": "def",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1372",
+            "pos": 1372,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1373",
+            "pos": 1373,
+            "text": "add",
+            "face": "gmacs-face--function",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1376",
+            "pos": 1376,
+            "text": "(",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1377",
+            "pos": 1377,
+            "text": "self",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1381",
+            "pos": 1381,
+            "text": ", book):\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1390",
+            "pos": 1390,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1398",
+            "pos": 1398,
+            "text": "\"\"\"Put BOOK on the shelf and return it.\"\"\"",
+            "face": "gmacs-face--doc",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1440",
+            "pos": 1440,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1441",
+            "pos": 1441,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1449",
+            "pos": 1449,
+            "text": "self",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1453",
+            "pos": 1453,
+            "text": ".books.append(book)\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1473",
+            "pos": 1473,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1481",
+            "pos": 1481,
+            "text": "return",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1487",
+            "pos": 1487,
+            "text": " book\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1493",
+            "pos": 1493,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1494",
+            "pos": 1494,
+            "text": "    ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1498",
+            "pos": 1498,
+            "text": "def",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1501",
+            "pos": 1501,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1502",
+            "pos": 1502,
+            "text": "available",
+            "face": "gmacs-face--function",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1511",
+            "pos": 1511,
+            "text": "(",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1512",
+            "pos": 1512,
+            "text": "self",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1516",
+            "pos": 1516,
+            "text": "):\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1519",
+            "pos": 1519,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1527",
+            "pos": 1527,
+            "text": "\"\"\"Return the books that are not on loan, oldest first.\"\"\"",
+            "face": "gmacs-face--doc",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1585",
+            "pos": 1585,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1586",
+            "pos": 1586,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1594",
+            "pos": 1594,
+            "text": "free",
+            "face": "gmacs-face--variable",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1598",
+            "pos": 1598,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1599",
+            "pos": 1599,
+            "text": "=",
+            "face": "gmacs-face--punctuation",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1600",
+            "pos": 1600,
+            "text": " [b ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1604",
+            "pos": 1604,
+            "text": "for",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1607",
+            "pos": 1607,
+            "text": " b ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1610",
+            "pos": 1610,
+            "text": "in",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1612",
+            "pos": 1612,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1613",
+            "pos": 1613,
+            "text": "self",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1617",
+            "pos": 1617,
+            "text": ".books ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1624",
+            "pos": 1624,
+            "text": "if",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1626",
+            "pos": 1626,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1627",
+            "pos": 1627,
+            "text": "not",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1630",
+            "pos": 1630,
+            "text": " b.on_loan]\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1642",
+            "pos": 1642,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1650",
+            "pos": 1650,
+            "text": "return",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1656",
+            "pos": 1656,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1657",
+            "pos": 1657,
+            "text": "sorted",
+            "face": "gmacs-face--builtin",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1663",
+            "pos": 1663,
+            "text": "(free, key",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1673",
+            "pos": 1673,
+            "text": "=",
+            "face": "gmacs-face--punctuation",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1674",
+            "pos": 1674,
+            "text": "lambda",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1680",
+            "pos": 1680,
+            "text": " b: b.year)\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1692",
+            "pos": 1692,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1693",
+            "pos": 1693,
+            "text": "    ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1697",
+            "pos": 1697,
+            "text": "def",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1700",
+            "pos": 1700,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1701",
+            "pos": 1701,
+            "text": "loans_for",
+            "face": "gmacs-face--function",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1710",
+            "pos": 1710,
+            "text": "(",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1711",
+            "pos": 1711,
+            "text": "self",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1715",
+            "pos": 1715,
+            "text": ", borrower):\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1728",
+            "pos": 1728,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1736",
+            "pos": 1736,
+            "text": "\"\"\"Return every loan held by BORROWER.\"\"\"",
+            "face": "gmacs-face--doc",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1777",
+            "pos": 1777,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1778",
+            "pos": 1778,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1786",
+            "pos": 1786,
+            "text": "return",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1792",
+            "pos": 1792,
+            "text": " [loan ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1799",
+            "pos": 1799,
+            "text": "for",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1802",
+            "pos": 1802,
+            "text": " loan ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1808",
+            "pos": 1808,
+            "text": "in",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1810",
+            "pos": 1810,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1811",
+            "pos": 1811,
+            "text": "self",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1815",
+            "pos": 1815,
+            "text": ".loans ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1822",
+            "pos": 1822,
+            "text": "if",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1824",
+            "pos": 1824,
+            "text": " loan.borrower ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1839",
+            "pos": 1839,
+            "text": "==",
+            "face": "gmacs-face--punctuation",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1841",
+            "pos": 1841,
+            "text": " borrower]\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1852",
+            "pos": 1852,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1853",
+            "pos": 1853,
+            "text": "    ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1857",
+            "pos": 1857,
+            "text": "def",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1860",
+            "pos": 1860,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1861",
+            "pos": 1861,
+            "text": "lend",
+            "face": "gmacs-face--function",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1865",
+            "pos": 1865,
+            "text": "(",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1866",
+            "pos": 1866,
+            "text": "self",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1870",
+            "pos": 1870,
+            "text": ", title, borrower):\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1890",
+            "pos": 1890,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1898",
+            "pos": 1898,
+            "text": "\"\"\"Lend the first free copy of TITLE to BORROWER.\"\"\"",
+            "face": "gmacs-face--doc",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1950",
+            "pos": 1950,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1951",
+            "pos": 1951,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1959",
+            "pos": 1959,
+            "text": "if",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1961",
+            "pos": 1961,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1962",
+            "pos": 1962,
+            "text": "len",
+            "face": "gmacs-face--builtin",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1965",
+            "pos": 1965,
+            "text": "(",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1966",
+            "pos": 1966,
+            "text": "self",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1970",
+            "pos": 1970,
+            "text": ".loans_for(borrower)) ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1992",
+            "pos": 1992,
+            "text": ">=",
+            "face": "gmacs-face--punctuation",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1994",
+            "pos": 1994,
+            "text": " MAX_LOANS:\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2006",
+            "pos": 2006,
+            "text": "            ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2018",
+            "pos": 2018,
+            "text": "raise",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2023",
+            "pos": 2023,
+            "text": " ShelfError(f",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2036",
+            "pos": 2036,
+            "text": "\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2037",
+            "pos": 2037,
+            "text": "{borrower}",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2047",
+            "pos": 2047,
+            "text": " already has ",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2060",
+            "pos": 2060,
+            "text": "{MAX_LOANS}",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2071",
+            "pos": 2071,
+            "text": " books\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2078",
+            "pos": 2078,
+            "text": ")\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2080",
+            "pos": 2080,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2088",
+            "pos": 2088,
+            "text": "for",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2091",
+            "pos": 2091,
+            "text": " book ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2097",
+            "pos": 2097,
+            "text": "in",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2099",
+            "pos": 2099,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2100",
+            "pos": 2100,
+            "text": "self",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2104",
+            "pos": 2104,
+            "text": ".available():\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2118",
+            "pos": 2118,
+            "text": "            ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2130",
+            "pos": 2130,
+            "text": "if",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2132",
+            "pos": 2132,
+            "text": " book.title ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2144",
+            "pos": 2144,
+            "text": "==",
+            "face": "gmacs-face--punctuation",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2146",
+            "pos": 2146,
+            "text": " title:\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2154",
+            "pos": 2154,
+            "text": "                book.",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2175",
+            "pos": 2175,
+            "text": "on_loan",
+            "face": "gmacs-face--variable",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2182",
+            "pos": 2182,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2183",
+            "pos": 2183,
+            "text": "=",
+            "face": "gmacs-face--punctuation",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2184",
+            "pos": 2184,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2185",
+            "pos": 2185,
+            "text": "True",
+            "face": "gmacs-face--constant",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2189",
+            "pos": 2189,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2190",
+            "pos": 2190,
+            "text": "                ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2206",
+            "pos": 2206,
+            "text": "loan",
+            "face": "gmacs-face--variable",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2210",
+            "pos": 2210,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2211",
+            "pos": 2211,
+            "text": "=",
+            "face": "gmacs-face--punctuation",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2212",
+            "pos": 2212,
+            "text": " Loan(book, borrower)\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2234",
+            "pos": 2234,
+            "text": "                ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2250",
+            "pos": 2250,
+            "text": "self",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2254",
+            "pos": 2254,
+            "text": ".loans.append(loan)\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2274",
+            "pos": 2274,
+            "text": "                ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2290",
+            "pos": 2290,
+            "text": "return",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2296",
+            "pos": 2296,
+            "text": " loan\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2302",
+            "pos": 2302,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2310",
+            "pos": 2310,
+            "text": "raise",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2315",
+            "pos": 2315,
+            "text": " ShelfError(f",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2328",
+            "pos": 2328,
+            "text": "\"no free copy of ",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2345",
+            "pos": 2345,
+            "text": "{title!r}",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2354",
+            "pos": 2354,
+            "text": "\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2355",
+            "pos": 2355,
+            "text": ")\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2357",
+            "pos": 2357,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2358",
+            "pos": 2358,
+            "text": "    ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2362",
+            "pos": 2362,
+            "text": "def",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2365",
+            "pos": 2365,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2366",
+            "pos": 2366,
+            "text": "give_back",
+            "face": "gmacs-face--function",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2375",
+            "pos": 2375,
+            "text": "(",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2376",
+            "pos": 2376,
+            "text": "self",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2380",
+            "pos": 2380,
+            "text": ", title, borrower):\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2400",
+            "pos": 2400,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2408",
+            "pos": 2408,
+            "text": "\"\"\"Return a borrowed book to the shelf.\"\"\"",
+            "face": "gmacs-face--doc",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2450",
+            "pos": 2450,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2451",
+            "pos": 2451,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2459",
+            "pos": 2459,
+            "text": "for",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2462",
+            "pos": 2462,
+            "text": " loan ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2468",
+            "pos": 2468,
+            "text": "in",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2470",
+            "pos": 2470,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2471",
+            "pos": 2471,
+            "text": "self",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2475",
+            "pos": 2475,
+            "text": ".loans_for(borrower):\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2497",
+            "pos": 2497,
+            "text": "            ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2509",
+            "pos": 2509,
+            "text": "if",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2511",
+            "pos": 2511,
+            "text": " loan.book.title ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2528",
+            "pos": 2528,
+            "text": "==",
+            "face": "gmacs-face--punctuation",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2530",
+            "pos": 2530,
+            "text": " title:\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2538",
+            "pos": 2538,
+            "text": "                loan.book.",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2564",
+            "pos": 2564,
+            "text": "on_loan",
+            "face": "gmacs-face--variable",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2571",
+            "pos": 2571,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2572",
+            "pos": 2572,
+            "text": "=",
+            "face": "gmacs-face--punctuation",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2573",
+            "pos": 2573,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2574",
+            "pos": 2574,
+            "text": "False",
+            "face": "gmacs-face--constant",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2579",
+            "pos": 2579,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2580",
+            "pos": 2580,
+            "text": "                ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2596",
+            "pos": 2596,
+            "text": "self",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2600",
+            "pos": 2600,
+            "text": ".loans.remove(loan)\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2620",
+            "pos": 2620,
+            "text": "                ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2636",
+            "pos": 2636,
+            "text": "return",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2642",
+            "pos": 2642,
+            "text": " loan.book\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2653",
+            "pos": 2653,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2661",
+            "pos": 2661,
+            "text": "raise",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2666",
+            "pos": 2666,
+            "text": " ShelfError(f",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2679",
+            "pos": 2679,
+            "text": "\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2680",
+            "pos": 2680,
+            "text": "{borrower}",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2690",
+            "pos": 2690,
+            "text": " has not borrowed ",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2708",
+            "pos": 2708,
+            "text": "{title!r}",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2717",
+            "pos": 2717,
+            "text": "\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2718",
+            "pos": 2718,
+            "text": ")\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2720",
+            "pos": 2720,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2721",
+            "pos": 2721,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2722",
+            "pos": 2722,
+            "text": "def",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2725",
+            "pos": 2725,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2726",
+            "pos": 2726,
+            "text": "parse_line",
+            "face": "gmacs-face--function",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2736",
+            "pos": 2736,
+            "text": "(line):\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2744",
+            "pos": 2744,
+            "text": "    ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2748",
+            "pos": 2748,
+            "text": "\"\"\"Turn one catalogue line into a Book, or None for a blank line.\"\"\"",
+            "face": "gmacs-face--doc",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2816",
+            "pos": 2816,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2817",
+            "pos": 2817,
+            "text": "    ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2821",
+            "pos": 2821,
+            "text": "line",
+            "face": "gmacs-face--variable",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2825",
+            "pos": 2825,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2826",
+            "pos": 2826,
+            "text": "=",
+            "face": "gmacs-face--punctuation",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2827",
+            "pos": 2827,
+            "text": " line.strip()\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2841",
+            "pos": 2841,
+            "text": "    ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2845",
+            "pos": 2845,
+            "text": "if",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2847",
+            "pos": 2847,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2848",
+            "pos": 2848,
+            "text": "not",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2851",
+            "pos": 2851,
+            "text": " line ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2857",
+            "pos": 2857,
+            "text": "or",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2859",
+            "pos": 2859,
+            "text": " line.startswith(",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2876",
+            "pos": 2876,
+            "text": "\"#\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2879",
+            "pos": 2879,
+            "text": "):\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2882",
+            "pos": 2882,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2890",
+            "pos": 2890,
+            "text": "return",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2896",
+            "pos": 2896,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2897",
+            "pos": 2897,
+            "text": "None",
+            "face": "gmacs-face--constant",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2901",
+            "pos": 2901,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2902",
+            "pos": 2902,
+            "text": "    ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2906",
+            "pos": 2906,
+            "text": "title",
+            "face": "gmacs-face--variable",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2911",
+            "pos": 2911,
+            "text": ", ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2913",
+            "pos": 2913,
+            "text": "author",
+            "face": "gmacs-face--variable",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2919",
+            "pos": 2919,
+            "text": ", ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2921",
+            "pos": 2921,
+            "text": "year",
+            "face": "gmacs-face--variable",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2925",
+            "pos": 2925,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2926",
+            "pos": 2926,
+            "text": "=",
+            "face": "gmacs-face--punctuation",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2927",
+            "pos": 2927,
+            "text": " (part.strip() ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2942",
+            "pos": 2942,
+            "text": "for",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2945",
+            "pos": 2945,
+            "text": " part ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2951",
+            "pos": 2951,
+            "text": "in",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2953",
+            "pos": 2953,
+            "text": " line.split(",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2965",
+            "pos": 2965,
+            "text": "\"|\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2968",
+            "pos": 2968,
+            "text": "))\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2971",
+            "pos": 2971,
+            "text": "    ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2975",
+            "pos": 2975,
+            "text": "return",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2981",
+            "pos": 2981,
+            "text": " Book(title, author, year)\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3008",
+            "pos": 3008,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3009",
+            "pos": 3009,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3010",
+            "pos": 3010,
+            "text": "def",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3013",
+            "pos": 3013,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3014",
+            "pos": 3014,
+            "text": "load_catalogue",
+            "face": "gmacs-face--function",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3028",
+            "pos": 3028,
+            "text": "(lines):\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3037",
+            "pos": 3037,
+            "text": "    ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3041",
+            "pos": 3041,
+            "text": "\"\"\"Build a Shelf from an iterable of catalogue lines.\"\"\"",
+            "face": "gmacs-face--doc",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3097",
+            "pos": 3097,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3098",
+            "pos": 3098,
+            "text": "    ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3102",
+            "pos": 3102,
+            "text": "shelf",
+            "face": "gmacs-face--variable",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3107",
+            "pos": 3107,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3108",
+            "pos": 3108,
+            "text": "=",
+            "face": "gmacs-face--punctuation",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3109",
+            "pos": 3109,
+            "text": " Shelf()\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3118",
+            "pos": 3118,
+            "text": "    ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3122",
+            "pos": 3122,
+            "text": "for",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3125",
+            "pos": 3125,
+            "text": " line ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3131",
+            "pos": 3131,
+            "text": "in",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3133",
+            "pos": 3133,
+            "text": " lines:\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3141",
+            "pos": 3141,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3149",
+            "pos": 3149,
+            "text": "book",
+            "face": "gmacs-face--variable",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3153",
+            "pos": 3153,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3154",
+            "pos": 3154,
+            "text": "=",
+            "face": "gmacs-face--punctuation",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3155",
+            "pos": 3155,
+            "text": " parse_line(line)\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3173",
+            "pos": 3173,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3181",
+            "pos": 3181,
+            "text": "if",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3183",
+            "pos": 3183,
+            "text": " book ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3189",
+            "pos": 3189,
+            "text": "is",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3191",
+            "pos": 3191,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3192",
+            "pos": 3192,
+            "text": "not",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3195",
+            "pos": 3195,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3196",
+            "pos": 3196,
+            "text": "None",
+            "face": "gmacs-face--constant",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3200",
+            "pos": 3200,
+            "text": ":\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3202",
+            "pos": 3202,
+            "text": "            shelf.add(book)\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3230",
+            "pos": 3230,
+            "text": "    ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3234",
+            "pos": 3234,
+            "text": "return",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3240",
+            "pos": 3240,
+            "text": " shelf\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3247",
+            "pos": 3247,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3248",
+            "pos": 3248,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3249",
+            "pos": 3249,
+            "text": "SAMPLE",
+            "face": "gmacs-face--variable",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3255",
+            "pos": 3255,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3256",
+            "pos": 3256,
+            "text": "=",
+            "face": "gmacs-face--punctuation",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3257",
+            "pos": 3257,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3258",
+            "pos": 3258,
+            "text": "\"\"\"\n",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3262",
+            "pos": 3262,
+            "text": "# title | author | year\n",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3286",
+            "pos": 3286,
+            "text": "The Quiet Orchard | A. Fenwick | 1987\n",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3324",
+            "pos": 3324,
+            "text": "Rivers of Salt | M. Okafor | 2004\n",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3358",
+            "pos": 3358,
+            "text": "Small Engines | T. Lindqvist | 1999\n",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3394",
+            "pos": 3394,
+            "text": "\"\"\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3397",
+            "pos": 3397,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3398",
+            "pos": 3398,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3399",
+            "pos": 3399,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3400",
+            "pos": 3400,
+            "text": "if",
+            "face": "gmacs-face--keyword",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3402",
+            "pos": 3402,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3403",
+            "pos": 3403,
+            "text": "__name__",
+            "face": "gmacs-face--builtin",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3411",
+            "pos": 3411,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3412",
+            "pos": 3412,
+            "text": "==",
+            "face": "gmacs-face--punctuation",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3414",
+            "pos": 3414,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3415",
+            "pos": 3415,
+            "text": "\"__main__\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3425",
+            "pos": 3425,
+            "text": ":\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3427",
+            "pos": 3427,
+            "text": "    ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3431",
+            "pos": 3431,
+            "text": "shelf",
+            "face": "gmacs-face--variable",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3436",
+            "pos": 3436,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3437",
+            "pos": 3437,
+            "text": "=",
+            "face": "gmacs-face--punctuation",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3438",
+            "pos": 3438,
+            "text": " load_catalogue(SAMPLE.splitlines())\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3475",
+            "pos": 3475,
+            "text": "    ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3479",
+            "pos": 3479,
+            "text": "loan",
+            "face": "gmacs-face--variable",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3483",
+            "pos": 3483,
+            "text": " ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3484",
+            "pos": 3484,
+            "text": "=",
+            "face": "gmacs-face--punctuation",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3485",
+            "pos": 3485,
+            "text": " shelf.lend(",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3497",
+            "pos": 3497,
+            "text": "\"Small Engines\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3512",
+            "pos": 3512,
+            "text": ", ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3514",
+            "pos": 3514,
+            "text": "\"Robin\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3521",
+            "pos": 3521,
+            "text": ")\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3523",
+            "pos": 3523,
+            "text": "    ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3527",
+            "pos": 3527,
+            "text": "print",
+            "face": "gmacs-face--builtin",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3532",
+            "pos": 3532,
+            "text": "(loan.book.label(), ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3552",
+            "pos": 3552,
+            "text": "\"due\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3557",
+            "pos": 3557,
+            "text": ", loan.due.isoformat())\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3581",
+            "pos": 3581,
+            "text": "    ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3585",
+            "pos": 3585,
+            "text": "print",
+            "face": "gmacs-face--builtin",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3590",
+            "pos": 3590,
+            "text": "(",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3591",
+            "pos": 3591,
+            "text": "len",
+            "face": "gmacs-face--builtin",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3594",
+            "pos": 3594,
+            "text": "(shelf.available()), ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3615",
+            "pos": 3615,
+            "text": "\"books still on the shelf\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3641",
+            "pos": 3641,
+            "text": ")\n",
+            "face": null,
+            "link": null
+          }
+        ]
+      }
+    ]
+  },
+  "actions": [],
+  "opaqueRanges": []
+}

@@ -1,0 +1,2545 @@
+{
+  "schemaVersion": 1,
+  "session": {
+    "daemon": "0",
+    "generatedAt": 1764720000
+  },
+  "buffer": {
+    "name": "service.log",
+    "file": "/tmp/gmacs-fixture/service.log",
+    "majorMode": "fundamental-mode",
+    "modified": false,
+    "readOnly": false,
+    "point": 1,
+    "category": "line",
+    "extractor": "gmacs-extractor-procedural",
+    "confidence": 0.4
+  },
+  "region": {
+    "start": 1,
+    "end": 5426,
+    "bufferEnd": 5426
+  },
+  "view": {
+    "type": "document",
+    "id": "r",
+    "pos": 1,
+    "children": [
+      {
+        "type": "line",
+        "id": "r/p1",
+        "pos": 1,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p1/s1",
+            "pos": 1,
+            "text": "2026-11-14 09:00:02.406 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s25",
+            "pos": 25,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s29",
+            "pos": 29,
+            "text": "  [worker] job 300 finished in 3.3 s",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p66",
+        "pos": 66,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p66/s66",
+            "pos": 66,
+            "text": "2026-11-14 09:00:12.100 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p66/s90",
+            "pos": 90,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p66/s94",
+            "pos": 94,
+            "text": "  [http] GET /api/orders/1048 200 in 22 ms",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p137",
+        "pos": 137,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p137/s137",
+            "pos": 137,
+            "text": "2026-11-14 09:00:36.948 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p137/s161",
+            "pos": 161,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p137/s165",
+            "pos": 165,
+            "text": "  [scheduler] next run of nightly-report at 23:26",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p215",
+        "pos": 215,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p215/s215",
+            "pos": 215,
+            "text": "2026-11-14 09:01:08.303 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p215/s239",
+            "pos": 239,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p215/s243",
+            "pos": 243,
+            "text": "  [cache] refreshed 146 keys",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p272",
+        "pos": 272,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p272/s272",
+            "pos": 272,
+            "text": "2026-11-14 09:01:43.932 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p272/s296",
+            "pos": 296,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p272/s300",
+            "pos": 300,
+            "text": "  [scheduler] next run of nightly-report at 23:06",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p350",
+        "pos": 350,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p350/s350",
+            "pos": 350,
+            "text": "2026-11-14 09:01:50.929 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p350/s374",
+            "pos": 374,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p350/s378",
+            "pos": 378,
+            "text": "  [worker] job 305 finished in 1.7 s",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p415",
+        "pos": 415,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p415/s415",
+            "pos": 415,
+            "text": "2026-11-14 09:02:04.105 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p415/s439",
+            "pos": 439,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p415/s443",
+            "pos": 443,
+            "text": "  [worker] job 306 finished in 7.1 s",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p480",
+        "pos": 480,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p480/s480",
+            "pos": 480,
+            "text": "2026-11-14 09:02:05.750 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p480/s504",
+            "pos": 504,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p480/s508",
+            "pos": 508,
+            "text": "  [worker] job 307 finished in 7.2 s",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p545",
+        "pos": 545,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p545/s545",
+            "pos": 545,
+            "text": "2026-11-14 09:02:32.345 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p545/s569",
+            "pos": 569,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p545/s573",
+            "pos": 573,
+            "text": "  [scheduler] next run of nightly-report at 23:49",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p623",
+        "pos": 623,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p623/s623",
+            "pos": 623,
+            "text": "2026-11-14 09:02:58.059 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p623/s647",
+            "pos": 647,
+            "text": "WARN",
+            "face": "gmacs-face--warning",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p623/s651",
+            "pos": 651,
+            "text": "  [http] request body larger than 1 MB; truncating log copy",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p711",
+        "pos": 711,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p711/s711",
+            "pos": 711,
+            "text": "2026-11-14 09:03:02.812 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p711/s735",
+            "pos": 735,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p711/s739",
+            "pos": 739,
+            "text": "  [scheduler] next run of nightly-report at 23:42",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p789",
+        "pos": 789,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p789/s789",
+            "pos": 789,
+            "text": "2026-11-14 09:03:08.778 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p789/s813",
+            "pos": 813,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p789/s817",
+            "pos": 817,
+            "text": "  [http] GET /api/orders/1052 200 in 22 ms",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p860",
+        "pos": 860,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p860/s860",
+            "pos": 860,
+            "text": "2026-11-14 09:03:26.139 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p860/s884",
+            "pos": 884,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p860/s888",
+            "pos": 888,
+            "text": "  [http] GET /api/orders/1026 200 in 44 ms",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p931",
+        "pos": 931,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p931/s931",
+            "pos": 931,
+            "text": "2026-11-14 09:03:31.537 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p931/s955",
+            "pos": 955,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p931/s959",
+            "pos": 959,
+            "text": "  [cache] refreshed 102 keys",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p988",
+        "pos": 988,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p988/s988",
+            "pos": 988,
+            "text": "2026-11-14 09:04:01.856 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p988/s1012",
+            "pos": 1012,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p988/s1016",
+            "pos": 1016,
+            "text": "  [db] pool size 10, 4 idle",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p1044",
+        "pos": 1044,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p1044/s1044",
+            "pos": 1044,
+            "text": "2026-11-14 09:04:09.526 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1044/s1068",
+            "pos": 1068,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1044/s1072",
+            "pos": 1072,
+            "text": "  [scheduler] next run of nightly-report at 23:03",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p1122",
+        "pos": 1122,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p1122/s1122",
+            "pos": 1122,
+            "text": "2026-11-14 09:04:33.857 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1122/s1146",
+            "pos": 1146,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1122/s1150",
+            "pos": 1150,
+            "text": "  [db] pool size 10, 7 idle",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p1178",
+        "pos": 1178,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p1178/s1178",
+            "pos": 1178,
+            "text": "2026-11-14 09:05:06.105 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1178/s1202",
+            "pos": 1202,
+            "text": "ERROR",
+            "face": "gmacs-face--error",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1178/s1207",
+            "pos": 1207,
+            "text": " [scheduler] job 317 aborted after 3 retries",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p1252",
+        "pos": 1252,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p1252/s1252",
+            "pos": 1252,
+            "text": "2026-11-14 09:05:28.811 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1252/s1276",
+            "pos": 1276,
+            "text": "ERROR",
+            "face": "gmacs-face--error",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1252/s1281",
+            "pos": 1281,
+            "text": " [http] request GET /api/orders/1042 failed with status 500",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p1341",
+        "pos": 1341,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p1341/s1341",
+            "pos": 1341,
+            "text": "2026-11-14 09:05:41.423 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1341/s1365",
+            "pos": 1365,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1341/s1369",
+            "pos": 1369,
+            "text": "  [db] pool size 10, 5 idle",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p1397",
+        "pos": 1397,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p1397/s1397",
+            "pos": 1397,
+            "text": "2026-11-14 09:05:53.127 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1397/s1421",
+            "pos": 1421,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1397/s1425",
+            "pos": 1425,
+            "text": "  [worker] job 320 finished in 2.8 s",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p1462",
+        "pos": 1462,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p1462/s1462",
+            "pos": 1462,
+            "text": "2026-11-14 09:06:29.279 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1462/s1486",
+            "pos": 1486,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1462/s1490",
+            "pos": 1490,
+            "text": "  [scheduler] next run of nightly-report at 23:21",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p1540",
+        "pos": 1540,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p1540/s1540",
+            "pos": 1540,
+            "text": "2026-11-14 09:06:55.664 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1540/s1564",
+            "pos": 1564,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1540/s1568",
+            "pos": 1568,
+            "text": "  [http] GET /api/orders/1002 200 in 8 ms",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p1610",
+        "pos": 1610,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p1610/s1610",
+            "pos": 1610,
+            "text": "2026-11-14 09:07:26.240 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1610/s1634",
+            "pos": 1634,
+            "text": "WARN",
+            "face": "gmacs-face--warning",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1610/s1638",
+            "pos": 1638,
+            "text": "  [worker] queue depth 149 exceeds soft limit 100",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p1688",
+        "pos": 1688,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p1688/s1688",
+            "pos": 1688,
+            "text": "2026-11-14 09:07:30.619 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1688/s1712",
+            "pos": 1712,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1688/s1716",
+            "pos": 1716,
+            "text": "  [http] GET /api/orders/1056 200 in 55 ms",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p1759",
+        "pos": 1759,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p1759/s1759",
+            "pos": 1759,
+            "text": "2026-11-14 09:07:54.931 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1759/s1783",
+            "pos": 1783,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1759/s1787",
+            "pos": 1787,
+            "text": "  [db] pool size 10, 5 idle",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p1815",
+        "pos": 1815,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p1815/s1815",
+            "pos": 1815,
+            "text": "2026-11-14 09:08:14.527 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1815/s1839",
+            "pos": 1839,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1815/s1843",
+            "pos": 1843,
+            "text": "  [worker] job 326 finished in 1.2 s",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p1880",
+        "pos": 1880,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p1880/s1880",
+            "pos": 1880,
+            "text": "2026-11-14 09:08:22.152 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1880/s1904",
+            "pos": 1904,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1880/s1908",
+            "pos": 1908,
+            "text": "  [http] GET /api/orders/1079 200 in 46 ms",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p1951",
+        "pos": 1951,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p1951/s1951",
+            "pos": 1951,
+            "text": "2026-11-14 09:08:35.503 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1951/s1975",
+            "pos": 1975,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1951/s1979",
+            "pos": 1979,
+            "text": "  [db] pool size 10, 4 idle",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p2007",
+        "pos": 2007,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p2007/s2007",
+            "pos": 2007,
+            "text": "2026-11-14 09:08:58.990 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p2007/s2031",
+            "pos": 2031,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p2007/s2035",
+            "pos": 2035,
+            "text": "  [http] GET /api/orders/1020 200 in 52 ms",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p2078",
+        "pos": 2078,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p2078/s2078",
+            "pos": 2078,
+            "text": "2026-11-14 09:09:20.498 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p2078/s2102",
+            "pos": 2102,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p2078/s2106",
+            "pos": 2106,
+            "text": "  [cache] refreshed 24 keys",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p2134",
+        "pos": 2134,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p2134/s2134",
+            "pos": 2134,
+            "text": "2026-11-14 09:09:53.305 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p2134/s2158",
+            "pos": 2158,
+            "text": "WARN",
+            "face": "gmacs-face--warning",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p2134/s2162",
+            "pos": 2162,
+            "text": "  [http] request body larger than 1 MB; truncating log copy",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p2222",
+        "pos": 2222,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p2222/s2222",
+            "pos": 2222,
+            "text": "2026-11-14 09:09:58.954 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p2222/s2246",
+            "pos": 2246,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p2222/s2250",
+            "pos": 2250,
+            "text": "  [http] GET /api/orders/1059 200 in 25 ms",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p2293",
+        "pos": 2293,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p2293/s2293",
+            "pos": 2293,
+            "text": "2026-11-14 09:10:25.027 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p2293/s2317",
+            "pos": 2317,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p2293/s2321",
+            "pos": 2321,
+            "text": "  [worker] job 333 finished in 2.0 s",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p2358",
+        "pos": 2358,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p2358/s2358",
+            "pos": 2358,
+            "text": "2026-11-14 09:10:35.485 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p2358/s2382",
+            "pos": 2382,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p2358/s2386",
+            "pos": 2386,
+            "text": "  [db] pool size 10, 9 idle",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p2414",
+        "pos": 2414,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p2414/s2414",
+            "pos": 2414,
+            "text": "2026-11-14 09:10:53.933 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p2414/s2438",
+            "pos": 2438,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p2414/s2442",
+            "pos": 2442,
+            "text": "  [cache] refreshed 197 keys",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p2471",
+        "pos": 2471,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p2471/s2471",
+            "pos": 2471,
+            "text": "2026-11-14 09:11:18.753 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p2471/s2495",
+            "pos": 2495,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p2471/s2499",
+            "pos": 2499,
+            "text": "  [cache] refreshed 110 keys",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p2528",
+        "pos": 2528,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p2528/s2528",
+            "pos": 2528,
+            "text": "2026-11-14 09:11:36.762 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p2528/s2552",
+            "pos": 2552,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p2528/s2556",
+            "pos": 2556,
+            "text": "  [db] pool size 10, 2 idle",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p2584",
+        "pos": 2584,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p2584/s2584",
+            "pos": 2584,
+            "text": "2026-11-14 09:12:02.512 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p2584/s2608",
+            "pos": 2608,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p2584/s2612",
+            "pos": 2612,
+            "text": "  [db] pool size 10, 9 idle",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p2640",
+        "pos": 2640,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p2640/s2640",
+            "pos": 2640,
+            "text": "2026-11-14 09:12:30.060 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p2640/s2664",
+            "pos": 2664,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p2640/s2668",
+            "pos": 2668,
+            "text": "  [worker] job 339 finished in 6.5 s",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p2705",
+        "pos": 2705,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p2705/s2705",
+            "pos": 2705,
+            "text": "2026-11-14 09:13:04.997 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p2705/s2729",
+            "pos": 2729,
+            "text": "WARN",
+            "face": "gmacs-face--warning",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p2705/s2733",
+            "pos": 2733,
+            "text": "  [worker] queue depth 139 exceeds soft limit 100",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p2783",
+        "pos": 2783,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p2783/s2783",
+            "pos": 2783,
+            "text": "2026-11-14 09:13:27.296 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p2783/s2807",
+            "pos": 2807,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p2783/s2811",
+            "pos": 2811,
+            "text": "  [db] pool size 10, 1 idle",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p2839",
+        "pos": 2839,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p2839/s2839",
+            "pos": 2839,
+            "text": "2026-11-14 09:13:40.805 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p2839/s2863",
+            "pos": 2863,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p2839/s2867",
+            "pos": 2867,
+            "text": "  [worker] job 342 finished in 4.5 s",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p2904",
+        "pos": 2904,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p2904/s2904",
+            "pos": 2904,
+            "text": "2026-11-14 09:13:58.060 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p2904/s2928",
+            "pos": 2928,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p2904/s2932",
+            "pos": 2932,
+            "text": "  [http] GET /api/orders/1089 200 in 9 ms",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p2974",
+        "pos": 2974,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p2974/s2974",
+            "pos": 2974,
+            "text": "2026-11-14 09:13:59.317 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p2974/s2998",
+            "pos": 2998,
+            "text": "ERROR",
+            "face": "gmacs-face--error",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p2974/s3003",
+            "pos": 3003,
+            "text": " [db] query failed: connection reset by peer (attempt 2 of 3)",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p3065",
+        "pos": 3065,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p3065/s3065",
+            "pos": 3065,
+            "text": "2026-11-14 09:14:02.635 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p3065/s3089",
+            "pos": 3089,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p3065/s3093",
+            "pos": 3093,
+            "text": "  [db] pool size 10, 8 idle",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p3121",
+        "pos": 3121,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p3121/s3121",
+            "pos": 3121,
+            "text": "2026-11-14 09:14:07.759 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p3121/s3145",
+            "pos": 3145,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p3121/s3149",
+            "pos": 3149,
+            "text": "  [cache] refreshed 34 keys",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p3177",
+        "pos": 3177,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p3177/s3177",
+            "pos": 3177,
+            "text": "2026-11-14 09:14:39.671 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p3177/s3201",
+            "pos": 3201,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p3177/s3205",
+            "pos": 3205,
+            "text": "  [cache] refreshed 57 keys",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p3233",
+        "pos": 3233,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p3233/s3233",
+            "pos": 3233,
+            "text": "2026-11-14 09:14:49.397 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p3233/s3257",
+            "pos": 3257,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p3233/s3261",
+            "pos": 3261,
+            "text": "  [db] pool size 10, 1 idle",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p3289",
+        "pos": 3289,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p3289/s3289",
+            "pos": 3289,
+            "text": "2026-11-14 09:15:18.796 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p3289/s3313",
+            "pos": 3313,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p3289/s3317",
+            "pos": 3317,
+            "text": "  [worker] job 349 finished in 0.9 s",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p3354",
+        "pos": 3354,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p3354/s3354",
+            "pos": 3354,
+            "text": "2026-11-14 09:15:29.776 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p3354/s3378",
+            "pos": 3378,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p3354/s3382",
+            "pos": 3382,
+            "text": "  [db] pool size 10, 9 idle",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p3410",
+        "pos": 3410,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p3410/s3410",
+            "pos": 3410,
+            "text": "2026-11-14 09:16:05.188 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p3410/s3434",
+            "pos": 3434,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p3410/s3438",
+            "pos": 3438,
+            "text": "  [http] GET /api/orders/1036 200 in 62 ms",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p3481",
+        "pos": 3481,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p3481/s3481",
+            "pos": 3481,
+            "text": "2026-11-14 09:16:26.696 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p3481/s3505",
+            "pos": 3505,
+            "text": "WARN",
+            "face": "gmacs-face--warning",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p3481/s3509",
+            "pos": 3509,
+            "text": "  [worker] queue depth 150 exceeds soft limit 100",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p3559",
+        "pos": 3559,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p3559/s3559",
+            "pos": 3559,
+            "text": "2026-11-14 09:16:39.558 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p3559/s3583",
+            "pos": 3583,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p3559/s3587",
+            "pos": 3587,
+            "text": "  [worker] job 353 finished in 4.6 s",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p3624",
+        "pos": 3624,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p3624/s3624",
+            "pos": 3624,
+            "text": "2026-11-14 09:17:05.748 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p3624/s3648",
+            "pos": 3648,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p3624/s3652",
+            "pos": 3652,
+            "text": "  [http] GET /api/orders/1003 200 in 41 ms",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p3695",
+        "pos": 3695,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p3695/s3695",
+            "pos": 3695,
+            "text": "2026-11-14 09:17:38.691 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p3695/s3719",
+            "pos": 3719,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p3695/s3723",
+            "pos": 3723,
+            "text": "  [cache] refreshed 170 keys",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p3752",
+        "pos": 3752,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p3752/s3752",
+            "pos": 3752,
+            "text": "2026-11-14 09:17:58.157 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p3752/s3776",
+            "pos": 3776,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p3752/s3780",
+            "pos": 3780,
+            "text": "  [worker] job 356 finished in 1.6 s",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p3817",
+        "pos": 3817,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p3817/s3817",
+            "pos": 3817,
+            "text": "2026-11-14 09:18:29.264 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p3817/s3841",
+            "pos": 3841,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p3817/s3845",
+            "pos": 3845,
+            "text": "  [http] GET /api/orders/1026 200 in 51 ms",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p3888",
+        "pos": 3888,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p3888/s3888",
+            "pos": 3888,
+            "text": "2026-11-14 09:18:45.810 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p3888/s3912",
+            "pos": 3912,
+            "text": "WARN",
+            "face": "gmacs-face--warning",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p3888/s3916",
+            "pos": 3916,
+            "text": "  [worker] queue depth 161 exceeds soft limit 100",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p3966",
+        "pos": 3966,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p3966/s3966",
+            "pos": 3966,
+            "text": "2026-11-14 09:19:12.095 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p3966/s3990",
+            "pos": 3990,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p3966/s3994",
+            "pos": 3994,
+            "text": "  [scheduler] next run of nightly-report at 23:55",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p4044",
+        "pos": 4044,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p4044/s4044",
+            "pos": 4044,
+            "text": "2026-11-14 09:19:28.653 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p4044/s4068",
+            "pos": 4068,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p4044/s4072",
+            "pos": 4072,
+            "text": "  [http] GET /api/orders/1074 200 in 45 ms",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p4115",
+        "pos": 4115,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p4115/s4115",
+            "pos": 4115,
+            "text": "2026-11-14 09:19:36.598 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p4115/s4139",
+            "pos": 4139,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p4115/s4143",
+            "pos": 4143,
+            "text": "  [scheduler] next run of nightly-report at 23:11",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p4193",
+        "pos": 4193,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p4193/s4193",
+            "pos": 4193,
+            "text": "2026-11-14 09:20:06.325 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p4193/s4217",
+            "pos": 4217,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p4193/s4221",
+            "pos": 4221,
+            "text": "  [scheduler] next run of nightly-report at 23:59",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p4271",
+        "pos": 4271,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p4271/s4271",
+            "pos": 4271,
+            "text": "2026-11-14 09:20:13.702 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p4271/s4295",
+            "pos": 4295,
+            "text": "ERROR",
+            "face": "gmacs-face--error",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p4271/s4300",
+            "pos": 4300,
+            "text": " [http] request GET /api/orders/1042 failed with status 500",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p4360",
+        "pos": 4360,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p4360/s4360",
+            "pos": 4360,
+            "text": "2026-11-14 09:20:18.071 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p4360/s4384",
+            "pos": 4384,
+            "text": "ERROR",
+            "face": "gmacs-face--error",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p4360/s4389",
+            "pos": 4389,
+            "text": " [scheduler] job 364 aborted after 3 retries",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p4434",
+        "pos": 4434,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p4434/s4434",
+            "pos": 4434,
+            "text": "2026-11-14 09:20:52.256 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p4434/s4458",
+            "pos": 4458,
+            "text": "ERROR",
+            "face": "gmacs-face--error",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p4434/s4463",
+            "pos": 4463,
+            "text": " [worker] job 365 aborted after 3 retries",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p4505",
+        "pos": 4505,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p4505/s4505",
+            "pos": 4505,
+            "text": "2026-11-14 09:21:27.626 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p4505/s4529",
+            "pos": 4529,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p4505/s4533",
+            "pos": 4533,
+            "text": "  [scheduler] next run of nightly-report at 23:18",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p4583",
+        "pos": 4583,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p4583/s4583",
+            "pos": 4583,
+            "text": "2026-11-14 09:21:45.450 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p4583/s4607",
+            "pos": 4607,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p4583/s4611",
+            "pos": 4611,
+            "text": "  [http] GET /api/orders/1080 200 in 58 ms",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p4654",
+        "pos": 4654,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p4654/s4654",
+            "pos": 4654,
+            "text": "2026-11-14 09:22:06.734 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p4654/s4678",
+            "pos": 4678,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p4654/s4682",
+            "pos": 4682,
+            "text": "  [db] pool size 10, 9 idle",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p4710",
+        "pos": 4710,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p4710/s4710",
+            "pos": 4710,
+            "text": "2026-11-14 09:22:20.079 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p4710/s4734",
+            "pos": 4734,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p4710/s4738",
+            "pos": 4738,
+            "text": "  [worker] job 369 finished in 8.1 s",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p4775",
+        "pos": 4775,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p4775/s4775",
+            "pos": 4775,
+            "text": "2026-11-14 09:22:56.981 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p4775/s4799",
+            "pos": 4799,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p4775/s4803",
+            "pos": 4803,
+            "text": "  [http] GET /api/orders/1027 200 in 48 ms",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p4846",
+        "pos": 4846,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p4846/s4846",
+            "pos": 4846,
+            "text": "2026-11-14 09:23:30.633 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p4846/s4870",
+            "pos": 4870,
+            "text": "WARN",
+            "face": "gmacs-face--warning",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p4846/s4874",
+            "pos": 4874,
+            "text": "  [db] slow query took 1218 ms (threshold 500 ms)",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p4924",
+        "pos": 4924,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p4924/s4924",
+            "pos": 4924,
+            "text": "2026-11-14 09:23:44.881 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p4924/s4948",
+            "pos": 4948,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p4924/s4952",
+            "pos": 4952,
+            "text": "  [cache] refreshed 17 keys",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p4980",
+        "pos": 4980,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p4980/s4980",
+            "pos": 4980,
+            "text": "2026-11-14 09:23:49.658 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p4980/s5004",
+            "pos": 5004,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p4980/s5008",
+            "pos": 5008,
+            "text": "  [scheduler] next run of nightly-report at 23:44",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p5058",
+        "pos": 5058,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p5058/s5058",
+            "pos": 5058,
+            "text": "2026-11-14 09:24:11.653 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p5058/s5082",
+            "pos": 5082,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p5058/s5086",
+            "pos": 5086,
+            "text": "  [db] pool size 10, 7 idle",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p5114",
+        "pos": 5114,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p5114/s5114",
+            "pos": 5114,
+            "text": "2026-11-14 09:24:28.618 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p5114/s5138",
+            "pos": 5138,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p5114/s5142",
+            "pos": 5142,
+            "text": "  [scheduler] next run of nightly-report at 23:13",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p5192",
+        "pos": 5192,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p5192/s5192",
+            "pos": 5192,
+            "text": "2026-11-14 09:24:48.689 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p5192/s5216",
+            "pos": 5216,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p5192/s5220",
+            "pos": 5220,
+            "text": "  [cache] refreshed 57 keys",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p5248",
+        "pos": 5248,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p5248/s5248",
+            "pos": 5248,
+            "text": "2026-11-14 09:25:07.016 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p5248/s5272",
+            "pos": 5272,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p5248/s5276",
+            "pos": 5276,
+            "text": "  [cache] refreshed 72 keys",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p5304",
+        "pos": 5304,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p5304/s5304",
+            "pos": 5304,
+            "text": "2026-11-14 09:25:17.300 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p5304/s5328",
+            "pos": 5328,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p5304/s5332",
+            "pos": 5332,
+            "text": "  [worker] job 378 finished in 4.4 s",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p5369",
+        "pos": 5369,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p5369/s5369",
+            "pos": 5369,
+            "text": "2026-11-14 09:25:29.124 ",
+            "face": "gmacs-face--muted",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p5369/s5393",
+            "pos": 5393,
+            "text": "INFO",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p5369/s5397",
+            "pos": 5397,
+            "text": "  [cache] refreshed 159 keys",
+            "face": null,
+            "link": null
+          }
+        ]
+      }
+    ]
+  },
+  "actions": [
+    {
+      "id": "isearch-forward",
+      "label": "Find",
+      "binding": "C-s",
+      "doc": "Do incremental search forward.",
+      "primary": true,
+      "destructive": false
+    },
+    {
+      "id": "goto-line",
+      "label": "Go to Line",
+      "binding": "M-g g",
+      "doc": "Go to LINE, counting from line 1 at beginning of buffer.",
+      "primary": true,
+      "destructive": false
+    },
+    {
+      "id": "kill-ring-save",
+      "label": "Copy",
+      "binding": "M-w",
+      "doc": "Save the region as if killed, but don't kill it.",
+      "primary": true,
+      "destructive": false
+    },
+    {
+      "id": "revert-buffer",
+      "label": "Reload From Disk",
+      "binding": null,
+      "doc": "Replace current buffer text with the text of the visited file on disk.",
+      "primary": true,
+      "destructive": true
+    }
+  ],
+  "opaqueRanges": []
+}

@@ -1,0 +1,477 @@
+{
+  "schemaVersion": 1,
+  "session": {
+    "daemon": "0",
+    "generatedAt": 1764720000
+  },
+  "buffer": {
+    "name": "*shell*",
+    "file": null,
+    "majorMode": "shell-mode",
+    "modified": false,
+    "readOnly": false,
+    "point": 273,
+    "category": "chat",
+    "extractor": "gmacs-extractor-comint-chat",
+    "confidence": 0.75
+  },
+  "region": {
+    "start": 1,
+    "end": 273,
+    "bufferEnd": 273
+  },
+  "view": {
+    "type": "document",
+    "id": "r",
+    "pos": 1,
+    "children": [
+      {
+        "type": "chat",
+        "id": "r/chat",
+        "pos": 1,
+        "turns": [
+          {
+            "id": "r/chat/p1",
+            "pos": 1,
+            "role": "user",
+            "author": null,
+            "time": null,
+            "children": [
+              {
+                "type": "line",
+                "id": "r/chat/p1/p1",
+                "pos": 1,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/chat/p1/p1/s1",
+                    "pos": 1,
+                    "text": "$ ",
+                    "face": "gmacs-face--muted",
+                    "link": null
+                  },
+                  {
+                    "type": "span",
+                    "id": "r/chat/p1/p1/s3",
+                    "pos": 3,
+                    "text": "echo hello from the shell",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "r/chat/p29",
+            "pos": 29,
+            "role": "assistant",
+            "author": "shell",
+            "time": null,
+            "children": [
+              {
+                "type": "line",
+                "id": "r/chat/p29/p29",
+                "pos": 29,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/chat/p29/p29/s29",
+                    "pos": 29,
+                    "text": "hello from the shell",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "r/chat/p50",
+            "pos": 50,
+            "role": "user",
+            "author": null,
+            "time": null,
+            "children": [
+              {
+                "type": "line",
+                "id": "r/chat/p50/p50",
+                "pos": 50,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/chat/p50/p50/s50",
+                    "pos": 50,
+                    "text": "$ ",
+                    "face": "gmacs-face--muted",
+                    "link": null
+                  },
+                  {
+                    "type": "span",
+                    "id": "r/chat/p50/p50/s52",
+                    "pos": 52,
+                    "text": "printf '%s\\n' alpha beta gamma",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "r/chat/p83",
+            "pos": 83,
+            "role": "assistant",
+            "author": "shell",
+            "time": null,
+            "children": [
+              {
+                "type": "line",
+                "id": "r/chat/p83/p83",
+                "pos": 83,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/chat/p83/p83/s83",
+                    "pos": 83,
+                    "text": "alpha",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              },
+              {
+                "type": "line",
+                "id": "r/chat/p83/p89",
+                "pos": 89,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/chat/p83/p89/s89",
+                    "pos": 89,
+                    "text": "beta",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              },
+              {
+                "type": "line",
+                "id": "r/chat/p83/p94",
+                "pos": 94,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/chat/p83/p94/s94",
+                    "pos": 94,
+                    "text": "gamma",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "r/chat/p100",
+            "pos": 100,
+            "role": "user",
+            "author": null,
+            "time": null,
+            "children": [
+              {
+                "type": "line",
+                "id": "r/chat/p100/p100",
+                "pos": 100,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/chat/p100/p100/s100",
+                    "pos": 100,
+                    "text": "$ ",
+                    "face": "gmacs-face--muted",
+                    "link": null
+                  },
+                  {
+                    "type": "span",
+                    "id": "r/chat/p100/p100/s102",
+                    "pos": 102,
+                    "text": "ls",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "r/chat/p105",
+            "pos": 105,
+            "role": "assistant",
+            "author": "shell",
+            "time": null,
+            "children": [
+              {
+                "type": "line",
+                "id": "r/chat/p105/p105",
+                "pos": 105,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/chat/p105/p105/s105",
+                    "pos": 105,
+                    "text": "notes.txt\treport.csv\ttodo.md",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "r/chat/p134",
+            "pos": 134,
+            "role": "user",
+            "author": null,
+            "time": null,
+            "children": [
+              {
+                "type": "line",
+                "id": "r/chat/p134/p134",
+                "pos": 134,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/chat/p134/p134/s134",
+                    "pos": 134,
+                    "text": "$ ",
+                    "face": "gmacs-face--muted",
+                    "link": null
+                  },
+                  {
+                    "type": "span",
+                    "id": "r/chat/p134/p134/s136",
+                    "pos": 136,
+                    "text": "wc -l < notes.txt",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "r/chat/p154",
+            "pos": 154,
+            "role": "assistant",
+            "author": "shell",
+            "time": null,
+            "children": [
+              {
+                "type": "line",
+                "id": "r/chat/p154/p154",
+                "pos": 154,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/chat/p154/p154/s154",
+                    "pos": 154,
+                    "text": "       3",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "r/chat/p163",
+            "pos": 163,
+            "role": "user",
+            "author": null,
+            "time": null,
+            "children": [
+              {
+                "type": "line",
+                "id": "r/chat/p163/p163",
+                "pos": 163,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/chat/p163/p163/s163",
+                    "pos": 163,
+                    "text": "$ ",
+                    "face": "gmacs-face--muted",
+                    "link": null
+                  },
+                  {
+                    "type": "span",
+                    "id": "r/chat/p163/p163/s165",
+                    "pos": 165,
+                    "text": "head -n 2 notes.txt",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "r/chat/p185",
+            "pos": 185,
+            "role": "assistant",
+            "author": "shell",
+            "time": null,
+            "children": [
+              {
+                "type": "line",
+                "id": "r/chat/p185/p185",
+                "pos": 185,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/chat/p185/p185/s185",
+                    "pos": 185,
+                    "text": "buy milk",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              },
+              {
+                "type": "line",
+                "id": "r/chat/p185/p194",
+                "pos": 194,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/chat/p185/p194/s194",
+                    "pos": 194,
+                    "text": "water the plants",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "r/chat/p211",
+            "pos": 211,
+            "role": "user",
+            "author": null,
+            "time": null,
+            "children": [
+              {
+                "type": "line",
+                "id": "r/chat/p211/p211",
+                "pos": 211,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/chat/p211/p211/s211",
+                    "pos": 211,
+                    "text": "$ ",
+                    "face": "gmacs-face--muted",
+                    "link": null
+                  },
+                  {
+                    "type": "span",
+                    "id": "r/chat/p211/p211/s213",
+                    "pos": 213,
+                    "text": "ls missing.txt",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "r/chat/p228",
+            "pos": 228,
+            "role": "assistant",
+            "author": "shell",
+            "time": null,
+            "children": [
+              {
+                "type": "line",
+                "id": "r/chat/p228/p228",
+                "pos": 228,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/chat/p228/p228/s228",
+                    "pos": 228,
+                    "text": "ls: missing.txt: No such file or directory",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "r/chat/p271",
+            "pos": 271,
+            "role": "user",
+            "author": null,
+            "time": null,
+            "children": [
+              {
+                "type": "line",
+                "id": "r/chat/p271/p271",
+                "pos": 271,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/chat/p271/p271/s271",
+                    "pos": 271,
+                    "text": "$ ",
+                    "face": "gmacs-face--muted",
+                    "link": null
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "actions": [
+    {
+      "id": "comint-send-input",
+      "label": "Send",
+      "binding": "RET",
+      "doc": "Send input to process.",
+      "primary": true,
+      "destructive": false
+    },
+    {
+      "id": "comint-previous-input",
+      "label": "Previous Message",
+      "binding": "M-p",
+      "doc": "Cycle backwards through input history, saving input.",
+      "primary": true,
+      "destructive": false
+    },
+    {
+      "id": "comint-next-input",
+      "label": "Next Message",
+      "binding": "M-n",
+      "doc": "Cycle forwards through input history.",
+      "primary": true,
+      "destructive": false
+    },
+    {
+      "id": "comint-interrupt-subjob",
+      "label": "Interrupt",
+      "binding": "C-c C-c",
+      "doc": "Interrupt the current subjob.",
+      "primary": true,
+      "destructive": true
+    }
+  ],
+  "opaqueRanges": []
+}

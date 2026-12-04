@@ -1,0 +1,396 @@
+{
+  "schemaVersion": 1,
+  "session": {
+    "daemon": "0",
+    "generatedAt": 1764720000
+  },
+  "buffer": {
+    "name": "*git diff*",
+    "file": null,
+    "majorMode": "diff-mode",
+    "modified": false,
+    "readOnly": false,
+    "point": 1,
+    "category": "diff",
+    "extractor": "gmacs-extractor-diff",
+    "confidence": 0.85
+  },
+  "region": {
+    "start": 1,
+    "end": 785,
+    "bufferEnd": 785
+  },
+  "view": {
+    "type": "document",
+    "id": "r",
+    "pos": 1,
+    "children": [
+      {
+        "type": "diff",
+        "id": "r/diff",
+        "pos": 1,
+        "files": [
+          {
+            "id": "r/diff/readme_txt",
+            "pos": 1,
+            "path": "README.txt",
+            "oldPath": null,
+            "status": "modified",
+            "hunks": [
+              {
+                "id": "r/diff/readme_txt/h7-7",
+                "pos": 102,
+                "header": "@@ -7,4 +7,4 @@ Run it with:",
+                "oldStart": 7,
+                "oldCount": 4,
+                "newStart": 7,
+                "newCount": 4,
+                "lines": [
+                  {
+                    "id": "r/diff/readme_txt/h7-7/p131",
+                    "pos": 131,
+                    "kind": "context",
+                    "oldLine": 7,
+                    "newLine": 7,
+                    "text": ""
+                  },
+                  {
+                    "id": "r/diff/readme_txt/h7-7/p133",
+                    "pos": 133,
+                    "kind": "context",
+                    "oldLine": 8,
+                    "newLine": 8,
+                    "text": "    python3 src/greet.py"
+                  },
+                  {
+                    "id": "r/diff/readme_txt/h7-7/p159",
+                    "pos": 159,
+                    "kind": "context",
+                    "oldLine": 9,
+                    "newLine": 9,
+                    "text": ""
+                  },
+                  {
+                    "id": "r/diff/readme_txt/h7-7/p161",
+                    "pos": 161,
+                    "kind": "removed",
+                    "oldLine": 10,
+                    "newLine": null,
+                    "text": "It prints two greetings."
+                  },
+                  {
+                    "id": "r/diff/readme_txt/h7-7/p187",
+                    "pos": 187,
+                    "kind": "added",
+                    "oldLine": null,
+                    "newLine": 10,
+                    "text": "It prints three greetings, one of them a question."
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "r/diff/src_greet_py",
+            "pos": 239,
+            "path": "src/greet.py",
+            "oldPath": null,
+            "status": "modified",
+            "hunks": [
+              {
+                "id": "r/diff/src_greet_py/h1-1",
+                "pos": 348,
+                "header": "@@ -1,9 +1,9 @@",
+                "oldStart": 1,
+                "oldCount": 9,
+                "newStart": 1,
+                "newCount": 9,
+                "lines": [
+                  {
+                    "id": "r/diff/src_greet_py/h1-1/p364",
+                    "pos": 364,
+                    "kind": "context",
+                    "oldLine": 1,
+                    "newLine": 1,
+                    "text": "\"\"\"Tiny greeting helpers.\"\"\""
+                  },
+                  {
+                    "id": "r/diff/src_greet_py/h1-1/p394",
+                    "pos": 394,
+                    "kind": "context",
+                    "oldLine": 2,
+                    "newLine": 2,
+                    "text": ""
+                  },
+                  {
+                    "id": "r/diff/src_greet_py/h1-1/p396",
+                    "pos": 396,
+                    "kind": "context",
+                    "oldLine": 3,
+                    "newLine": 3,
+                    "text": ""
+                  },
+                  {
+                    "id": "r/diff/src_greet_py/h1-1/p398",
+                    "pos": 398,
+                    "kind": "removed",
+                    "oldLine": 4,
+                    "newLine": null,
+                    "text": "def greet(name):"
+                  },
+                  {
+                    "id": "r/diff/src_greet_py/h1-1/p416",
+                    "pos": 416,
+                    "kind": "removed",
+                    "oldLine": 5,
+                    "newLine": null,
+                    "text": "    \"\"\"Return a greeting for NAME.\"\"\""
+                  },
+                  {
+                    "id": "r/diff/src_greet_py/h1-1/p455",
+                    "pos": 455,
+                    "kind": "removed",
+                    "oldLine": 6,
+                    "newLine": null,
+                    "text": "    return \"Hello, \" + name"
+                  },
+                  {
+                    "id": "r/diff/src_greet_py/h1-1/p484",
+                    "pos": 484,
+                    "kind": "added",
+                    "oldLine": null,
+                    "newLine": 4,
+                    "text": "def greet(name, punctuation=\"!\"):"
+                  },
+                  {
+                    "id": "r/diff/src_greet_py/h1-1/p519",
+                    "pos": 519,
+                    "kind": "added",
+                    "oldLine": null,
+                    "newLine": 5,
+                    "text": "    \"\"\"Return a greeting for NAME ending in PUNCTUATION.\"\"\""
+                  },
+                  {
+                    "id": "r/diff/src_greet_py/h1-1/p580",
+                    "pos": 580,
+                    "kind": "added",
+                    "oldLine": null,
+                    "newLine": 6,
+                    "text": "    return f\"Hello, {name}{punctuation}\""
+                  },
+                  {
+                    "id": "r/diff/src_greet_py/h1-1/p622",
+                    "pos": 622,
+                    "kind": "context",
+                    "oldLine": 7,
+                    "newLine": 7,
+                    "text": ""
+                  },
+                  {
+                    "id": "r/diff/src_greet_py/h1-1/p624",
+                    "pos": 624,
+                    "kind": "context",
+                    "oldLine": 8,
+                    "newLine": 8,
+                    "text": ""
+                  },
+                  {
+                    "id": "r/diff/src_greet_py/h1-1/p626",
+                    "pos": 626,
+                    "kind": "context",
+                    "oldLine": 9,
+                    "newLine": 9,
+                    "text": "def shout(name):"
+                  }
+                ]
+              },
+              {
+                "id": "r/diff/src_greet_py/h12-12",
+                "pos": 644,
+                "header": "@@ -12,6 +12,7 @@ def shout(name):",
+                "oldStart": 12,
+                "oldCount": 6,
+                "newStart": 12,
+                "newCount": 7,
+                "lines": [
+                  {
+                    "id": "r/diff/src_greet_py/h12-12/p679",
+                    "pos": 679,
+                    "kind": "context",
+                    "oldLine": 12,
+                    "newLine": 12,
+                    "text": ""
+                  },
+                  {
+                    "id": "r/diff/src_greet_py/h12-12/p681",
+                    "pos": 681,
+                    "kind": "context",
+                    "oldLine": 13,
+                    "newLine": 13,
+                    "text": "def main():"
+                  },
+                  {
+                    "id": "r/diff/src_greet_py/h12-12/p694",
+                    "pos": 694,
+                    "kind": "context",
+                    "oldLine": 14,
+                    "newLine": 14,
+                    "text": "    print(greet(\"world\"))"
+                  },
+                  {
+                    "id": "r/diff/src_greet_py/h12-12/p721",
+                    "pos": 721,
+                    "kind": "added",
+                    "oldLine": null,
+                    "newLine": 15,
+                    "text": "    print(greet(\"reader\", \"?\"))"
+                  },
+                  {
+                    "id": "r/diff/src_greet_py/h12-12/p754",
+                    "pos": 754,
+                    "kind": "context",
+                    "oldLine": 15,
+                    "newLine": 16,
+                    "text": "    print(shout(\"world\"))"
+                  },
+                  {
+                    "id": "r/diff/src_greet_py/h12-12/p781",
+                    "pos": 781,
+                    "kind": "context",
+                    "oldLine": 16,
+                    "newLine": 17,
+                    "text": ""
+                  },
+                  {
+                    "id": "r/diff/src_greet_py/h12-12/p783",
+                    "pos": 783,
+                    "kind": "context",
+                    "oldLine": 17,
+                    "newLine": 18,
+                    "text": ""
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "actions": [
+    {
+      "id": "diff-hunk-next",
+      "label": "Next Change",
+      "binding": "M-n",
+      "doc": "Go to the next COUNT'th hunk.",
+      "primary": true,
+      "destructive": false
+    },
+    {
+      "id": "diff-hunk-prev",
+      "label": "Previous Change",
+      "binding": "M-p",
+      "doc": "Go to the previous COUNT'th hunk.",
+      "primary": true,
+      "destructive": false
+    },
+    {
+      "id": "diff-goto-source",
+      "label": "Open The File",
+      "binding": "C-c C-c",
+      "doc": "Jump to the corresponding source line.",
+      "primary": true,
+      "destructive": false
+    },
+    {
+      "id": "diff-apply-hunk",
+      "label": "Apply This Hunk",
+      "binding": "C-c C-a",
+      "doc": "Apply the current hunk to its source file and go to the next hunk.",
+      "primary": true,
+      "destructive": true
+    }
+  ],
+  "opaqueRanges": [
+    {
+      "start": 1,
+      "end": 37
+    },
+    {
+      "start": 38,
+      "end": 67
+    },
+    {
+      "start": 68,
+      "end": 84
+    },
+    {
+      "start": 85,
+      "end": 101
+    },
+    {
+      "start": 102,
+      "end": 130
+    },
+    {
+      "start": 161,
+      "end": 162
+    },
+    {
+      "start": 187,
+      "end": 188
+    },
+    {
+      "start": 239,
+      "end": 279
+    },
+    {
+      "start": 280,
+      "end": 309
+    },
+    {
+      "start": 310,
+      "end": 328
+    },
+    {
+      "start": 329,
+      "end": 347
+    },
+    {
+      "start": 348,
+      "end": 363
+    },
+    {
+      "start": 398,
+      "end": 399
+    },
+    {
+      "start": 416,
+      "end": 417
+    },
+    {
+      "start": 455,
+      "end": 456
+    },
+    {
+      "start": 484,
+      "end": 485
+    },
+    {
+      "start": 519,
+      "end": 520
+    },
+    {
+      "start": 580,
+      "end": 581
+    },
+    {
+      "start": 644,
+      "end": 678
+    },
+    {
+      "start": 721,
+      "end": 722
+    }
+  ]
+}

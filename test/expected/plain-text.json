@@ -1,0 +1,152 @@
+{
+  "schemaVersion": 1,
+  "session": {
+    "daemon": "0",
+    "generatedAt": 1764800000
+  },
+  "buffer": {
+    "name": "walk.txt",
+    "file": "/tmp/gmacs-fixture/walk.txt",
+    "majorMode": "text-mode",
+    "modified": false,
+    "readOnly": false,
+    "point": 1,
+    "category": "generic",
+    "extractor": "gmacs-extractor-procedural",
+    "confidence": 0.1
+  },
+  "region": {
+    "start": 1,
+    "end": 2126,
+    "bufferEnd": 2126
+  },
+  "view": {
+    "type": "document",
+    "id": "r",
+    "pos": 1,
+    "children": [
+      {
+        "type": "paragraph",
+        "id": "r/p1",
+        "pos": 1,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p1/s1",
+            "pos": 1,
+            "text": "The rain stopped a little after four, and by the time the kettle had\nboiled the light outside had turned the colour of weak tea. It seemed a\nwaste to stay in, so I put on the old boots and went out along the lane\ntowards the river.",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "id": "r/p234",
+        "pos": 234,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p234/s234",
+            "pos": 234,
+            "text": "The hedges were dripping and loud with small birds. A wren shouted at me\nfrom the top of a gatepost as though I had come to collect a debt, then\nvanished into the brambles before I could get a proper look at it. Further\non, where the lane dips, the puddles had joined up into one long brown\npond, and I had to edge along the bank holding on to the fence.",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "id": "r/p590",
+        "pos": 590,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p590/s590",
+            "pos": 590,
+            "text": "At the river the water was high and fast and much louder than usual. A\nbranch the size of a small tree went past, turning slowly, with a crow\nstanding on it as calm as a ferryman. I watched it until it rounded the\nbend by the old pump house and then sat on the bench for a while,\nlistening.",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "id": "r/p882",
+        "pos": 882,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p882/s882",
+            "pos": 882,
+            "text": "There is something about a swollen river that makes everything else seem\nquiet. The road noise from the bypass, which normally carries all the\nway down here, was gone completely. All I could hear was water, and now\nand then a blackbird somewhere behind me working through its evening\nsong.",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "id": "r/p1173",
+        "pos": 1173,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p1173/s1173",
+            "pos": 1173,
+            "text": "On the way back the sky cleared from the west and the puddles caught the\nlast of the light. A neighbour was out clearing leaves from the drain at\nthe corner and we talked for ten minutes about nothing in particular:\nthe rain, the river, whether the apples would be any good this year. He\nthought not. I thought they might surprise us.",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "id": "r/p1509",
+        "pos": 1509,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p1509/s1509",
+            "pos": 1509,
+            "text": "By the time I got home it was nearly dark and my socks were wet through,\nbut the walk had done what walks are supposed to do. The kettle went on\nagain, the boots went by the door to dry, and the evening felt longer\nand slower than the afternoon had any right to promise.",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "id": "r/p1781",
+        "pos": 1781,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p1781/s1781",
+            "pos": 1781,
+            "text": "The next morning the river had dropped by a hand's width and left a line\nof twigs and foam along the grass to show where it had been. The crow\nwas back on the gatepost, looking as if it had never been anywhere else,\nand the wren was still shouting.",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "id": "r/p2031",
+        "pos": 2031,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p2031/s2031",
+            "pos": 2031,
+            "text": "Some days are like that. Nothing much happens, and afterwards you find\nyou remember all of it.",
+            "face": null,
+            "link": null
+          }
+        ]
+      }
+    ]
+  },
+  "actions": [],
+  "opaqueRanges": []
+}

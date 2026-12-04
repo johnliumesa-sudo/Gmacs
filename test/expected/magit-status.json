@@ -1,0 +1,527 @@
+{
+  "schemaVersion": 1,
+  "session": {
+    "daemon": "0",
+    "generatedAt": 1764800000
+  },
+  "buffer": {
+    "name": "magit: repo",
+    "file": null,
+    "majorMode": "magit-status-mode",
+    "modified": false,
+    "readOnly": false,
+    "point": 1,
+    "category": "outline",
+    "extractor": "gmacs-extractor-magit-status",
+    "confidence": 0.95
+  },
+  "region": {
+    "start": 1,
+    "end": 650,
+    "bufferEnd": 650
+  },
+  "view": {
+    "type": "document",
+    "id": "r",
+    "pos": 1,
+    "children": [
+      {
+        "type": "line",
+        "id": "r/p1",
+        "pos": 1,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p1/s1",
+            "pos": 1,
+            "text": "Head:     ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s11",
+            "pos": 11,
+            "text": "main",
+            "face": "gmacs-face--branch",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s15",
+            "pos": 15,
+            "text": " Add changelog",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "line",
+        "id": "r/p30",
+        "pos": 30,
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p30/s30",
+            "pos": 30,
+            "text": "Tag:      v0.1.0 (",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p30/s48",
+            "pos": 48,
+            "text": "4",
+            "face": "gmacs-face--branch",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p30/s49",
+            "pos": 49,
+            "text": ")",
+            "face": null,
+            "link": null
+          }
+        ]
+      },
+      {
+        "type": "section",
+        "id": "r/untracked_files_1_",
+        "pos": 52,
+        "level": 1,
+        "title": "Untracked files (1)",
+        "collapsed": false,
+        "children": [
+          {
+            "type": "line",
+            "id": "r/untracked_files_1_/p72",
+            "pos": 72,
+            "spans": [
+              {
+                "type": "span",
+                "id": "r/untracked_files_1_/p72/s72",
+                "pos": 72,
+                "text": "TODO.txt",
+                "face": null,
+                "link": null
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "section",
+        "id": "r/unstaged_changes_1_",
+        "pos": 82,
+        "level": 1,
+        "title": "Unstaged changes (1)",
+        "collapsed": false,
+        "children": [
+          {
+            "type": "section",
+            "id": "r/unstaged_changes_1_/modified_readme_md",
+            "pos": 103,
+            "level": 2,
+            "title": "modified   README.md",
+            "collapsed": false,
+            "children": [
+              {
+                "type": "code",
+                "id": "r/unstaged_changes_1_/modified_readme_md/p124",
+                "pos": 124,
+                "language": "diff",
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/unstaged_changes_1_/modified_readme_md/p124/s124",
+                    "pos": 124,
+                    "text": "@@ -5,3 +5,4 @@ A tiny example project.\n",
+                    "face": "gmacs-face--diff-header",
+                    "link": null
+                  },
+                  {
+                    "type": "span",
+                    "id": "r/unstaged_changes_1_/modified_readme_md/p124/s164",
+                    "pos": 164,
+                    "text": " ## Usage\n",
+                    "face": null,
+                    "link": null
+                  },
+                  {
+                    "type": "span",
+                    "id": "r/unstaged_changes_1_/modified_readme_md/p124/s174",
+                    "pos": 174,
+                    "text": " \n",
+                    "face": null,
+                    "link": null
+                  },
+                  {
+                    "type": "span",
+                    "id": "r/unstaged_changes_1_/modified_readme_md/p124/s176",
+                    "pos": 176,
+                    "text": "     (greet \"world\")\n",
+                    "face": null,
+                    "link": null
+                  },
+                  {
+                    "type": "span",
+                    "id": "r/unstaged_changes_1_/modified_readme_md/p124/s197",
+                    "pos": 197,
+                    "text": "+    (farewell \"world\")",
+                    "face": "gmacs-face--added",
+                    "link": null
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "section",
+        "id": "r/staged_changes_1_",
+        "pos": 222,
+        "level": 1,
+        "title": "Staged changes (1)",
+        "collapsed": false,
+        "children": [
+          {
+            "type": "section",
+            "id": "r/staged_changes_1_/modified_changelog_md",
+            "pos": 241,
+            "level": 2,
+            "title": "modified   CHANGELOG.md",
+            "collapsed": false,
+            "children": [
+              {
+                "type": "code",
+                "id": "r/staged_changes_1_/modified_changelog_md/p265",
+                "pos": 265,
+                "language": "diff",
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/staged_changes_1_/modified_changelog_md/p265/s265",
+                    "pos": 265,
+                    "text": "@@ -1,5 +1,9 @@\n",
+                    "face": "gmacs-face--diff-header",
+                    "link": null
+                  },
+                  {
+                    "type": "span",
+                    "id": "r/staged_changes_1_/modified_changelog_md/p265/s281",
+                    "pos": 281,
+                    "text": " # Changelog\n",
+                    "face": null,
+                    "link": null
+                  },
+                  {
+                    "type": "span",
+                    "id": "r/staged_changes_1_/modified_changelog_md/p265/s294",
+                    "pos": 294,
+                    "text": " \n",
+                    "face": null,
+                    "link": null
+                  },
+                  {
+                    "type": "span",
+                    "id": "r/staged_changes_1_/modified_changelog_md/p265/s296",
+                    "pos": 296,
+                    "text": "+## 0.2.0\n",
+                    "face": "gmacs-face--added",
+                    "link": null
+                  },
+                  {
+                    "type": "span",
+                    "id": "r/staged_changes_1_/modified_changelog_md/p265/s306",
+                    "pos": 306,
+                    "text": "+\n",
+                    "face": "gmacs-face--added",
+                    "link": null
+                  },
+                  {
+                    "type": "span",
+                    "id": "r/staged_changes_1_/modified_changelog_md/p265/s308",
+                    "pos": 308,
+                    "text": "+- Add `farewell'.\n",
+                    "face": "gmacs-face--added",
+                    "link": null
+                  },
+                  {
+                    "type": "span",
+                    "id": "r/staged_changes_1_/modified_changelog_md/p265/s327",
+                    "pos": 327,
+                    "text": "+\n",
+                    "face": "gmacs-face--added",
+                    "link": null
+                  },
+                  {
+                    "type": "span",
+                    "id": "r/staged_changes_1_/modified_changelog_md/p265/s329",
+                    "pos": 329,
+                    "text": " ## 0.1.0\n",
+                    "face": null,
+                    "link": null
+                  },
+                  {
+                    "type": "span",
+                    "id": "r/staged_changes_1_/modified_changelog_md/p265/s339",
+                    "pos": 339,
+                    "text": " \n",
+                    "face": null,
+                    "link": null
+                  },
+                  {
+                    "type": "span",
+                    "id": "r/staged_changes_1_/modified_changelog_md/p265/s341",
+                    "pos": 341,
+                    "text": " - First release.",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "section",
+        "id": "r/stashes_1_",
+        "pos": 360,
+        "level": 1,
+        "title": "Stashes (1)",
+        "collapsed": false,
+        "children": [
+          {
+            "type": "table",
+            "id": "r/stashes_1_/tbl",
+            "pos": 372,
+            "columns": [
+              {
+                "key": "stash",
+                "label": "Stash",
+                "type": "text"
+              },
+              {
+                "key": "message",
+                "label": "Message",
+                "type": "text"
+              }
+            ],
+            "rows": [
+              {
+                "id": "r/stashes_1_/tbl/stash_0_",
+                "pos": 372,
+                "cells": [
+                  "stash@{0}",
+                  "On main: Try a louder greeting"
+                ],
+                "values": [
+                  null,
+                  null
+                ]
+              }
+            ],
+            "sortable": false
+          }
+        ]
+      },
+      {
+        "type": "section",
+        "id": "r/recent_commits",
+        "pos": 414,
+        "level": 1,
+        "title": "Recent commits",
+        "collapsed": false,
+        "children": [
+          {
+            "type": "table",
+            "id": "r/recent_commits/tbl",
+            "pos": 429,
+            "columns": [
+              {
+                "key": "commit",
+                "label": "Commit",
+                "type": "text"
+              },
+              {
+                "key": "refs",
+                "label": "Branches and tags",
+                "type": "text"
+              },
+              {
+                "key": "message",
+                "label": "Message",
+                "type": "text"
+              }
+            ],
+            "rows": [
+              {
+                "id": "r/recent_commits/tbl/44a29d6",
+                "pos": 429,
+                "cells": [
+                  "44a29d6",
+                  "main",
+                  "Add changelog"
+                ],
+                "values": [
+                  null,
+                  null,
+                  null
+                ]
+              },
+              {
+                "id": "r/recent_commits/tbl/e123ed8",
+                "pos": 456,
+                "cells": [
+                  "e123ed8",
+                  "",
+                  "Merge branch 'farewell'"
+                ],
+                "values": [
+                  null,
+                  null,
+                  null
+                ]
+              },
+              {
+                "id": "r/recent_commits/tbl/f3272eb",
+                "pos": 488,
+                "cells": [
+                  "f3272eb",
+                  "",
+                  "Fix typo in greeting"
+                ],
+                "values": [
+                  null,
+                  null,
+                  null
+                ]
+              },
+              {
+                "id": "r/recent_commits/tbl/c044159",
+                "pos": 517,
+                "cells": [
+                  "c044159",
+                  "farewell",
+                  "Add farewell function"
+                ],
+                "values": [
+                  null,
+                  null,
+                  null
+                ]
+              },
+              {
+                "id": "r/recent_commits/tbl/5bb42f1",
+                "pos": 556,
+                "cells": [
+                  "5bb42f1",
+                  "v0.1.0",
+                  "Document usage in README"
+                ],
+                "values": [
+                  null,
+                  null,
+                  null
+                ]
+              },
+              {
+                "id": "r/recent_commits/tbl/83a64f9",
+                "pos": 596,
+                "cells": [
+                  "83a64f9",
+                  "",
+                  "Add greeting function"
+                ],
+                "values": [
+                  null,
+                  null,
+                  null
+                ]
+              },
+              {
+                "id": "r/recent_commits/tbl/ca1543e",
+                "pos": 626,
+                "cells": [
+                  "ca1543e",
+                  "",
+                  "Initial commit"
+                ],
+                "values": [
+                  null,
+                  null,
+                  null
+                ]
+              }
+            ],
+            "sortable": false
+          }
+        ]
+      }
+    ]
+  },
+  "actions": [
+    {
+      "id": "magit-commit",
+      "label": "Commit",
+      "binding": "c",
+      "doc": "Create a new commit or replace an existing commit.",
+      "primary": true,
+      "destructive": false
+    },
+    {
+      "id": "magit-stage-files",
+      "label": "Stage files",
+      "binding": "s",
+      "doc": "Read one or more files and stage all changes in those files.",
+      "primary": false,
+      "destructive": false
+    },
+    {
+      "id": "magit-unstage-files",
+      "label": "Unstage files",
+      "binding": "u",
+      "doc": "Read one or more files and unstage all changes to those files.",
+      "primary": false,
+      "destructive": false
+    },
+    {
+      "id": "magit-stash",
+      "label": "Stash",
+      "binding": "z",
+      "doc": "Stash uncommitted changes.",
+      "primary": false,
+      "destructive": false
+    },
+    {
+      "id": "magit-pull",
+      "label": "Pull",
+      "binding": "F",
+      "doc": "Pull from another repository.",
+      "primary": false,
+      "destructive": false
+    },
+    {
+      "id": "magit-push",
+      "label": "Push",
+      "binding": "P",
+      "doc": "Push to another repository.",
+      "primary": false,
+      "destructive": false
+    },
+    {
+      "id": "magit-refresh",
+      "label": "Refresh",
+      "binding": "g",
+      "doc": "Refresh some buffers belonging to the current repository.",
+      "primary": false,
+      "destructive": false
+    }
+  ],
+  "opaqueRanges": []
+}

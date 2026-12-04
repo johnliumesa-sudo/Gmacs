@@ -1,0 +1,3040 @@
+{
+  "schemaVersion": 1,
+  "session": {
+    "daemon": "0",
+    "generatedAt": 1764800000
+  },
+  "buffer": {
+    "name": "recipes.json",
+    "file": "/tmp/gmacs-fixture/recipes.json",
+    "majorMode": "js-json-mode",
+    "modified": false,
+    "readOnly": false,
+    "point": 1,
+    "category": "code",
+    "extractor": "gmacs-extractor-code",
+    "confidence": 0.85
+  },
+  "region": {
+    "start": 1,
+    "end": 2446,
+    "bufferEnd": 2446
+  },
+  "view": {
+    "type": "document",
+    "id": "r",
+    "pos": 1,
+    "children": [
+      {
+        "type": "code",
+        "id": "r/p1",
+        "pos": 1,
+        "language": "json",
+        "spans": [
+          {
+            "type": "span",
+            "id": "r/p1/s1",
+            "pos": 1,
+            "text": "{\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s3",
+            "pos": 3,
+            "text": "  ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s5",
+            "pos": 5,
+            "text": "\"collection\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s17",
+            "pos": 17,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s19",
+            "pos": 19,
+            "text": "\"Weeknight Suppers\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s38",
+            "pos": 38,
+            "text": ",\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s40",
+            "pos": 40,
+            "text": "  ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s42",
+            "pos": 42,
+            "text": "\"version\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s51",
+            "pos": 51,
+            "text": ": 3,\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s56",
+            "pos": 56,
+            "text": "  ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s58",
+            "pos": 58,
+            "text": "\"published\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s69",
+            "pos": 69,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s71",
+            "pos": 71,
+            "text": "false",
+            "face": "gmacs-face--constant",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s76",
+            "pos": 76,
+            "text": ",\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s78",
+            "pos": 78,
+            "text": "  ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s80",
+            "pos": 80,
+            "text": "\"units\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s87",
+            "pos": 87,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s89",
+            "pos": 89,
+            "text": "\"metric\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s97",
+            "pos": 97,
+            "text": ",\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s99",
+            "pos": 99,
+            "text": "  ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s101",
+            "pos": 101,
+            "text": "\"recipes\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s110",
+            "pos": 110,
+            "text": ": [\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s114",
+            "pos": 114,
+            "text": "    {\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s120",
+            "pos": 120,
+            "text": "      ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s126",
+            "pos": 126,
+            "text": "\"id\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s130",
+            "pos": 130,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s132",
+            "pos": 132,
+            "text": "\"lentil-soup\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s145",
+            "pos": 145,
+            "text": ",\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s147",
+            "pos": 147,
+            "text": "      ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s153",
+            "pos": 153,
+            "text": "\"title\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s160",
+            "pos": 160,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s162",
+            "pos": 162,
+            "text": "\"Red Lentil Soup\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s179",
+            "pos": 179,
+            "text": ",\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s181",
+            "pos": 181,
+            "text": "      ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s187",
+            "pos": 187,
+            "text": "\"serves\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s195",
+            "pos": 195,
+            "text": ": 4,\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s200",
+            "pos": 200,
+            "text": "      ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s206",
+            "pos": 206,
+            "text": "\"minutes\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s215",
+            "pos": 215,
+            "text": ": 35,\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s221",
+            "pos": 221,
+            "text": "      ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s227",
+            "pos": 227,
+            "text": "\"vegetarian\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s239",
+            "pos": 239,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s241",
+            "pos": 241,
+            "text": "true",
+            "face": "gmacs-face--constant",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s245",
+            "pos": 245,
+            "text": ",\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s247",
+            "pos": 247,
+            "text": "      ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s253",
+            "pos": 253,
+            "text": "\"tags\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s259",
+            "pos": 259,
+            "text": ": [",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s262",
+            "pos": 262,
+            "text": "\"soup\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s268",
+            "pos": 268,
+            "text": ", ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s270",
+            "pos": 270,
+            "text": "\"budget\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s278",
+            "pos": 278,
+            "text": ", ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s280",
+            "pos": 280,
+            "text": "\"freezes well\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s294",
+            "pos": 294,
+            "text": "],\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s297",
+            "pos": 297,
+            "text": "      ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s303",
+            "pos": 303,
+            "text": "\"ingredients\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s316",
+            "pos": 316,
+            "text": ": [\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s320",
+            "pos": 320,
+            "text": "        { ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s330",
+            "pos": 330,
+            "text": "\"item\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s336",
+            "pos": 336,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s338",
+            "pos": 338,
+            "text": "\"red lentils\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s351",
+            "pos": 351,
+            "text": ", ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s353",
+            "pos": 353,
+            "text": "\"amount\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s361",
+            "pos": 361,
+            "text": ": 250, ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s368",
+            "pos": 368,
+            "text": "\"unit\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s374",
+            "pos": 374,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s376",
+            "pos": 376,
+            "text": "\"g\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s379",
+            "pos": 379,
+            "text": " },\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s383",
+            "pos": 383,
+            "text": "        { ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s393",
+            "pos": 393,
+            "text": "\"item\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s399",
+            "pos": 399,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s401",
+            "pos": 401,
+            "text": "\"onion\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s408",
+            "pos": 408,
+            "text": ", ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s410",
+            "pos": 410,
+            "text": "\"amount\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s418",
+            "pos": 418,
+            "text": ": 1, ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s423",
+            "pos": 423,
+            "text": "\"unit\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s429",
+            "pos": 429,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s431",
+            "pos": 431,
+            "text": "null",
+            "face": "gmacs-face--constant",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s435",
+            "pos": 435,
+            "text": " },\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s439",
+            "pos": 439,
+            "text": "        { ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s449",
+            "pos": 449,
+            "text": "\"item\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s455",
+            "pos": 455,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s457",
+            "pos": 457,
+            "text": "\"carrot\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s465",
+            "pos": 465,
+            "text": ", ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s467",
+            "pos": 467,
+            "text": "\"amount\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s475",
+            "pos": 475,
+            "text": ": 2, ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s480",
+            "pos": 480,
+            "text": "\"unit\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s486",
+            "pos": 486,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s488",
+            "pos": 488,
+            "text": "null",
+            "face": "gmacs-face--constant",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s492",
+            "pos": 492,
+            "text": " },\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s496",
+            "pos": 496,
+            "text": "        { ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s506",
+            "pos": 506,
+            "text": "\"item\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s512",
+            "pos": 512,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s514",
+            "pos": 514,
+            "text": "\"vegetable stock\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s531",
+            "pos": 531,
+            "text": ", ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s533",
+            "pos": 533,
+            "text": "\"amount\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s541",
+            "pos": 541,
+            "text": ": 1.2, ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s548",
+            "pos": 548,
+            "text": "\"unit\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s554",
+            "pos": 554,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s556",
+            "pos": 556,
+            "text": "\"l\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s559",
+            "pos": 559,
+            "text": " },\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s563",
+            "pos": 563,
+            "text": "        { ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s573",
+            "pos": 573,
+            "text": "\"item\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s579",
+            "pos": 579,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s581",
+            "pos": 581,
+            "text": "\"ground cumin\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s595",
+            "pos": 595,
+            "text": ", ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s597",
+            "pos": 597,
+            "text": "\"amount\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s605",
+            "pos": 605,
+            "text": ": 2, ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s610",
+            "pos": 610,
+            "text": "\"unit\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s616",
+            "pos": 616,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s618",
+            "pos": 618,
+            "text": "\"tsp\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s623",
+            "pos": 623,
+            "text": " }\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s626",
+            "pos": 626,
+            "text": "      ],\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s635",
+            "pos": 635,
+            "text": "      ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s641",
+            "pos": 641,
+            "text": "\"steps\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s648",
+            "pos": 648,
+            "text": ": [\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s652",
+            "pos": 652,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s660",
+            "pos": 660,
+            "text": "\"Soften the chopped onion and carrot in a little oil.\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s714",
+            "pos": 714,
+            "text": ",\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s716",
+            "pos": 716,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s724",
+            "pos": 724,
+            "text": "\"Stir in the cumin, then the lentils and stock.\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s772",
+            "pos": 772,
+            "text": ",\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s774",
+            "pos": 774,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s782",
+            "pos": 782,
+            "text": "\"Simmer for twenty minutes and blend until smooth.\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s833",
+            "pos": 833,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s834",
+            "pos": 834,
+            "text": "      ]\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s842",
+            "pos": 842,
+            "text": "    },\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s849",
+            "pos": 849,
+            "text": "    {\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s855",
+            "pos": 855,
+            "text": "      ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s861",
+            "pos": 861,
+            "text": "\"id\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s865",
+            "pos": 865,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s867",
+            "pos": 867,
+            "text": "\"tray-bake\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s878",
+            "pos": 878,
+            "text": ",\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s880",
+            "pos": 880,
+            "text": "      ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s886",
+            "pos": 886,
+            "text": "\"title\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s893",
+            "pos": 893,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s895",
+            "pos": 895,
+            "text": "\"Chickpea Tray Bake\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s915",
+            "pos": 915,
+            "text": ",\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s917",
+            "pos": 917,
+            "text": "      ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s923",
+            "pos": 923,
+            "text": "\"serves\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s931",
+            "pos": 931,
+            "text": ": 2,\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s936",
+            "pos": 936,
+            "text": "      ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s942",
+            "pos": 942,
+            "text": "\"minutes\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s951",
+            "pos": 951,
+            "text": ": 45,\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s957",
+            "pos": 957,
+            "text": "      ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s963",
+            "pos": 963,
+            "text": "\"vegetarian\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s975",
+            "pos": 975,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s977",
+            "pos": 977,
+            "text": "true",
+            "face": "gmacs-face--constant",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s981",
+            "pos": 981,
+            "text": ",\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s983",
+            "pos": 983,
+            "text": "      ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s989",
+            "pos": 989,
+            "text": "\"tags\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s995",
+            "pos": 995,
+            "text": ": [",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s998",
+            "pos": 998,
+            "text": "\"oven\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1004",
+            "pos": 1004,
+            "text": ", ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1006",
+            "pos": 1006,
+            "text": "\"one pan\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1015",
+            "pos": 1015,
+            "text": "],\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1018",
+            "pos": 1018,
+            "text": "      ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1024",
+            "pos": 1024,
+            "text": "\"ingredients\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1037",
+            "pos": 1037,
+            "text": ": [\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1041",
+            "pos": 1041,
+            "text": "        { ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1051",
+            "pos": 1051,
+            "text": "\"item\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1057",
+            "pos": 1057,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1059",
+            "pos": 1059,
+            "text": "\"chickpeas\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1070",
+            "pos": 1070,
+            "text": ", ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1072",
+            "pos": 1072,
+            "text": "\"amount\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1080",
+            "pos": 1080,
+            "text": ": 400, ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1087",
+            "pos": 1087,
+            "text": "\"unit\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1093",
+            "pos": 1093,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1095",
+            "pos": 1095,
+            "text": "\"g\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1098",
+            "pos": 1098,
+            "text": " },\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1102",
+            "pos": 1102,
+            "text": "        { ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1112",
+            "pos": 1112,
+            "text": "\"item\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1118",
+            "pos": 1118,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1120",
+            "pos": 1120,
+            "text": "\"sweet potato\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1134",
+            "pos": 1134,
+            "text": ", ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1136",
+            "pos": 1136,
+            "text": "\"amount\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1144",
+            "pos": 1144,
+            "text": ": 1, ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1149",
+            "pos": 1149,
+            "text": "\"unit\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1155",
+            "pos": 1155,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1157",
+            "pos": 1157,
+            "text": "null",
+            "face": "gmacs-face--constant",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1161",
+            "pos": 1161,
+            "text": " },\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1165",
+            "pos": 1165,
+            "text": "        { ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1175",
+            "pos": 1175,
+            "text": "\"item\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1181",
+            "pos": 1181,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1183",
+            "pos": 1183,
+            "text": "\"red pepper\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1195",
+            "pos": 1195,
+            "text": ", ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1197",
+            "pos": 1197,
+            "text": "\"amount\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1205",
+            "pos": 1205,
+            "text": ": 1, ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1210",
+            "pos": 1210,
+            "text": "\"unit\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1216",
+            "pos": 1216,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1218",
+            "pos": 1218,
+            "text": "null",
+            "face": "gmacs-face--constant",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1222",
+            "pos": 1222,
+            "text": " },\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1226",
+            "pos": 1226,
+            "text": "        { ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1236",
+            "pos": 1236,
+            "text": "\"item\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1242",
+            "pos": 1242,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1244",
+            "pos": 1244,
+            "text": "\"smoked paprika\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1260",
+            "pos": 1260,
+            "text": ", ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1262",
+            "pos": 1262,
+            "text": "\"amount\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1270",
+            "pos": 1270,
+            "text": ": 1, ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1275",
+            "pos": 1275,
+            "text": "\"unit\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1281",
+            "pos": 1281,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1283",
+            "pos": 1283,
+            "text": "\"tsp\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1288",
+            "pos": 1288,
+            "text": " }\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1291",
+            "pos": 1291,
+            "text": "      ],\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1300",
+            "pos": 1300,
+            "text": "      ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1306",
+            "pos": 1306,
+            "text": "\"steps\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1313",
+            "pos": 1313,
+            "text": ": [\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1317",
+            "pos": 1317,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1325",
+            "pos": 1325,
+            "text": "\"Heat the oven to 200 degrees.\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1356",
+            "pos": 1356,
+            "text": ",\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1358",
+            "pos": 1358,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1366",
+            "pos": 1366,
+            "text": "\"Toss everything with oil and paprika on one tray.\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1417",
+            "pos": 1417,
+            "text": ",\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1419",
+            "pos": 1419,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1427",
+            "pos": 1427,
+            "text": "\"Roast for thirty-five minutes, turning once.\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1473",
+            "pos": 1473,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1474",
+            "pos": 1474,
+            "text": "      ]\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1482",
+            "pos": 1482,
+            "text": "    },\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1489",
+            "pos": 1489,
+            "text": "    {\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1495",
+            "pos": 1495,
+            "text": "      ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1501",
+            "pos": 1501,
+            "text": "\"id\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1505",
+            "pos": 1505,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1507",
+            "pos": 1507,
+            "text": "\"noodle-bowl\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1520",
+            "pos": 1520,
+            "text": ",\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1522",
+            "pos": 1522,
+            "text": "      ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1528",
+            "pos": 1528,
+            "text": "\"title\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1535",
+            "pos": 1535,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1537",
+            "pos": 1537,
+            "text": "\"Sesame Noodle Bowl\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1557",
+            "pos": 1557,
+            "text": ",\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1559",
+            "pos": 1559,
+            "text": "      ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1565",
+            "pos": 1565,
+            "text": "\"serves\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1573",
+            "pos": 1573,
+            "text": ": 2,\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1578",
+            "pos": 1578,
+            "text": "      ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1584",
+            "pos": 1584,
+            "text": "\"minutes\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1593",
+            "pos": 1593,
+            "text": ": 20,\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1599",
+            "pos": 1599,
+            "text": "      ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1605",
+            "pos": 1605,
+            "text": "\"vegetarian\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1617",
+            "pos": 1617,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1619",
+            "pos": 1619,
+            "text": "false",
+            "face": "gmacs-face--constant",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1624",
+            "pos": 1624,
+            "text": ",\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1626",
+            "pos": 1626,
+            "text": "      ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1632",
+            "pos": 1632,
+            "text": "\"tags\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1638",
+            "pos": 1638,
+            "text": ": [",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1641",
+            "pos": 1641,
+            "text": "\"quick\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1648",
+            "pos": 1648,
+            "text": "],\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1651",
+            "pos": 1651,
+            "text": "      ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1657",
+            "pos": 1657,
+            "text": "\"ingredients\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1670",
+            "pos": 1670,
+            "text": ": [\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1674",
+            "pos": 1674,
+            "text": "        { ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1684",
+            "pos": 1684,
+            "text": "\"item\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1690",
+            "pos": 1690,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1692",
+            "pos": 1692,
+            "text": "\"egg noodles\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1705",
+            "pos": 1705,
+            "text": ", ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1707",
+            "pos": 1707,
+            "text": "\"amount\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1715",
+            "pos": 1715,
+            "text": ": 200, ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1722",
+            "pos": 1722,
+            "text": "\"unit\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1728",
+            "pos": 1728,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1730",
+            "pos": 1730,
+            "text": "\"g\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1733",
+            "pos": 1733,
+            "text": " },\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1737",
+            "pos": 1737,
+            "text": "        { ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1747",
+            "pos": 1747,
+            "text": "\"item\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1753",
+            "pos": 1753,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1755",
+            "pos": 1755,
+            "text": "\"chicken thigh\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1770",
+            "pos": 1770,
+            "text": ", ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1772",
+            "pos": 1772,
+            "text": "\"amount\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1780",
+            "pos": 1780,
+            "text": ": 300, ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1787",
+            "pos": 1787,
+            "text": "\"unit\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1793",
+            "pos": 1793,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1795",
+            "pos": 1795,
+            "text": "\"g\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1798",
+            "pos": 1798,
+            "text": " },\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1802",
+            "pos": 1802,
+            "text": "        { ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1812",
+            "pos": 1812,
+            "text": "\"item\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1818",
+            "pos": 1818,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1820",
+            "pos": 1820,
+            "text": "\"soy sauce\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1831",
+            "pos": 1831,
+            "text": ", ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1833",
+            "pos": 1833,
+            "text": "\"amount\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1841",
+            "pos": 1841,
+            "text": ": 3, ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1846",
+            "pos": 1846,
+            "text": "\"unit\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1852",
+            "pos": 1852,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1854",
+            "pos": 1854,
+            "text": "\"tbsp\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1860",
+            "pos": 1860,
+            "text": " },\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1864",
+            "pos": 1864,
+            "text": "        { ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1874",
+            "pos": 1874,
+            "text": "\"item\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1880",
+            "pos": 1880,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1882",
+            "pos": 1882,
+            "text": "\"sesame oil\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1894",
+            "pos": 1894,
+            "text": ", ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1896",
+            "pos": 1896,
+            "text": "\"amount\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1904",
+            "pos": 1904,
+            "text": ": 1, ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1909",
+            "pos": 1909,
+            "text": "\"unit\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1915",
+            "pos": 1915,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1917",
+            "pos": 1917,
+            "text": "\"tbsp\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1923",
+            "pos": 1923,
+            "text": " }\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1926",
+            "pos": 1926,
+            "text": "      ],\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1935",
+            "pos": 1935,
+            "text": "      ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1941",
+            "pos": 1941,
+            "text": "\"steps\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1948",
+            "pos": 1948,
+            "text": ": [\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1952",
+            "pos": 1952,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1960",
+            "pos": 1960,
+            "text": "\"Cook the noodles and drain them.\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1994",
+            "pos": 1994,
+            "text": ",\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s1996",
+            "pos": 1996,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2004",
+            "pos": 2004,
+            "text": "\"Fry the sliced chicken until golden.\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2042",
+            "pos": 2042,
+            "text": ",\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2044",
+            "pos": 2044,
+            "text": "        ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2052",
+            "pos": 2052,
+            "text": "\"Toss with the sauce and serve hot.\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2088",
+            "pos": 2088,
+            "text": "\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2089",
+            "pos": 2089,
+            "text": "      ]\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2097",
+            "pos": 2097,
+            "text": "    }\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2103",
+            "pos": 2103,
+            "text": "  ],\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2108",
+            "pos": 2108,
+            "text": "  ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2110",
+            "pos": 2110,
+            "text": "\"shopping\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2120",
+            "pos": 2120,
+            "text": ": {\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2124",
+            "pos": 2124,
+            "text": "    ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2128",
+            "pos": 2128,
+            "text": "\"staples\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2137",
+            "pos": 2137,
+            "text": ": [",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2140",
+            "pos": 2140,
+            "text": "\"oil\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2145",
+            "pos": 2145,
+            "text": ", ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2147",
+            "pos": 2147,
+            "text": "\"salt\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2153",
+            "pos": 2153,
+            "text": ", ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2155",
+            "pos": 2155,
+            "text": "\"pepper\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2163",
+            "pos": 2163,
+            "text": "],\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2166",
+            "pos": 2166,
+            "text": "    ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2170",
+            "pos": 2170,
+            "text": "\"lastChecked\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2183",
+            "pos": 2183,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2185",
+            "pos": 2185,
+            "text": "null",
+            "face": "gmacs-face--constant",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2189",
+            "pos": 2189,
+            "text": ",\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2191",
+            "pos": 2191,
+            "text": "    ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2195",
+            "pos": 2195,
+            "text": "\"notes\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2202",
+            "pos": 2202,
+            "text": ": {\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2206",
+            "pos": 2206,
+            "text": "      ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2212",
+            "pos": 2212,
+            "text": "\"market\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2220",
+            "pos": 2220,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2222",
+            "pos": 2222,
+            "text": "\"Saturday morning\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2240",
+            "pos": 2240,
+            "text": ",\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2242",
+            "pos": 2242,
+            "text": "      ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2248",
+            "pos": 2248,
+            "text": "\"budget\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2256",
+            "pos": 2256,
+            "text": ": 40.5\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2263",
+            "pos": 2263,
+            "text": "    }\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2269",
+            "pos": 2269,
+            "text": "  },\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2274",
+            "pos": 2274,
+            "text": "  ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2276",
+            "pos": 2276,
+            "text": "\"conversions\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2289",
+            "pos": 2289,
+            "text": ": [\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2293",
+            "pos": 2293,
+            "text": "    { ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2299",
+            "pos": 2299,
+            "text": "\"from\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2305",
+            "pos": 2305,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2307",
+            "pos": 2307,
+            "text": "\"cup\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2312",
+            "pos": 2312,
+            "text": ", ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2314",
+            "pos": 2314,
+            "text": "\"to\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2318",
+            "pos": 2318,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2320",
+            "pos": 2320,
+            "text": "\"ml\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2324",
+            "pos": 2324,
+            "text": ", ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2326",
+            "pos": 2326,
+            "text": "\"factor\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2334",
+            "pos": 2334,
+            "text": ": 240 },\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2343",
+            "pos": 2343,
+            "text": "    { ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2349",
+            "pos": 2349,
+            "text": "\"from\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2355",
+            "pos": 2355,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2357",
+            "pos": 2357,
+            "text": "\"tbsp\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2363",
+            "pos": 2363,
+            "text": ", ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2365",
+            "pos": 2365,
+            "text": "\"to\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2369",
+            "pos": 2369,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2371",
+            "pos": 2371,
+            "text": "\"ml\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2375",
+            "pos": 2375,
+            "text": ", ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2377",
+            "pos": 2377,
+            "text": "\"factor\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2385",
+            "pos": 2385,
+            "text": ": 15 },\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2393",
+            "pos": 2393,
+            "text": "    { ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2399",
+            "pos": 2399,
+            "text": "\"from\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2405",
+            "pos": 2405,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2407",
+            "pos": 2407,
+            "text": "\"tsp\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2412",
+            "pos": 2412,
+            "text": ", ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2414",
+            "pos": 2414,
+            "text": "\"to\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2418",
+            "pos": 2418,
+            "text": ": ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2420",
+            "pos": 2420,
+            "text": "\"ml\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2424",
+            "pos": 2424,
+            "text": ", ",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2426",
+            "pos": 2426,
+            "text": "\"factor\"",
+            "face": "gmacs-face--string",
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2434",
+            "pos": 2434,
+            "text": ": 5 }\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2440",
+            "pos": 2440,
+            "text": "  ]\n",
+            "face": null,
+            "link": null
+          },
+          {
+            "type": "span",
+            "id": "r/p1/s2444",
+            "pos": 2444,
+            "text": "}\n",
+            "face": null,
+            "link": null
+          }
+        ]
+      }
+    ]
+  },
+  "actions": [],
+  "opaqueRanges": []
+}

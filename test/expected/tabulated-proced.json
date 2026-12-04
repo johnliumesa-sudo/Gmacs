@@ -1,0 +1,410 @@
+{
+  "schemaVersion": 1,
+  "session": {
+    "daemon": "0",
+    "generatedAt": 1764800000
+  },
+  "buffer": {
+    "name": "*Proced*",
+    "file": null,
+    "majorMode": "proced-mode",
+    "modified": false,
+    "readOnly": false,
+    "point": 38,
+    "category": "table",
+    "extractor": "gmacs-extractor-procedural",
+    "confidence": 0.4
+  },
+  "region": {
+    "start": 1,
+    "end": 456,
+    "bufferEnd": 456
+  },
+  "view": {
+    "type": "document",
+    "id": "r",
+    "pos": 1,
+    "children": [
+      {
+        "type": "table",
+        "id": "r/tbl",
+        "pos": 1,
+        "columns": [
+          {
+            "key": "user",
+            "label": "User",
+            "type": "text"
+          },
+          {
+            "key": "pid",
+            "label": "PID",
+            "type": "number"
+          },
+          {
+            "key": "pcpu",
+            "label": "%CPU",
+            "type": "number"
+          },
+          {
+            "key": "pmem",
+            "label": "%Mem",
+            "type": "number"
+          },
+          {
+            "key": "start",
+            "label": "Start",
+            "type": "text"
+          },
+          {
+            "key": "time",
+            "label": "Time",
+            "type": "number"
+          },
+          {
+            "key": "args",
+            "label": "Args",
+            "type": "text"
+          }
+        ],
+        "rows": [
+          {
+            "id": "r/tbl/user",
+            "pos": 1,
+            "cells": [
+              "user",
+              "220",
+              "8.7",
+              "1.6",
+              "Nov 26",
+              "05:04:00",
+              "WindowServer"
+            ],
+            "values": [
+              null,
+              220,
+              8.7,
+              1.6,
+              null,
+              18240,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/user~2",
+            "pos": 51,
+            "cells": [
+              "user",
+              "136",
+              "2.5",
+              "0.4",
+              "Nov 26",
+              "01:08:40",
+              "mds"
+            ],
+            "values": [
+              null,
+              136,
+              2.5,
+              0.4,
+              null,
+              4120,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/user~3",
+            "pos": 92,
+            "cells": [
+              "user",
+              "106",
+              "1.2",
+              "0.2",
+              "Nov 26",
+              "36:50",
+              "logd"
+            ],
+            "values": [
+              null,
+              106,
+              1.2,
+              0.2,
+              null,
+              2210,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/user~4",
+            "pos": 134,
+            "cells": [
+              "user",
+              "473",
+              "0.6",
+              "0.3",
+              "Nov 26",
+              "08:13",
+              "Dock"
+            ],
+            "values": [
+              null,
+              473,
+              0.6,
+              0.3,
+              null,
+              493,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/user~5",
+            "pos": 176,
+            "cells": [
+              "user",
+              "1",
+              "0.4",
+              "0.1",
+              "Nov 26",
+              "25:20",
+              "launchd"
+            ],
+            "values": [
+              null,
+              1,
+              0.4,
+              0.1,
+              null,
+              1520,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/user~6",
+            "pos": 221,
+            "cells": [
+              "user",
+              "175",
+              "0.3",
+              "0.0",
+              "Nov 26",
+              "07:30",
+              "notifyd"
+            ],
+            "values": [
+              null,
+              175,
+              0.3,
+              0.0,
+              null,
+              450,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/user~7",
+            "pos": 266,
+            "cells": [
+              "user",
+              "119",
+              "0.2",
+              "0.1",
+              "Nov 26",
+              "10:40",
+              "configd"
+            ],
+            "values": [
+              null,
+              119,
+              0.2,
+              0.1,
+              null,
+              640,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/user~8",
+            "pos": 311,
+            "cells": [
+              "user",
+              "108",
+              "0.1",
+              "0.1",
+              "Nov 26",
+              "05:10",
+              "UserEventAgent"
+            ],
+            "values": [
+              null,
+              108,
+              0.1,
+              0.1,
+              null,
+              310,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/user~9",
+            "pos": 363,
+            "cells": [
+              "user",
+              "223",
+              "0.1",
+              "0.0",
+              "Nov 26",
+              "04:20",
+              "cfprefsd"
+            ],
+            "values": [
+              null,
+              223,
+              0.1,
+              0.0,
+              null,
+              260,
+              null
+            ]
+          },
+          {
+            "id": "r/tbl/user~10",
+            "pos": 409,
+            "cells": [
+              "user",
+              "164",
+              "0.0",
+              "0.0",
+              "Nov 26",
+              "01:35",
+              "distnoted"
+            ],
+            "values": [
+              null,
+              164,
+              0.0,
+              0.0,
+              null,
+              95,
+              null
+            ]
+          }
+        ],
+        "sortable": true
+      }
+    ]
+  },
+  "actions": [
+    {
+      "id": "proced-refine",
+      "label": "Refine by Value at Point",
+      "binding": "RET",
+      "doc": "Refine Proced listing by comparing with the attribute value at point.",
+      "primary": false,
+      "destructive": false
+    },
+    {
+      "id": "proced-mark",
+      "label": "Mark",
+      "binding": "m",
+      "doc": "Mark the current (or next COUNT) processes.",
+      "primary": true,
+      "destructive": false
+    },
+    {
+      "id": "proced-unmark",
+      "label": "Unmark",
+      "binding": "u",
+      "doc": "Unmark the current (or next COUNT) processes.",
+      "primary": false,
+      "destructive": false
+    },
+    {
+      "id": "proced-mark-all",
+      "label": "Mark All",
+      "binding": "M",
+      "doc": "Mark all processes.",
+      "primary": false,
+      "destructive": false
+    },
+    {
+      "id": "proced-unmark-all",
+      "label": "Unmark All",
+      "binding": "U",
+      "doc": "Unmark all processes.",
+      "primary": false,
+      "destructive": false
+    },
+    {
+      "id": "proced-send-signal",
+      "label": "Send Signal",
+      "binding": "k",
+      "doc": "Send a SIGNAL to processes in PROCESS-ALIST.",
+      "primary": true,
+      "destructive": true
+    },
+    {
+      "id": "proced-renice",
+      "label": "Renice",
+      "binding": "r",
+      "doc": "Renice the processes in PROCESS-ALIST to PRIORITY.",
+      "primary": false,
+      "destructive": false
+    },
+    {
+      "id": "proced-sort-pcpu",
+      "label": "Sort by %CPU",
+      "binding": "s c",
+      "doc": "Sort Proced buffer by percentage CPU time (%CPU).",
+      "primary": true,
+      "destructive": false
+    },
+    {
+      "id": "proced-sort-pmem",
+      "label": "Sort by %MEM",
+      "binding": "s m",
+      "doc": "Sort Proced buffer by percentage memory usage (%MEM).",
+      "primary": false,
+      "destructive": false
+    },
+    {
+      "id": "proced-sort-time",
+      "label": "Sort by TIME",
+      "binding": "s t",
+      "doc": "Sort Proced buffer by CPU time (TIME).",
+      "primary": false,
+      "destructive": false
+    },
+    {
+      "id": "proced-filter-interactive",
+      "label": "Filter",
+      "binding": "f",
+      "doc": "Filter Proced buffer using SCHEME.",
+      "primary": false,
+      "destructive": false
+    },
+    {
+      "id": "proced-toggle-tree",
+      "label": "Tree Display",
+      "binding": "T",
+      "doc": "Toggle the display of the process listing as process tree.",
+      "primary": false,
+      "destructive": false
+    },
+    {
+      "id": "revert-buffer",
+      "label": "Revert",
+      "binding": "g",
+      "doc": "Replace current buffer text with the text of the visited file on disk.",
+      "primary": false,
+      "destructive": false
+    },
+    {
+      "id": "proced-help",
+      "label": "Help",
+      "binding": "?",
+      "doc": "Provide help for the Proced user.",
+      "primary": false,
+      "destructive": false
+    }
+  ],
+  "opaqueRanges": []
+}

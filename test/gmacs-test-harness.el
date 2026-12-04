@@ -4,13 +4,17 @@
 
 ;;; Commentary:
 
-;; Tests of the harness itself.  None of them needs any part of the
+;; Tests of the harness itself.  All but one need no part of the
 ;; package, so they are green on a worktree with no gmacs*.el at all, and
 ;; they prove that the machinery the invariants rely on is sound: the
 ;; adapters fail loudly, model shapes project correctly, fixtures survive
 ;; a capture and replay round trip, the I1 source readers see through
 ;; comments and docstrings, listener detection is exact, the privacy
-;; scanner fires, and the fixture table matches TESTING.org section 4.
+;; scanner fires, the fixture table matches TESTING.org section 4, and the
+;; corpus is complete and replays faithfully.  The exception is
+;; `gmacs-test-harness-goldens-lose-no-content', which checks the goldens
+;; against I2 with the core's own accessors and so FAILS with "Gmacs API
+;; missing" until gmacs-core.el lands.
 ;; The I3 scanner's own tests are `gmacs-test-url-scanner-*' in
 ;; gmacs-test-invariants.el.
 
@@ -24,7 +28,9 @@
   (let ((dir (file-name-directory (macroexp-file-name))))
     (require 'gmacs-test-helper (expand-file-name "gmacs-test-helper" dir))
     (require 'gmacs-test-scan (expand-file-name "gmacs-test-scan" dir))
-    (require 'gmacs-test-capture (expand-file-name "gmacs-test-capture" dir))))
+    (require 'gmacs-test-capture (expand-file-name "gmacs-test-capture" dir))
+    (require 'gmacs-test-invariants
+             (expand-file-name "gmacs-test-invariants" dir))))
 
 (defvar comint-last-prompt)
 (defvar outline-regexp)
@@ -376,6 +382,67 @@ Also covers tabulated-list locals and imenu installation."
   (dolist (row gmacs-test-fixture-table)
     (should (ert-test-boundp
              (intern (concat "gmacs-test-classify-" (car row)))))))
+
+(ert-deftest gmacs-test-harness-corpus-complete ()
+  "Every TESTING.org 4 fixture exists, has a golden and replays faithfully.
+Replay must give the captured major mode, text, point and process, and
+leave no buffer or process behind.  Each golden must be schema version 1
+with a category the fixture table allows.  Needs no package."
+  (let ((buffers (length (buffer-list)))
+        (processes (length (process-list))))
+    (dolist (row gmacs-test-fixture-table)
+      (let ((name (car row)))
+        (ert-info ((format "fixture %s" name))
+          (should (gmacs-test-fixture-exists-p name))
+          (should (file-readable-p (gmacs-test-expected-file name)))
+          (let ((fixture (gmacs-test-read-fixture name))
+                (golden (gmacs-test-expected name)))
+            (should (equal 1 (plist-get golden :schemaVersion)))
+            (should (member (plist-get (plist-get golden :buffer) :category)
+                            (gmacs-test-fixture-allowed-categories name)))
+            (gmacs-test-with-fixture name
+              (should (eq major-mode (plist-get fixture :major-mode)))
+              (should (equal (buffer-substring-no-properties (point-min)
+                                                             (point-max))
+                             (substring-no-properties
+                              (plist-get fixture :text))))
+              (should (= (point) (plist-get fixture :point)))
+              (should (eq (and (get-buffer-process (current-buffer)) t)
+                          (and (plist-get fixture :process-p) t)))
+              (should (equal (plist-get (plist-get golden :region) :bufferEnd)
+                             (point-max))))))))
+    (should (= buffers (length (buffer-list))))
+    (should (= processes (length (process-list))))))
+
+(ert-deftest gmacs-test-harness-goldens-lose-no-content ()
+  "Every golden accounts for all of its fixture's region text (API.org 4.8).
+The I2 comparison of `gmacs-test-no-content-loss', applied to the
+hand-written golden instead of a live extraction, so a golden that drops
+text is caught before it becomes a regression target.  Needs the core
+accessors, reached through the adapters."
+  (gmacs-test-require-api 'gmacs-model-text 'gmacs-text-normalize
+                          'gmacs-model-region 'gmacs-model-opaque-ranges)
+  (let ((losses nil)
+        (names (seq-filter (lambda (name)
+                             (file-readable-p (gmacs-test-expected-file name)))
+                           (gmacs-test-fixture-names))))
+    (should names)
+    (dolist (name names)
+      (let ((golden (gmacs-test-expected name)))
+        (gmacs-test-with-fixture name
+          (let* ((region (gmacs-test-model-region golden))
+                 (model-text (gmacs-test-text-normalize
+                              (gmacs-test-model-text golden)))
+                 (buffer-text (gmacs-test-text-normalize
+                               (gmacs-test-region-text-without
+                                (plist-get region :start)
+                                (plist-get region :end)
+                                (gmacs-test-model-opaque-ranges golden)))))
+            (unless (equal model-text buffer-text)
+              (push (list name (gmacs-test--first-difference
+                                model-text buffer-text))
+                    losses))))))
+    (should-not (nreverse losses))))
 
 ;;;; I1 source readers
 
