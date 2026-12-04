@@ -43,10 +43,14 @@
 ;;   When it runs Claude Code the transcript has recognisable markers
 ;;   ("> " user lines, "⏺ " assistant and tool lines, box chrome); when
 ;;   it runs a shell, eat's shell integration tags prompts with the
-;;   `eat--shell-prompt-begin' text property.
+;;   `eat--shell-prompt-begin' text property, and without integration
+;;   the shell's prompt is learned from the buffer.  Which of the two
+;;   the terminal runs is decided line by line: a prompt whose input
+;;   launches claude switches to Claude Code, the next prompt back.
 ;;
-;; - comint.  Prompts carry `comint-highlight-prompt', old input carries
-;;   `field' `input', output carries `field' `output'; with
+;; - comint.  Prompts carry `comint-highlight-prompt', output carries
+;;   `field' `output', sent input carries `comint-highlight-input' (and,
+;;   before Emacs 31, `field' `input') on its first line only; with
 ;;   `comint-use-prompt-regexp' only the regexp is available.
 ;;
 ;; None of eat, agent-shell, shell-maker or comint is required: every
@@ -86,9 +90,15 @@ collapses, so dropping such a line can never change I2's outcome.")
 (defconst gmacs-chat--prompt-faces '(comint-highlight-prompt agent-shell-prompt)
   "Faces that mark a comint or agent-shell prompt.")
 
-(defconst gmacs-chat--fence-regexp "\\`[ \t]*\\(`\\{3,\\}\\|~\\{3,\\}\\)\\(.*\\)\\'"
+(defconst gmacs-chat--fence-regexp "\\` \\{0,3\\}\\(`\\{3,\\}\\|~\\{3,\\}\\)\\(.*\\)\\'"
   "Regexp matching an opening code fence line.
-Group 1 is the fence run, group 2 the info string.")
+Group 1 is the fence run, group 2 the info string.  At most three
+spaces of indentation, as in CommonMark: a run indented further is
+indented text, such as the \"    ~~~~^^^^\" markers of a Python
+traceback, not a fence.")
+
+(defconst gmacs-chat--fence-close-regexp "\\` \\{0,3\\}\\(`\\{3,\\}\\|~\\{3,\\}\\)[ \t]*\\'"
+  "Regexp matching a line that can close a code fence; group 1 is the run.")
 
 (defconst gmacs-chat--indented-regexp "\\`\\(?: \\{4,\\}\\|\t\\)"
   "Regexp matching a line indented enough to be indented code.")
@@ -112,13 +122,20 @@ Bounds the cost of the scan on the single thread the GUI shares with
 the editor.")
 
 (defconst gmacs-chat--flavor-scan-limit 40000
-  "Most characters scanned either side of a position to recognise Claude Code.")
+  "Most characters scanned above a region for the shell prompt that decides
+whether an eat terminal runs Claude Code there.")
 
-(defconst gmacs-chat--key-max 24
-  "Length beyond which a package turn id is shortened with a hash.
-`gmacs-id-sanitize' truncates every key to this length, which would
-make long ids that share a prefix (a tool call and its plan, say)
-collide; shortening them here keeps them distinct and deterministic.")
+(defconst gmacs-chat--turn-roles '("user" "assistant" "system" "tool")
+  "The turn roles of API.org section 4.2, the only values :role may take.")
+
+(defconst gmacs-chat--root-id "r"
+  "The root document node's id, the literal API.org section 4.5 mandates.")
+
+(defconst gmacs-chat--body-styles '(plain terminal agent-shell)
+  "The values a BOUNDARY-FN's :style may take; see `gmacs-chat-segment-turns'.")
+
+(defconst gmacs-chat--boundary-failure-limit 16
+  "Consecutive BOUNDARY-FN failures after which one scan stops calling it.")
 
 ;;;; Small helpers
 
@@ -147,17 +164,6 @@ end of the prompt, so it would cut the user's input off its line."
 Uses the same character class as `gmacs-text-normalize'."
   (string-trim (replace-regexp-in-string "[ \t\n\r\f\v]+" " " string t t)
                "[ \t\n\r\f\v]+" "[ \t\n\r\f\v]+"))
-
-(defun gmacs-chat--turn-key (id)
-  "Return a sibling key for the package turn identifier ID.
-Short ids are returned unchanged.  Longer ones keep a readable prefix
-and gain an eight-character hash of the whole, so the key stays unique
-and stable after `gmacs-id-sanitize' truncates it."
-  (let ((sanitized (gmacs-id-sanitize id)))
-    (if (<= (length id) gmacs-chat--key-max)
-        id
-      (concat (substring sanitized 0 (min 15 (length sanitized)))
-              "-" (substring (secure-hash 'sha1 id) 0 8)))))
 
 (defun gmacs-chat--region-bounds (buffer region)
   "Return (START . END) for REGION in BUFFER, clamped to its accessible part.
@@ -283,12 +289,17 @@ The first word, downcased, without a leading dot or braces."
       (unless (and (eq (aref fence 0) ?`) (string-match-p "`" info))
         (cons fence (gmacs-chat--fence-language info))))))
 
+(defun gmacs-chat--fence-close-run (text)
+  "Return the fence run of TEXT when it can close a code block, else nil."
+  (and (string-match gmacs-chat--fence-close-regexp text)
+       (match-string 1 text)))
+
 (defun gmacs-chat--fence-close-p (text fence)
   "Return non-nil when TEXT closes a block opened by the run FENCE."
-  (and (string-match "\\`[ \t]*\\(`+\\|~+\\)[ \t]*\\'" text)
-       (let ((run (match-string 1 text)))
-         (and (eq (aref run 0) (aref fence 0))
-              (>= (length run) (length fence))))))
+  (let ((run (gmacs-chat--fence-close-run text)))
+    (and run
+         (eq (aref run 0) (aref fence 0))
+         (>= (length run) (length fence)))))
 
 (defun gmacs-chat--panel-p (bol eol)
   "Return non-nil when the line BOL to EOL is part of an agent-shell code panel."
@@ -337,7 +348,12 @@ Each segment is (KIND BEG END LANGUAGE HEAD-END TAIL-START), KIND being
 `paragraph', `lines' or `code'.  For code, HEAD-END is where the body
 starts (after the opening fence or panel label) and TAIL-START where
 it ends (before the closing fence).  Blank lines between segments are
-the only text not covered."
+the only text not covered.
+
+Linear in the number of lines: once an opening fence of some
+character and run length is known to have no closer below it, no
+later opener of that character with a run at least as long is
+searched for one, since it cannot have one either."
   (let* ((lines (gmacs-chat--lines beg end))
          (count (length lines))
          (texts (vconcat (mapcar (lambda (line)
@@ -345,6 +361,9 @@ the only text not covered."
                                     (car line) (cdr line)))
                                  lines)))
          (markdown (eq style 'markdown))
+         ;; Per fence character, the shortest run already known to have
+         ;; no closer below the line it opened at.
+         (no-closer nil)
          (segments nil)
          (i 0))
     (cl-labels
@@ -393,10 +412,15 @@ the only text not covered."
          ;; fence in program output must not swallow the rest.
          ((fence i)
           (let* ((open (fence i))
-                 (k (1+ i)))
+                 (char (aref (car open) 0))
+                 (run (length (car open)))
+                 (known (alist-get char no-closer))
+                 (k (if (and known (>= run known)) count (1+ i))))
             (while (and (< k count)
                         (not (gmacs-chat--fence-close-p (aref texts k) (car open))))
               (setq k (1+ k)))
+            (when (and (>= k count) (or (null known) (< run known)))
+              (setf (alist-get char no-closer) run))
             (cond
              ((< k count)
               (emit 'code i k (cdr open) (bol (1+ i)) (bol k))
@@ -409,9 +433,8 @@ the only text not covered."
                     (if (< (1+ i) count) (bol (1+ i)) (eol i))
                     (eol (1- count)))
               (setq i count)))))
-         ;; Indented code: only after a blank line or at the start, so it
-         ;; never interrupts a paragraph.
-         ((and (indented i) (or (= i 0) (blank (1- i))))
+         ;; Indented code, wherever it starts (API.org 10.8).
+         ((indented i)
           (let ((j i))
             (while (and (< j count) (or (blank j) (indented j)))
               (setq j (1+ j)))
@@ -437,6 +460,7 @@ the only text not covered."
               (while (and (< j count)
                           (not (blank j))
                           (not (fence j))
+                          (not (indented j))
                           (not (panel j))
                           (not (table j))
                           (not (listp* j))
@@ -534,9 +558,10 @@ TEXT is the text of a turn, which begins at buffer position START;
 every node and span position is START plus the offset into TEXT, and
 ids are derived from PARENT-ID by the API.org section 4.5 recipe.
 
-Recognised: triple-backtick (or tilde) fences with an optional
-language tag, which becomes the code node's :language, and indented
-blocks of four or more spaces, or a tab, that follow a blank line.
+Recognised: triple-backtick fences with an optional language tag,
+which becomes the code node's :language, and indented blocks of four
+or more spaces, wherever they start.  Two supersets of API.org 10.8,
+both CommonMark: tilde fences, and a leading tab as indentation.
 Fence lines are kept inside the code node as muted spans, so no text
 is dropped; paragraphs are separated by blank lines.
 
@@ -562,61 +587,50 @@ links are used; otherwise TEXT's own text properties are."
 
 ;;;; The segmentation engine
 
-(defvar gmacs-chat--turn-body-function nil
-  "Function building a turn's children, or nil for the default.
-Called as (FN BEG END TURN-ID INFO) with the turn's range, its id and
-the plist its BOUNDARY-FN returned; returns a vector of nodes.  Each
-extractor let-binds it around `gmacs-chat-segment-turns'; nil means
-plain paragraphs and code.")
+(defun gmacs-chat--style-body (style)
+  "Return the turn-body builder for the body STYLE.
+Called as (FN BEG END TURN-ID) and returning a vector of nodes."
+  (pcase style
+    ('agent-shell #'gmacs-chat--agent-shell-body)
+    ('terminal #'gmacs-chat--terminal-body)
+    (_ #'gmacs-chat--plain-body)))
 
-(defun gmacs-chat--default-body (beg end turn-id _info)
+(defun gmacs-chat--plain-body (beg end turn-id)
   "Return paragraph and code nodes for BEG to END under TURN-ID."
   (gmacs-chat--blocks beg end turn-id 'plain))
 
 (defun gmacs-chat--clean-boundary (value pos)
   "Return VALUE, a BOUNDARY-FN result at POS, as a valid plist or nil.
-A role that is not one of `gmacs-turn-roles' makes it nil; an author
-that is not a string, a time that is not an integer and a key that is
-not a non-empty string are dropped."
-  (when (and (consp value) (keywordp (car value)))
+A role outside API.org 4.2's turn roles makes it nil; an author that
+is not a non-empty string, a time that is not an integer, a key that
+is not a non-empty string and a style not in `gmacs-chat--body-styles'
+are dropped.  Any other key is ignored."
+  (when (and (consp value) (keywordp (car value)) (proper-list-p value))
     (let* ((raw (plist-get value :role))
            (role (cond ((stringp raw) raw)
                        ((and raw (symbolp raw)) (symbol-name raw)))))
-      (if (not (member role gmacs-turn-roles))
+      (if (not (member role gmacs-chat--turn-roles))
           (progn
             (gmacs-log 'debug "Chat boundary at %d has invalid role %S" pos raw)
             nil)
         (let ((author (plist-get value :author))
               (time (plist-get value :time))
-              (key (plist-get value :key)))
-          (append (list :role role
-                        :author (and (stringp author) (not (string-empty-p author))
-                                     (substring-no-properties author))
-                        :time (and (integerp time) time)
-                        :key (and (stringp key) (not (string-empty-p key)) key))
-                  ;; Extractor-private keys travel on to the body builder.
-                  (cl-loop for (k v) on value by #'cddr
-                           unless (memq k '(:role :author :time :key))
-                           append (list k v))))))))
-
-(defun gmacs-chat--call-boundary (boundary-fn pos)
-  "Call BOUNDARY-FN at POS and return its cleaned result, or nil.
-A signal from BOUNDARY-FN is logged and treated as no boundary."
-  (condition-case err
-      (gmacs-chat--clean-boundary
-       (save-excursion (funcall boundary-fn pos)) pos)
-    (error
-     (gmacs-log 'warn "Chat boundary function failed at %d: %s"
-                pos (error-message-string err))
-     nil)))
+              (key (plist-get value :key))
+              (style (plist-get value :style)))
+          (list :role role
+                :author (and (stringp author) (not (string-empty-p author))
+                             (substring-no-properties author))
+                :time (and (integerp time) time)
+                :key (and (stringp key) (not (string-empty-p key))
+                          (substring-no-properties key))
+                :style (and (memq style gmacs-chat--body-styles) style)))))))
 
 (defun gmacs-chat--make-turn (beg end info parent-id)
   "Return the turn node for BEG to END described by INFO under PARENT-ID."
   (let* ((key (or (plist-get info :key) (gmacs-pos-key beg)))
          (id (gmacs-make-id parent-id key))
-         (children (funcall (or gmacs-chat--turn-body-function
-                                #'gmacs-chat--default-body)
-                            beg end id info)))
+         (children (funcall (gmacs-chat--style-body (plist-get info :style))
+                            beg end id)))
     (gmacs-turn :id id
                 :pos beg
                 :role (plist-get info :role)
@@ -632,18 +646,37 @@ line start inside the region, always in increasing order, so it may
 keep state in a closure.  It returns (:role R :author A :time T) when a
 turn starts there, else nil.  R is one of \"user\", \"assistant\",
 \"system\" or \"tool\"; A is a string or nil; T is Unix seconds or nil.
-It may also return :key, the source package's own turn identifier,
-which then keys the turn id instead of the position; other keys are
-passed through to the extractor's body builder.
+
+Two optional keys extend that plist, so that the result depends on
+the four arguments alone:
+  :key    the source package's own turn identifier, which keys the
+          turn id instead of the position (API.org 4.5);
+  :style  how the turn's text is split into children: `plain' (the
+          default) gives paragraphs and fenced or indented code, as
+          `gmacs-chat-detect-code-blocks' does; `terminal' keeps every
+          line a line node except fenced code; `agent-shell' reads
+          agent-shell fragments into sections, markdown paragraphs,
+          tables and code panels.
 
 Text before the first boundary forms a turn whose role is
-`gmacs-chat-role-at' the region start, or \"system\".  Turns tile the
-region exactly; a turn holding only whitespace is omitted.  Each turn's
-children are paragraph, line and code nodes, so a code block in a turn
-becomes a code node carrying its language.
+`gmacs-chat-role-at' the region start, or \"system\", with the plain
+style.  Turns tile the region exactly; a turn holding only whitespace
+is omitted.
+
+BOUNDARY-FN must be a function and PARENT-ID a string, else this
+signals `gmacs-error'.  A signal from BOUNDARY-FN is not propagated:
+the line is treated as no boundary, the first failure of the scan is
+logged as a warning and the count of any others once at debug level,
+and after `gmacs-chat--boundary-failure-limit' consecutive failures
+the function is no longer called for the rest of the scan.  A dead
+BUFFER gives an empty vector.
 
 This is the shared segmentation engine: the three extractors of this
 file differ only in their BOUNDARY-FN."
+  (unless (functionp boundary-fn)
+    (gmacs-error "Gmacs: chat boundary function is not a function: %S" boundary-fn))
+  (unless (stringp parent-id)
+    (gmacs-error "Gmacs: chat parent id must be a string, got %S" parent-id))
   (if (not (buffer-live-p buffer))
       (vector)
     (with-current-buffer buffer
@@ -652,21 +685,42 @@ file differ only in their BOUNDARY-FN."
                (start (car bounds))
                (end (cdr bounds))
                (inhibit-field-text-motion t)
+               (failures 0)
+               (consecutive 0)
                (starts nil))
-          (when (< start end)
-            (push (cons start
-                        (or (gmacs-chat--call-boundary boundary-fn start)
-                            (list :role (or (gmacs-chat-role-at start) "system"))))
-                  starts)
-            (goto-char start)
-            (forward-line 1)
-            (while (< (point) end)
-              (let* ((pos (point))
-                     (info (gmacs-chat--call-boundary boundary-fn pos)))
-                (when info (push (cons pos info) starts))
-                (goto-char pos)
-                (forward-line 1)
-                (when (<= (point) pos) (goto-char end)))))
+          (cl-flet ((boundary (pos)
+                      (when (< consecutive gmacs-chat--boundary-failure-limit)
+                        (condition-case err
+                            (prog1 (gmacs-chat--clean-boundary
+                                    (save-excursion (funcall boundary-fn pos)) pos)
+                              (setq consecutive 0))
+                          (error
+                           (setq failures (1+ failures)
+                                 consecutive (1+ consecutive))
+                           (when (= failures 1)
+                             (gmacs-log 'warn "Chat boundary function failed at %d: %s"
+                                        pos (error-message-string err)))
+                           nil)))))
+            (when (< start end)
+              (push (cons start
+                          (or (boundary start)
+                              (list :role (or (gmacs-chat-role-at start) "system"))))
+                    starts)
+              (goto-char start)
+              (forward-line 1)
+              (while (and (< (point) end)
+                          (< consecutive gmacs-chat--boundary-failure-limit))
+                (let* ((pos (point))
+                       (info (boundary pos)))
+                  (when info (push (cons pos info) starts))
+                  (goto-char pos)
+                  (forward-line 1)
+                  (when (<= (point) pos) (goto-char end))))))
+          (when (> failures 1)
+            (gmacs-log 'debug "Chat boundary function failed %d more times in %s%s"
+                       (1- failures) (buffer-name)
+                       (if (>= consecutive gmacs-chat--boundary-failure-limit)
+                           ", scan stopped" "")))
           (setq starts (nreverse starts))
           (let ((turns nil))
             (while starts
@@ -677,6 +731,21 @@ file differ only in their BOUNDARY-FN."
                   (push (gmacs-chat--make-turn beg stop (cdr this) parent-id)
                         turns))))
             (vconcat (nreverse turns))))))))
+
+(defun gmacs-chat--styled (boundary-fn style)
+  "Return BOUNDARY-FN with :style STYLE added to every boundary it reports.
+At the first call, when BOUNDARY-FN reports no boundary, the result
+still opens a turn of STYLE, with the role `gmacs-chat-segment-turns'
+would give the leading text, so that text is built in STYLE too."
+  (let ((first t))
+    (lambda (pos)
+      (let ((info (funcall boundary-fn pos)))
+        (prog1
+            (cond
+             (info (append (list :style style) info))
+             (first (list :role (or (gmacs-chat-role-at pos) "system")
+                          :style style)))
+          (setq first nil))))))
 
 ;;;; agent-shell
 
@@ -787,7 +856,7 @@ status blocks are the system."
            (t (cons "tool" (gmacs-chat--agent-shell-tool-author block pos))))))
     (list :role (car role-author)
           :author (cdr role-author)
-          :key (gmacs-chat--turn-key qid))))
+          :key qid)))
 
 (defun gmacs-chat--agent-shell-prompt-p (pos)
   "Return non-nil when the line starting at POS is an agent-shell prompt.
@@ -856,6 +925,10 @@ shell-maker marker after it; any other non-blank text forms a system
 turn."
   (let ((agent (gmacs-chat--agent-shell-agent-name))
         (current-key nil)
+        ;; Qualified ids whose text belongs to the current turn: the
+        ;; turn's own and, when a group header opened it, the header's,
+        ;; so a header label wrapped over several lines stays one turn.
+        (current-qids nil)
         (current-role nil))
     (lambda (pos)
       (let ((state (get-text-property pos 'agent-shell-ui-state))
@@ -863,22 +936,23 @@ turn."
             (eol (gmacs-chat--eol pos)))
         (cond
          (qid
-          (unless (equal qid current-key)
+          (unless (member qid current-qids)
             (let* ((member (and (eq (gmacs-chat--alist-get :kind state) 'group)
                                 (gmacs-chat--group-member pos qid)))
+                   (member-qid (and member (gmacs-chat--state-qid (car member))))
                    (info (if member
                              (gmacs-chat--agent-shell-classify
                               (cdr member) (car member) agent)
                            (gmacs-chat--agent-shell-classify state pos agent))))
-              (setq current-key (if member
-                                    (gmacs-chat--state-qid (car member))
-                                  qid))
+              (setq current-key (or member-qid qid))
+              (setq current-qids (if member-qid (list member-qid qid) (list qid)))
               (setq current-role (plist-get info :role))
               info)))
          ((gmacs-chat--blank-range-p pos eol) nil)
          ((gmacs-chat--marker-line-p pos eol) nil)
          ((gmacs-chat--agent-shell-prompt-p pos)
           (setq current-key (cons 'prompt pos))
+          (setq current-qids nil)
           (setq current-role "user")
           (list :role "user"))
          ;; Continuation of a multi-line input.
@@ -888,6 +962,7 @@ turn."
          ((eq current-key 'plain) nil)
          (t
           (setq current-key 'plain)
+          (setq current-qids nil)
           (setq current-role "system")
           (list :role "system")))))))
 
@@ -911,47 +986,66 @@ joins the piece before it."
         (setq p q)))
     (nreverse pieces)))
 
-(defun gmacs-chat--fragment-section (beg end turn-id)
-  "Return a section node for the fragment BEG to END under TURN-ID, or nil.
-Nil unless the fragment has a header (a left or right label) before
-its body.  The title is the header text, fold indicator and status
-included; the section is collapsed when the fragment is."
-  (let* ((body-start (text-property-any beg end 'agent-shell-ui-section 'body))
-         (labelled (and body-start (> body-start beg)
-                        (or (text-property-any beg body-start
-                                               'agent-shell-ui-section 'label-left)
-                            (text-property-any beg body-start
-                                               'agent-shell-ui-section 'label-right))))
-         (title (and labelled
-                     (gmacs-chat--collapse-ws
-                      (buffer-substring-no-properties beg body-start)))))
-    (unless (or (null title) (string-empty-p title))
-      (let ((section-id (gmacs-make-id turn-id title))
-            (state (get-text-property beg 'agent-shell-ui-state)))
-        (gmacs-node-section
-         :id section-id
-         :pos beg
-         :level 4
-         :title title
-         :collapsed (or (and (gmacs-chat--alist-get :collapsed state) t)
-                        (eq (get-text-property body-start 'invisible) t))
-         :children (gmacs-chat--blocks body-start end section-id 'markdown))))))
+(defun gmacs-chat--section-range (beg end section)
+  "Return (START . STOP) of the first SECTION label from BEG to END, or nil."
+  (let ((start (text-property-any beg end 'agent-shell-ui-section section)))
+    (and start
+         (cons start (next-single-property-change
+                      start 'agent-shell-ui-section nil end)))))
 
-(defun gmacs-chat--agent-shell-body (beg end turn-id _info)
+(defun gmacs-chat--fragment-section (beg end turn-id)
+  "Return the nodes for the fragment BEG to END under TURN-ID, or nil.
+Nil unless the fragment has a header (a left or right label) before
+its body.  agent-shell lays a header out as fold indicator, left label
+\(a tool call's status), a space and right label (its title).  The
+section's title, and so its id, is the right label alone, which stays
+the same while the status changes, so a tool call keeps its id from
+pending to completed (API.org 4.5).  What precedes the title, the
+indicator and the status, is returned first, as a line node before
+the section, so the text keeps its buffer order (API.org 4.8).  With
+no right label the left label is the title.  The section is collapsed
+when the fragment is."
+  (let* ((body-start (text-property-any beg end 'agent-shell-ui-section 'body))
+         (range (and body-start (> body-start beg)
+                     (or (gmacs-chat--section-range beg body-start 'label-right)
+                         (gmacs-chat--section-range beg body-start 'label-left))))
+         (title (and range
+                     (gmacs-chat--collapse-ws
+                      (buffer-substring-no-properties (car range) (cdr range))))))
+    (unless (or (null title) (string-empty-p title))
+      (let* ((section-id (gmacs-make-id turn-id title))
+             (state (get-text-property beg 'agent-shell-ui-state))
+             (prefix (and (not (gmacs-chat--blank-range-p beg (car range)))
+                          (let ((id (gmacs-make-id turn-id (gmacs-pos-key beg))))
+                            (gmacs-node-line
+                             :id id
+                             :pos beg
+                             :spans (gmacs-spans-in-region beg (car range) id)))))
+             (section
+              (gmacs-node-section
+               :id section-id
+               :pos (car range)
+               :level 4
+               :title title
+               :collapsed (or (and (gmacs-chat--alist-get :collapsed state) t)
+                              (eq (get-text-property body-start 'invisible) t))
+               :children (gmacs-chat--blocks (cdr range) end section-id 'markdown))))
+        (if prefix (vector prefix section) (vector section))))))
+
+(defun gmacs-chat--agent-shell-body (beg end turn-id)
   "Return the children of the agent-shell turn BEG to END with TURN-ID.
 The turn is split into fragment pieces.  A fragment with a header and
-a body becomes a section whose title is the header (fold indicator,
-status and title labels) and whose collapsed state is the fragment's
-own; any other piece, a group header or a prompt and its input
-included, is split into markdown paragraphs, tables and code, as is
-every section body."
+a body becomes a section titled by its title label, preceded by a
+line holding its fold indicator and status (see
+`gmacs-chat--fragment-section'); any other piece, a group header or a
+prompt and its input included, is split into markdown paragraphs,
+tables and code, as is every section body."
   (let ((nodes nil))
     (dolist (piece (gmacs-chat--fragment-pieces beg end))
-      (pcase-let* ((`(,from ,to ,qid) piece)
-                   (section (and qid (gmacs-chat--fragment-section from to turn-id))))
-        (if section
-            (push (vector section) nodes)
-          (push (gmacs-chat--blocks from to turn-id 'markdown) nodes))))
+      (pcase-let* ((`(,from ,to ,qid) piece))
+        (push (or (and qid (gmacs-chat--fragment-section from to turn-id))
+                  (gmacs-chat--blocks from to turn-id 'markdown))
+              nodes)))
     (apply #'vconcat (nreverse nodes))))
 
 ;;;; comint
@@ -977,11 +1071,26 @@ otherwise by `comint-prompt-regexp'."
             (eql p (gmacs-chat--last-prompt-start)))
       (gmacs-chat--regexp-prompt-p p))))
 
+(defun gmacs-chat--comint-input-p (pos)
+  "Return non-nil when comint marked the text at POS as sent input.
+Older comint gives input the `field' `input'; Emacs 31 gives it only
+the `comint-highlight-input' face and the
+`comint--fontify-input-inhibit-fontification' property."
+  (and (< pos (point-max))
+       (or (eq (get-text-property pos 'field) 'input)
+           (get-text-property pos 'comint--fontify-input-inhibit-fontification)
+           (let ((face (get-text-property pos 'font-lock-face)))
+             (or (eq face 'comint-highlight-input)
+                 (and (consp face) (memq 'comint-highlight-input face)))))))
+
 (defun gmacs-chat--comint-boundary-fn (start end)
   "Return a fresh BOUNDARY-FN for the comint buffer region START to END.
 A prompt line starts a user turn that continues over multi-line
 input; the output that follows is one assistant turn, authored by the
-process."
+process.  When comint marks text with properties, every line after a
+prompt that is not process output (`field' `output') continues the
+input: comint does not mark a continuation line as input in any
+other reliable way."
   (let ((property-mode (gmacs-chat--comint-property-mode-p start end))
         (author (gmacs-chat--mode-author major-mode))
         (current-role nil))
@@ -992,10 +1101,14 @@ process."
          ((gmacs-chat--comint-prompt-p pos property-mode)
           (setq current-role "user")
           (list :role "user"))
-         ((eq (get-text-property pos 'field) 'input)
+         ((gmacs-chat--comint-input-p pos)
           (unless (equal current-role "user")
             (setq current-role "user")
             (list :role "user")))
+         ((and property-mode
+               (equal current-role "user")
+               (not (eq (get-text-property pos 'field) 'output)))
+          nil)
          ((equal current-role "assistant") nil)
          (t
           (setq current-role "assistant")
@@ -1012,23 +1125,157 @@ process."
   "Regexp matching Claude Code interface chrome: boxes, rules, banner, hints.")
 
 (defconst gmacs-chat--shell-prompt-regexp
-  "\\`\\(?:([^)\n]\\{1,40\\}) \\)?[^ \t\n]\\{0,60\\}[$#%❯➜] "
-  "Fallback prompt regexp for a shell in eat without shell integration.
-A run of non-blank characters ending in a prompt character, such as
-\"user@host:~/dir$ \", \"~/dir % \" or \"❯ \".")
+  "\\`\\(?:([^)\n]\\{1,40\\}) \\)?\\([^ \t\n][^\n]*?\\)?\\([$#%❯➜]\\)\\(?: \\|\\'\\)"
+  "Candidate prompt regexp for a shell in eat without shell integration.
+Optional \"(venv) \", then the prompt's text (group 1, which may be
+empty), then a prompt character (group 2) followed by a space or the
+line end: \"user@host:~/dir$ \", \"[me@host ~]$ \", \"~/dir % \", \"❯ \".
+The prompt text is the shortest that works, so the first prompt
+character on the line ends it; `gmacs-chat--prompt-signature' rejects
+one longer than `gmacs-chat--prompt-max-length'.
+Plenty of program output matches too (\"100% done\", \"# heading\"), so
+a match is only a candidate; see `gmacs-chat--prompt-signature'.")
 
-(defun gmacs-chat--claude-p (start end)
-  "Return non-nil when the current eat buffer is running Claude Code.
-Decided by the process command line, then by Claude Code's transcript
-markers between START and END."
-  (let* ((process (get-buffer-process (current-buffer)))
-         (command (and process (process-command process))))
-    (or (and (consp command)
-             (cl-some (lambda (arg) (and (stringp arg) (string-match-p "claude" arg)))
-                      command))
-        (save-excursion
+(defconst gmacs-chat--claude-launch-regexp
+  (concat "\\`[ \t]*\\(?:[A-Za-z_][A-Za-z0-9_]*=[^ \t]* +\\)*"
+          "\\(?:\\(?:exec\\|command\\|npx\\|bunx\\|pnpx\\|env\\) +\\)?"
+          "\\(?:[^ \t]*/\\)?\\(?:claude\\|@anthropic-ai/claude-code\\)"
+          "\\(?:@[^ \t]*\\)?\\(?:[ \t]\\|\\'\\)")
+  "Regexp matching shell input that starts Claude Code.")
+
+(defconst gmacs-chat--prompt-max-length 60
+  "Longest prompt text, before the prompt character, taken for a prompt.")
+
+(defconst gmacs-chat--prompt-scan-limit 4000
+  "Most lines scanned when learning the prompt of a shell in eat.")
+
+(defun gmacs-chat--prompt-signature (text)
+  "Return the prompt signature of the line TEXT, or nil when it has none.
+The signature is the prompt character with the prompt's first word,
+the text before any space, colon, tilde or slash: \"sh-3.2$ \" gives
+\"$sh-3.2\" and \"user@host:~/a$ \" \"$user@host\", which stays the same
+as the directory changes.  Within one shell every prompt has the same
+signature, and output that merely looks like a prompt rarely shares it."
+  (when (and (string-match gmacs-chat--shell-prompt-regexp text)
+             (<= (- (or (match-end 1) 0) (or (match-beginning 1) 0))
+                 gmacs-chat--prompt-max-length))
+    (let ((prefix (or (match-string 1 text) ""))
+          (char (match-string 2 text)))
+      (concat char (car (split-string prefix "[ :~/]"))))))
+
+(defun gmacs-chat--eat-learn-prompt (start end)
+  "Return the prompt signature of the shell in the current eat buffer, or nil.
+The signature of the buffer's last non-blank line when it is a
+prompt, which it is whenever the shell is waiting for input; else the
+most frequent signature among the lines from START to END, the
+earliest winning a tie."
+  (save-excursion
+    (goto-char (point-max))
+    (skip-chars-backward " \t\n" (max (point-min) (- (point-max) 4096)))
+    (or (gmacs-chat--prompt-signature
+         (buffer-substring-no-properties (pos-bol) (pos-eol)))
+        (let ((counts nil)
+              (lines 0)
+              (inhibit-field-text-motion t))
           (goto-char start)
-          (re-search-forward "^[⏺●] \\|Claude Code\\|^╭───" end t)))))
+          (while (and (< (point) end) (< lines gmacs-chat--prompt-scan-limit))
+            (let ((sig (gmacs-chat--prompt-signature
+                        (buffer-substring-no-properties (point) (pos-eol)))))
+              (when sig
+                (let ((cell (assoc sig counts)))
+                  (if cell
+                      (setcdr cell (1+ (cdr cell)))
+                    (setq counts (append counts (list (cons sig 1))))))))
+            (setq lines (1+ lines))
+            (forward-line 1))
+          (let ((best nil))
+            (dolist (cell counts)
+              (when (or (null best) (> (cdr cell) (cdr best)))
+                (setq best cell)))
+            (car best))))))
+
+(defun gmacs-chat--eat-prompt-input (bol eol integrated signature)
+  "Return the start of the input when the line BOL to EOL is a shell prompt.
+Nil when it is not.  With INTEGRATED, eat's shell integration marked
+prompts and only its `eat--shell-prompt-begin' property counts, the
+input starting after the `eat--shell-prompt-end' character; otherwise
+the line is a prompt when its `gmacs-chat--prompt-signature' is
+SIGNATURE."
+  (if integrated
+      (let ((limit (min (point-max) (max eol (1+ bol)))))
+        (and (< bol (point-max))
+             (text-property-any bol limit 'eat--shell-prompt-begin t)
+             (let ((prompt-end (text-property-any bol limit 'eat--shell-prompt-end t)))
+               (if prompt-end (min eol (1+ prompt-end)) bol))))
+    (let ((text (and signature (buffer-substring-no-properties bol eol))))
+      (and text
+           (equal (gmacs-chat--prompt-signature text) signature)
+           (string-match gmacs-chat--shell-prompt-regexp text)
+           (+ bol (match-end 0))))))
+
+(defun gmacs-chat--launches-claude-p (input-start eol)
+  "Return non-nil when the shell input from INPUT-START to EOL runs Claude Code."
+  (string-match-p gmacs-chat--claude-launch-regexp
+                  (buffer-substring-no-properties input-start eol)))
+
+(defun gmacs-chat--claude-process-p ()
+  "Return non-nil when the current buffer's process is Claude Code itself."
+  (let* ((process (get-buffer-process (current-buffer)))
+         (command (and process (process-command process)))
+         (program (and (consp command) (stringp (car command)) (car command))))
+    (and program
+         (or (string-match-p "\\`claude\\(?:-code\\)?\\'" (file-name-nondirectory program))
+             (and (member (file-name-nondirectory program) '("npx" "bunx" "pnpx" "node"))
+                  (cl-some (lambda (arg)
+                             (and (stringp arg)
+                                  (string-match-p "claude-code\\|/claude\\'" arg)))
+                           (cdr command)))))))
+
+(defun gmacs-chat--claude-transcript-p (start end)
+  "Return non-nil when the text from START to END reads as Claude Code.
+Needs its welcome banner, or else all three of an assistant or tool
+line (\"⏺ \"/\"● \"), a user line (\"> \") and a box or rule, so that one
+look-alike line of ordinary output (\"● nginx.service\") does not
+count."
+  (save-excursion
+    (cl-flet ((has (regexp) (goto-char start) (re-search-forward regexp end t)))
+      (or (has "^[│ ]*[✻*]? *Welcome to Claude Code\\|▐▛███▜▌")
+          (and (has "^[⏺●] ")
+               (has "^>\\(?: \\|$\\)")
+               (has "^\\(?:╭─\\|[─━]\\{4,\\}\\)"))))))
+
+(defun gmacs-chat--eat-initial-flavor (start end integrated signature)
+  "Return `claude' or `shell', what the eat buffer runs at START.
+The nearest shell prompt above START, at most
+`gmacs-chat--flavor-scan-limit' characters back, decides: the shell
+runs Claude Code from there when that prompt's input launched it.
+With no prompt above, the text from START up to the first prompt
+below it, or END, decides by `gmacs-chat--claude-transcript-p'.
+INTEGRATED and SIGNATURE are as in `gmacs-chat--eat-prompt-input'."
+  (let ((floor (max (point-min) (- start gmacs-chat--flavor-scan-limit)))
+        (inhibit-field-text-motion t)
+        (found nil))
+    (save-excursion
+      (goto-char start)
+      (goto-char (pos-bol))
+      (while (and (null found) (> (point) floor))
+        (forward-line -1)
+        (let* ((bol (point))
+               (eol (pos-eol))
+               (input (gmacs-chat--eat-prompt-input bol eol integrated signature)))
+          (when input
+            (setq found (if (gmacs-chat--launches-claude-p input eol) 'claude 'shell)))))
+      (or found
+          (let ((stop end))
+            (goto-char start)
+            (forward-line 1)
+            (while (< (point) stop)
+              (if (gmacs-chat--eat-prompt-input (point) (pos-eol) integrated signature)
+                  (setq stop (point))
+                (let ((bol (point)))
+                  (forward-line 1)
+                  (when (<= (point) bol) (setq stop bol)))))
+            (if (gmacs-chat--claude-transcript-p start (min stop end)) 'claude 'shell))))))
 
 (defun gmacs-chat--claude-classify (text previous)
   "Return the boundary plist for the Claude Code line TEXT, or nil.
@@ -1054,37 +1301,46 @@ no marker continue the turn above them."
    ((string-match-p gmacs-chat--claude-chrome-regexp text)
     (list :role "system"))))
 
-(defun gmacs-chat--eat-shell-prompt-p (bol eol integrated)
-  "Return non-nil when the line BOL to EOL starts with a shell prompt.
-With INTEGRATED, eat's shell integration marked prompts and only its
-`eat--shell-prompt-begin' property counts; otherwise a fallback regexp."
-  (if integrated
-      (and (< bol (point-max))
-           (text-property-any bol (min (point-max) (max eol (1+ bol)))
-                              'eat--shell-prompt-begin t))
-    (string-match-p gmacs-chat--shell-prompt-regexp
-                    (buffer-substring-no-properties bol eol))))
-
 (defun gmacs-chat--eat-boundary-fn (start end)
   "Return a fresh BOUNDARY-FN for the eat buffer region START to END.
-Running Claude Code, each marker line starts a turn; running a shell,
-each prompt starts a user turn and the output after it one assistant
-turn."
-  (let ((claude (gmacs-chat--claude-p start end))
-        (integrated (and (< start end)
-                         (text-property-not-all start end 'eat--shell-prompt-begin nil)))
-        (previous nil)
-        (current-role nil))
+What the terminal runs is decided line by line.  When its process is
+Claude Code itself, every line is read by Claude Code's transcript
+markers.  Otherwise each shell prompt starts a user turn and decides
+what follows it: Claude Code's transcript when the prompt's input
+launched it, else one assistant turn of program output.  Shell prompts
+are eat's shell-integration marks when the region has any, else the
+lines that share the shell's learned `gmacs-chat--prompt-signature'."
+  (let* ((claude-only (gmacs-chat--claude-process-p))
+         (integrated (and (< start end)
+                          (text-property-not-all
+                           (max (point-min) (- start gmacs-chat--flavor-scan-limit))
+                           end 'eat--shell-prompt-begin nil)
+                          t))
+         (signature (and (not claude-only) (not integrated)
+                         (gmacs-chat--eat-learn-prompt
+                          (max (point-min) (- start gmacs-chat--flavor-scan-limit))
+                          end)))
+         (flavor (if claude-only
+                     'claude
+                   (gmacs-chat--eat-initial-flavor start end integrated signature)))
+         (previous nil)
+         (current-role nil))
     (lambda (pos)
       (let* ((eol (gmacs-chat--eol pos))
-             (text (buffer-substring-no-properties pos eol)))
+             (text (buffer-substring-no-properties pos eol))
+             (input (and (not claude-only)
+                         (gmacs-chat--eat-prompt-input pos eol integrated signature))))
         (prog1
             (cond
-             (claude (gmacs-chat--claude-classify text previous))
-             ((gmacs-chat--blank-string-p text) nil)
-             ((gmacs-chat--eat-shell-prompt-p pos eol integrated)
+             (input
+              (setq flavor (if (gmacs-chat--launches-claude-p input eol) 'claude 'shell))
               (setq current-role "user")
               (list :role "user"))
+             ((eq flavor 'claude)
+              (let ((info (gmacs-chat--claude-classify text previous)))
+                (when info (setq current-role (plist-get info :role)))
+                info))
+             ((gmacs-chat--blank-string-p text) nil)
              ((equal current-role "assistant") nil)
              (t
               (setq current-role "assistant")
@@ -1093,39 +1349,24 @@ turn."
 
 (defun gmacs-chat--eat-role-at (pos)
   "Return the role in effect at POS in the current eat buffer, or nil.
-Scans back at most `gmacs-chat--role-scan-limit' lines for the line
-that started the turn."
-  (let ((claude (gmacs-chat--claude-p
-                 (max (point-min) (- pos gmacs-chat--flavor-scan-limit))
-                 (min (point-max) (+ pos gmacs-chat--flavor-scan-limit))))
-        (role nil)
-        (lines 0))
-    (save-excursion
+Runs the eat BOUNDARY-FN forward from at most
+`gmacs-chat--role-scan-limit' lines above POS, so the answer is the
+role of the turn the extractor puts POS in."
+  (save-excursion
+    (let ((inhibit-field-text-motion t)
+          (role nil))
       (goto-char pos)
-      (goto-char (pos-bol))
-      (while (and (null role) (< lines gmacs-chat--role-scan-limit))
-        (let* ((bol (point))
-               (eol (pos-eol))
-               (text (buffer-substring-no-properties bol eol))
-               (previous (and (> bol (point-min))
-                              (save-excursion
-                                (forward-line -1)
-                                (buffer-substring-no-properties
-                                 (point) (pos-eol))))))
-          (setq role
-                (if claude
-                    (plist-get (gmacs-chat--claude-classify text previous) :role)
-                  (cond
-                   ((gmacs-chat--eat-shell-prompt-p
-                     bol eol (text-property-any bol (min (point-max) (1+ eol))
-                                                'eat--shell-prompt-begin t))
-                    "user")
-                   ((not (gmacs-chat--blank-string-p text)) "assistant"))))
-          (setq lines (1+ lines))
-          (when (or role (<= bol (point-min)))
-            (setq lines gmacs-chat--role-scan-limit))
-          (forward-line -1))))
-    role))
+      (let ((target (pos-bol))
+            (stop (pos-eol)))
+        (forward-line (- gmacs-chat--role-scan-limit))
+        (let ((boundary-fn (gmacs-chat--eat-boundary-fn (point) stop)))
+          (while (<= (point) target)
+            (let* ((bol (point))
+                   (info (funcall boundary-fn bol)))
+              (when info (setq role (plist-get info :role)))
+              (forward-line 1)
+              (when (<= (point) bol) (goto-char (1+ target))))))
+        role))))
 
 ;;;; Role at a position
 
@@ -1134,9 +1375,10 @@ that started the turn."
 One of \"user\", \"assistant\", \"system\" or \"tool\".  Decided from
 what the owning package left in the buffer: an agent-shell fragment's
 qualified id (a group header takes its first member's); a comint
-prompt face or `field' property, or a shell-maker marker, which ends
-a submitted prompt; in an eat terminal, the nearest turn-starting
-line above POS.  Never signals."
+prompt face, input face or `field' property, unsent input after the
+last prompt, or a shell-maker marker, which ends a submitted prompt;
+in an eat terminal, the role of the turn the eat extractor puts POS
+in.  Never signals."
   (condition-case nil
       (when (and (integerp pos) (<= (point-min) pos) (< pos (point-max)))
         (let ((state (get-text-property pos 'agent-shell-ui-state))
@@ -1151,35 +1393,42 @@ line above POS.  Never signals."
                               (cdr member) (car member) nil)
                            (gmacs-chat--agent-shell-classify state pos nil))
                          :role)))
-           ((eq field 'input) "user")
+           ((gmacs-chat--comint-input-p pos) "user")
            ((get-text-property pos 'shell-maker--marker) "user")
            ((gmacs-chat--prompt-face-p pos) "user")
            ((get-text-property pos 'eat--shell-prompt-begin) "user")
            ((eq field 'output)
             (if (derived-mode-p 'agent-shell-mode) "system" "assistant"))
+           ;; Input typed after the last prompt and not yet sent.
+           ((and (null field)
+                 (derived-mode-p 'comint-mode)
+                 (not (derived-mode-p 'agent-shell-mode))
+                 (let ((prompt (gmacs-chat--last-prompt-start)))
+                   (and prompt (<= prompt pos))))
+            "user")
            ((derived-mode-p 'eat-mode) (gmacs-chat--eat-role-at pos)))))
     (error nil)))
 
 ;;;; Extraction
 
-(defun gmacs-chat--extract (buffer region boundary-fn-maker body-fn)
+(defun gmacs-chat--extract (buffer region boundary-fn-maker style)
   "Return the chat extraction result for REGION of BUFFER.
 BOUNDARY-FN-MAKER is called with the region's start and end, with
-BUFFER current, to make the BOUNDARY-FN; BODY-FN builds each turn's
-children (see `gmacs-chat--turn-body-function')."
+BUFFER current, to make the BOUNDARY-FN; every boundary it reports
+carries the body STYLE (see `gmacs-chat-segment-turns')."
   (with-current-buffer buffer
     (let* ((bounds (gmacs-chat--region-bounds buffer region))
            (start (car bounds))
-           (chat-id (gmacs-make-id gmacs-root-id "chat"))
-           (turns (let ((gmacs-chat--turn-body-function body-fn))
-                    (gmacs-chat-segment-turns
-                     buffer
-                     (list :start start :end (cdr bounds) :bufferEnd (point-max))
-                     (funcall boundary-fn-maker start (cdr bounds))
-                     chat-id))))
+           (chat-id (gmacs-make-id gmacs-chat--root-id "chat"))
+           (turns (gmacs-chat-segment-turns
+                   buffer
+                   (list :start start :end (cdr bounds) :bufferEnd (point-max))
+                   (gmacs-chat--styled
+                    (funcall boundary-fn-maker start (cdr bounds)) style)
+                   chat-id)))
       (gmacs-extraction
        :view (gmacs-node-document
-              :id gmacs-root-id
+              :id gmacs-chat--root-id
               :pos start
               :children (vector (gmacs-node-chat :id chat-id :pos start :turns turns)))
        :category "chat"))))
@@ -1211,7 +1460,7 @@ A fragment with a header becomes a section that keeps its fold state,
 and code panels become code nodes carrying their language."
   (gmacs-chat--extract buffer region
                        (lambda (_start _end) (gmacs-chat--agent-shell-boundary-fn))
-                       #'gmacs-chat--agent-shell-body))
+                       'agent-shell))
 
 (defun gmacs-chat-probe-eat (buffer)
   "Return 0.90 when BUFFER is an eat terminal, else nil.
@@ -1220,7 +1469,7 @@ An eat buffer running a coding agent is both a terminal and a chat
 well as prompt and output turns too."
   (gmacs-chat--probe buffer '(eat-mode) 0.90 'eat))
 
-(defun gmacs-chat--terminal-body (beg end turn-id _info)
+(defun gmacs-chat--terminal-body (beg end turn-id)
   "Return line and code nodes for the terminal turn BEG to END under TURN-ID."
   (gmacs-chat--blocks beg end turn-id 'terminal))
 
@@ -1229,8 +1478,7 @@ well as prompt and output turns too."
 Running Claude Code, user, assistant, tool and interface-chrome turns
 follow its transcript markers; running a shell, prompts are user turns
 and their output assistant turns.  Turn text stays line by line."
-  (gmacs-chat--extract buffer region #'gmacs-chat--eat-boundary-fn
-                       #'gmacs-chat--terminal-body))
+  (gmacs-chat--extract buffer region #'gmacs-chat--eat-boundary-fn 'terminal))
 
 (defun gmacs-chat-probe-comint (buffer)
   "Return 0.75 when BUFFER is a comint conversation, else nil.
@@ -1254,8 +1502,7 @@ meaningful `comint-prompt-regexp' or comint's field properties."
   "Return the \"chat\" extraction result for the comint BUFFER over REGION.
 Each prompt and its input is a user turn; the output up to the next
 prompt is one assistant turn authored by the process."
-  (gmacs-chat--extract buffer region #'gmacs-chat--comint-boundary-fn
-                       #'gmacs-chat--terminal-body))
+  (gmacs-chat--extract buffer region #'gmacs-chat--comint-boundary-fn 'terminal))
 
 (defun gmacs-chat-turns (model)
   "Return the vector of turn nodes of every chat node in MODEL.
