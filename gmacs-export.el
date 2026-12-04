@@ -31,14 +31,27 @@
 ;;
 ;; - `org-mode' buffers ("outline") -> HTML, Markdown and plain text via
 ;;   `org-export'.  Org is required lazily, inside the functions that need
-;;   it, never at top level (API.org section 11.3).  Babel evaluation and
-;;   remote resource downloads are disabled for the duration of an export,
-;;   and any attempt to prompt the user signals instead of blocking,
-;;   because a browser-initiated export must never run code or wait on a
-;;   minibuffer nobody is looking at.
+;;   it, never at top level (API.org section 11.3).  Babel evaluation,
+;;   #+BIND and remote resource downloads are disabled for the duration of
+;;   an export, a document defining an "(eval ...)" macro is refused, and
+;;   any attempt to prompt the user signals instead of blocking, because a
+;;   browser-initiated export must never run code from the document or
+;;   wait on a minibuffer nobody is looking at.
 ;;
 ;; - Everything else -> no format.  Export is a scope magnet; DESIGN.org
 ;;   section 8 defers every other format explicitly.
+;;
+;; Which family a buffer belongs to is decided the way the browser decides
+;; which formats to offer: a buffer whose winning extractor is a chat
+;; extractor is a chat, and an `org-mode' buffer is an outline only when
+;; its extraction says so.  A buffer is exported only in a format
+;; `gmacs-export-formats' offers for that category.
+;;
+;; An export runs on the single thread the editor shares with every
+;; browser, so its work is bounded: a buffer whose accessible portion is
+;; longer than `gmacs--export-max-chat-chars' (a chat) or
+;; `gmacs--export-max-org-chars' (Org) is refused with a message saying
+;; to narrow it, before anything is extracted.
 ;;
 ;; File names are derived from the buffer name, sanitised to
 ;; [A-Za-z0-9._-] and uniquified with a numeric suffix.  Files are created
@@ -48,7 +61,14 @@
 ;;
 ;; `gmacs-export-directory' is a `defcustom' in gmacs-settings.el, which
 ;; this file may not require (API.org section 1); it is read through
-;; `gmacs--export-setting' with the documented default.
+;; `gmacs--export-setting' with the documented default.  A relative value
+;; is taken relative to the home directory, never to whatever buffer
+;; happens to be current.
+;;
+;; Reveal shows only files Gmacs itself exported in this session, or
+;; files inside the current export folder, so the browser's Reveal button
+;; cannot be aimed at an arbitrary path, yet still works on an earlier
+;; export after the folder setting changed.
 
 ;;; Code:
 
@@ -63,11 +83,14 @@
 (defvar org-export-use-babel)
 (defvar org-resource-download-policy)
 (defvar org-export-with-broken-links)
+(defvar org-export-allow-bind-keywords)
+(defvar org-export-global-macros)
 
 (declare-function org-export-as "ox"
                   (backend &optional subtreep visible-only body-only ext-plist))
 (declare-function gmacs-actions-invoke "gmacs-actions"
                   (buffer command args pos))
+(declare-function org-macro--find-date "org-macro" ())
 (declare-function dired-goto-file "dired" (file))
 (declare-function dired-noselect "dired" (dir-or-list &optional switches))
 
@@ -97,6 +120,23 @@ defines it.")
 (defconst gmacs--export-default-directory "~/Downloads"
   "The documented default of `gmacs-export-directory'.")
 
+(defconst gmacs--export-max-chat-chars 131072
+  "Longest accessible portion of a chat buffer, in characters, to export.
+Exporting a chat extracts and renders the whole accessible buffer in one
+go on the single thread the editor shares with every browser, at a
+measured worst case of about 80 microseconds a character (a comint
+shell), so this bounds an export at roughly ten seconds.  A longer
+buffer is refused with a message saying to narrow it.")
+
+(defconst gmacs--export-max-org-chars 262144
+  "Longest accessible portion of an Org buffer, in characters, to export.
+`org-export-as' costs about 25 microseconds a character, so this bounds
+an Org export at roughly six seconds.  A longer buffer is refused with a
+message saying to narrow it.")
+
+(defconst gmacs--export-max-remembered 64
+  "How many exported paths `gmacs-export-reveal' remembers this session.")
+
 (defconst gmacs--export-role-labels
   '(("user" . "You")
     ("assistant" . "Assistant")
@@ -116,10 +156,17 @@ shell-maker inserts an end-of-prompt marker that is never displayed and
 is not part of the conversation.")
 
 (defconst gmacs--export-control-properties
-  '(keymap local-map button pointer mouse-face follow-link)
+  '(keymap local-map button follow-link agent-shell-markdown-source-block-copy)
   "Text properties marking a clickable control in the source buffer.
 Chrome glyphs are dropped only inside such text, so a tick or a star the
-user or the assistant actually wrote is kept.")
+user or the assistant actually wrote is kept.  Only properties that make
+text act on a click count: `mouse-face' and `pointer' merely highlight,
+and comint puts `mouse-face' on every previous input line, which is the
+user's own words.  agent-shell's copy sign carries no keymap, only its
+own marker property, which is listed by name.")
+
+(defconst gmacs--export-input-faces '(comint-highlight-input)
+  "Faces marking input the user typed, which a transcript keeps verbatim.")
 
 (defconst gmacs--export-glyph-regexp "[▶▷▸►▼▽▾✓✔✗✘✶✳⧉]"
   "Regexp matching one interface chrome glyph.
@@ -138,14 +185,17 @@ gmacs-settings.el defines the variable and may not be required here."
 
 (defun gmacs--export-directory ()
   "Return the validated, absolute export directory, as a directory name.
-Signals `gmacs-error' when `gmacs-export-directory' is not a non-empty
-string, names a remote directory, or names something that exists but is
-not a directory."
+A relative name is taken relative to the home directory.  Signals
+`gmacs-error' when `gmacs-export-directory' is not a non-empty string,
+names a remote directory, or names something that exists but is not a
+directory."
   (let ((dir (gmacs--export-setting 'gmacs-export-directory
                                     gmacs--export-default-directory)))
     (unless (and (stringp dir) (not (string-empty-p (string-trim dir))))
       (gmacs-error "The export folder setting is not a folder name."))
-    (let ((expanded (expand-file-name (substitute-in-file-name dir))))
+    ;; A relative name is relative to the home directory, never to the
+    ;; `default-directory' of whatever buffer happens to be current.
+    (let ((expanded (expand-file-name (substitute-in-file-name dir) "~/")))
       (when (file-remote-p expanded)
         (gmacs-error "The export folder %s is on a remote host; choose a local folder."
                      expanded))
@@ -289,6 +339,30 @@ losing a race to another writer simply moves on to the next suffix."
   "The absolute path of the most recent successful `gmacs-export-buffer'.
 Only `gmacs-export-reveal' reads it, as the default file to reveal.")
 
+(defvar gmacs--export-written nil
+  "True names of the files `gmacs-export-buffer' wrote this session.
+Most recent first, at most `gmacs--export-max-remembered' of them.
+`gmacs-export-reveal' accepts these wherever they are, so an earlier
+export can still be revealed after the export folder setting changed.")
+
+(defun gmacs--export-remember (path)
+  "Record PATH as written by this session, for `gmacs-export-reveal'."
+  (let ((true (file-truename path)))
+    (setq gmacs--export-last-path path
+          gmacs--export-written
+          (seq-take (cons true (delete true gmacs--export-written))
+                    gmacs--export-max-remembered))))
+
+(defun gmacs--export-check-size (buffer limit)
+  "Signal `gmacs-error' when BUFFER's accessible portion exceeds LIMIT chars.
+An export works on the whole accessible portion in one go, on the
+single thread the editor shares with every browser, so its size is
+bounded; narrowing is how a user exports part of a long buffer."
+  (let ((size (with-current-buffer buffer (- (point-max) (point-min)))))
+    (when (> size limit)
+      (gmacs-error "%s is too long to export (%d characters; the limit is %d).  Narrow it to the part you want and export again."
+                   (buffer-name buffer) size limit))))
+
 (defvar gmacs--export-source nil
   "The buffer whose view model is being rendered, while it is rendered.
 Bound by `gmacs--export-chat-markdown-string' so that span text can be
@@ -324,6 +398,16 @@ recognised by `gmacs--export-prompt-faces' in `face' or `font-lock-face'."
   (cl-some (lambda (property) (get-text-property pos property))
            gmacs--export-control-properties))
 
+(defun gmacs--export-input-p (pos)
+  "Return non-nil when the character at POS is input the user typed.
+That is comint's input field, or text in `gmacs--export-input-faces'.
+Input is the user's own words and is never cleaned of anything."
+  (or (eq (get-text-property pos 'field) 'input)
+      (cl-some (lambda (face) (memq face gmacs--export-input-faces))
+               (append (gmacs--export-face-symbols (get-text-property pos 'face))
+                       (gmacs--export-face-symbols
+                        (get-text-property pos 'font-lock-face))))))
+
 (defun gmacs--export-mark-glyphs (text)
   "Return TEXT with every chrome glyph replaced by `gmacs--export-glyph-mark'."
   (replace-regexp-in-string gmacs--export-glyph-regexp
@@ -350,10 +434,20 @@ two words leaves one space, so the words do not fuse."
 
 (defun gmacs--export-strip-glyphs (text)
   "Return TEXT without any chrome glyph, each with the blanks around it.
-Used where no source position is known, such as a fragment's title,
-which is interface text through and through."
+Used only to compare a code panel's label line with its language."
   (gmacs--export-drop-glyph-marks
    (gmacs--export-mark-glyphs (if (stringp text) text ""))))
+
+(defun gmacs--export-strip-leading-glyphs (text)
+  "Return TEXT without the run of chrome glyphs and blanks it starts with.
+Used for a section title, where no source position is known: the
+disclosure triangle and status tick of a fragment lead its title, while
+a glyph later in a title is somebody's words and is kept."
+  (let ((plain (if (stringp text) text "")))
+    (if (string-match (concat "\\`\\(?:[ \t]*" gmacs--export-glyph-regexp "\\)+[ \t]*")
+                      plain)
+        (substring plain (match-end 0))
+      plain)))
 
 (defun gmacs--export-source-text-p (text pos)
   "Return non-nil when TEXT is exactly the source buffer's text at POS."
@@ -371,7 +465,8 @@ which is interface text through and through."
 Walks the text one run of identical properties at a time, so the cost
 is proportional to the number of runs rather than of characters.
 Prompts and invisible machinery are left out entirely; in a clickable
-control, the chrome glyphs are left out and its words are kept."
+control, the chrome glyphs are left out and its words are kept.  Input
+the user typed is kept exactly as typed."
   (with-current-buffer gmacs--export-source
     (let ((pos beg)
           (parts nil))
@@ -379,6 +474,8 @@ control, the chrome glyphs are left out and its words are kept."
         (let ((next (min end (or (next-property-change pos nil end) end))))
           (cond
            ((or (gmacs--export-machinery-p pos) (gmacs--export-prompt-p pos)))
+           ((gmacs--export-input-p pos)
+            (push (buffer-substring-no-properties pos next) parts))
            ((gmacs--export-control-p pos)
             (push (gmacs--export-mark-glyphs
                    (buffer-substring-no-properties pos next))
@@ -629,7 +726,7 @@ nothing."
              (list (cons 'block (gmacs--export-md-code-block
                                  (car body) (cdr body)))))))
      ((equal type "section")
-      (let ((title (string-trim (gmacs--export-strip-glyphs
+      (let ((title (string-trim (gmacs--export-strip-leading-glyphs
                                  (plist-get node :title))))
             (children (gmacs--export-md-children node (1+ level))))
         (cond
@@ -658,12 +755,64 @@ nothing."
         (and (not (string-empty-p (string-trim text)))
              (list (cons 'block text))))))))
 
+(defun gmacs--export-label-line-p (node)
+  "Return non-nil when the line NODE is a fragment label, not output.
+agent-shell writes a fragment's status (a disclosure triangle, a tick,
+a kind such as \"Command\") as a clickable label on the line its
+title continues.  Such a line starts with a chrome glyph that is itself
+part of a clickable control in the source buffer; a line of output
+that merely starts with a tick is not a control, and stays a line."
+  (and (consp node)
+       (equal (plist-get node :type) "line")
+       (buffer-live-p gmacs--export-source)
+       (let* ((spans (gmacs-node-children node))
+              (span (and (> (length spans) 0) (aref spans 0)))
+              (text (and (consp span) (plist-get span :text)))
+              (pos (and (consp span) (plist-get span :pos))))
+         (and (stringp text)
+              (integerp pos)
+              (let ((offset (and (string-match
+                                  (concat "\\`[ \t]*\\("
+                                          gmacs--export-glyph-regexp "\\)")
+                                  text)
+                                 (match-beginning 1))))
+                (and offset
+                     (gmacs--export-source-text-p text pos)
+                     (with-current-buffer gmacs--export-source
+                       (let ((glyph (+ pos offset)))
+                         (and (<= (point-min) glyph) (< glyph (point-max))
+                              (gmacs--export-control-p glyph))))))))))
+
 (defun gmacs--export-md-children (node level)
-  "Return the concatenated Markdown blocks of NODE's children at LEVEL."
+  "Return the concatenated Markdown blocks of NODE's children at LEVEL.
+A fragment label line (see `gmacs--export-label-line-p') is written as
+a line of prose without its glyphs, joined to the title of the fragment
+that follows it, as it reads on screen: \"Command Reverse a sample
+list\"."
   (let ((children (gmacs-node-children node))
-        (out nil))
+        (out nil)
+        (label nil))
     (dotimes (i (length children))
-      (push (gmacs--export-md-blocks (aref children i) level) out))
+      (let ((child (aref children i)))
+        (if (gmacs--export-label-line-p child)
+            (let ((text (string-trim (gmacs--export-md-spans child))))
+              (when label (push (list (cons 'block label)) out))
+              (setq label (and (not (string-empty-p text))
+                               (gmacs--export-md-escape text))))
+          (let ((blocks (gmacs--export-md-blocks child level)))
+            (when label
+              (if (and blocks
+                       (equal (plist-get child :type) "section")
+                       (gmacs--export-label-section-p child)
+                       (not (string-empty-p
+                             (string-trim (gmacs--export-strip-leading-glyphs
+                                           (plist-get child :title))))))
+                  (setq blocks (cons (cons 'block (concat label " " (cdr (car blocks))))
+                                     (cdr blocks)))
+                (push (list (cons 'block label)) out))
+              (setq label nil))
+            (push blocks out)))))
+    (when label (push (list (cons 'block label)) out))
     (apply #'append (nreverse out))))
 
 (defun gmacs--export-blocks-content-p (blocks)
@@ -683,20 +832,25 @@ nothing."
 A heading names a side of the conversation and is written when the side
 changes, so a tool call or a thought the assistant made sits under the
 assistant's heading rather than interrupting it.  System turns before
-the first user turn are the session's start-up (a banner, a handshake)
-rather than conversation, and are left out.  A turn that is empty once
+the first user turn are the session's start-up (a banner, a handshake),
+and system turns after the last turn of the conversation are its input
+area (an input box, a key hint); neither is conversation, and both are
+left out.  System turns between are kept.  A turn that is empty once
 prompts and machinery are removed, such as the bare trailing prompt,
 writes nothing."
   (let* ((turns (append (gmacs-node-children node) nil))
+         (system-p (lambda (turn) (equal (plist-get turn :role) "system")))
          (first-user (cl-position "user" turns
                                   :key (lambda (turn) (plist-get turn :role))
                                   :test #'equal))
+         (last-spoken (cl-position-if-not system-p turns :from-end t))
          (index 0)
          (side nil)
          (out nil))
     (dolist (turn turns)
-      (unless (and first-user (< index first-user)
-                   (equal (plist-get turn :role) "system"))
+      (unless (and (funcall system-p turn)
+                   (or (and first-user (< index first-user))
+                       (and last-spoken (> index last-spoken))))
         (let ((blocks (gmacs--export-md-children turn (1+ level))))
           (when (gmacs--export-blocks-content-p blocks)
             (let ((label (gmacs--export-turn-label turn)))
@@ -762,7 +916,9 @@ The transcript is a level-1 heading naming the buffer, a line saying
 when it was exported, then the conversation.  When extraction failed
 outright, the buffer text is exported verbatim in a fenced block rather
 than exporting the error message, because an export must never lose
-the user's content."
+the user's content.  A buffer longer than `gmacs--export-max-chat-chars'
+signals `gmacs-error' before anything is extracted."
+  (gmacs--export-check-size buffer gmacs--export-max-chat-chars)
   (let* ((model (or model (gmacs--export-chat-model buffer)))
          (gmacs--export-source buffer)
          (title (gmacs--export-md-heading
@@ -786,11 +942,52 @@ browser-initiated export has nobody at the minibuffer, and waiting for
 one would wedge the daemon's single thread."
   (gmacs-error "The export needed an answer to a question; run it from Emacs instead."))
 
+(defconst gmacs--export-eval-macro-regexp "\\`[ \t]*(eval\\>"
+  "Regexp matching an Org macro template that runs Emacs Lisp.
+Org itself recognises such a template by this prefix and turns it into
+a function it calls when the macro is expanded.")
+
+(defun gmacs--export-eval-macro-p (value)
+  "Return non-nil when the macro template VALUE runs Emacs Lisp."
+  (and (stringp value)
+       (string-match-p gmacs--export-eval-macro-regexp value)))
+
+(defun gmacs--export-refuse-eval-macro (name buffer-name)
+  "Signal that the document BUFFER-NAME defines the eval macro NAME."
+  (gmacs-error "%s defines the macro %s, which runs Emacs Lisp; Gmacs never runs a document's code.  Export it from Emacs instead."
+               buffer-name name))
+
+(defun gmacs--export-macro-guard (original buffer-name)
+  "Return a stand-in for `org-macro--set-templates' that refuses eval macros.
+ORIGINAL is the real function.  `org-macro--set-templates' is the one
+place Org turns an \"(eval ...)\" template into a function it later
+calls, and it sees every template: the document's own #+MACRO lines,
+those of its setup files and included files, Org's built-in ones and
+the user's `org-export-global-macros'.  Org builds one eval template
+itself, for a #+DATE holding a timestamp, and the user's global macros
+are the user's own configuration; any other eval template comes from
+the document, and the export of BUFFER-NAME is refused."
+  (lambda (templates)
+    (let ((allowed (cons (and (fboundp 'org-macro--find-date)
+                              (ignore-errors (org-macro--find-date)))
+                         (and (boundp 'org-export-global-macros)
+                              (mapcar #'cdr-safe org-export-global-macros)))))
+      (dolist (template templates)
+        (when (and (consp template)
+                   (gmacs--export-eval-macro-p (cdr template))
+                   (not (member (cdr template) allowed)))
+          (gmacs--export-refuse-eval-macro (car template) buffer-name))))
+    (funcall original templates)))
+
 (defun gmacs--export-org-string (buffer format)
   "Return BUFFER exported by org-export to the Gmacs FORMAT id, as a string.
-Org and the backend are required here, lazily.  Babel evaluation is
-off, remote resources are never downloaded, broken links are marked
-rather than fatal, and any prompt signals instead of blocking."
+Org and the backend are required here, lazily.  The export never runs
+the document's code: Babel evaluation is off, #+BIND is ignored, and a
+document defining an \"(eval ...)\" macro, itself or through a setup
+or included file, is refused with `gmacs-error'.  Remote resources are
+never downloaded, broken links are marked rather than fatal, and any
+prompt signals instead of blocking.  A buffer longer than
+`gmacs--export-max-org-chars' is refused before any work is done."
   (let* ((entry (gmacs--export-format-entry format))
          (backend (plist-get entry :org-backend))
          (feature (plist-get entry :org-feature)))
@@ -798,13 +995,24 @@ rather than fatal, and any prompt signals instead of blocking."
       (gmacs-error "Org export has no format called %s." format))
     (unless (gmacs--export-org-buffer-p buffer)
       (gmacs-error "%s is not an Org buffer." (buffer-name buffer)))
+    (gmacs--export-check-size buffer gmacs--export-max-org-chars)
     (require 'ox)
+    (require 'org-macro)
     (require feature)
+    (unless (fboundp 'org-macro--set-templates)
+      ;; Without the one place eval templates are made, an included
+      ;; file's macro could not be checked: refuse rather than risk it.
+      (gmacs-error "This version of Org cannot be exported safely from the browser; export from Emacs instead."))
     (with-current-buffer buffer
       (let ((org-export-use-babel nil)
+            (org-export-allow-bind-keywords nil)
             (org-resource-download-policy nil)
             (org-export-with-broken-links 'mark))
-        (cl-letf (((symbol-function 'y-or-n-p) #'gmacs--export-refuse-input)
+        (cl-letf (((symbol-function 'org-macro--set-templates)
+                   (gmacs--export-macro-guard
+                    (symbol-function 'org-macro--set-templates)
+                    (buffer-name buffer)))
+                  ((symbol-function 'y-or-n-p) #'gmacs--export-refuse-input)
                   ((symbol-function 'yes-or-no-p) #'gmacs--export-refuse-input)
                   ((symbol-function 'read-from-minibuffer) #'gmacs--export-refuse-input)
                   ((symbol-function 'read-string) #'gmacs--export-refuse-input)
@@ -837,10 +1045,15 @@ followed by what was said.  Prose is emitted verbatim, because chat
 output is usually Markdown already; code is fenced with its language.
 
 A transcript holds the conversation and not the interface around it:
-the session start-up before the first prompt, the prompts themselves,
-invisible machinery and the glyphs of clickable controls are left out.
+the session start-up before the first prompt, the input area after the
+last turn, the prompts themselves, invisible machinery and the glyphs of
+clickable controls are left out.  What the user typed is kept exactly.
 Collapsed thoughts and tool calls are kept, since the user can expand
 them on screen.
+
+A buffer whose accessible portion is longer than
+`gmacs--export-max-chat-chars' signals `gmacs-error'; narrow it to
+export part of it.
 
 PATH must not exist: Gmacs never overwrites a file, and signals
 `gmacs-error' instead.  The file is written as UTF-8."
@@ -851,12 +1064,42 @@ PATH must not exist: Gmacs never overwrites a file, and signals
   "Export the Org BUFFER in FORMAT to PATH via org-export; return bytes written.
 BUFFER is a buffer or buffer name in `org-mode'.  FORMAT is one of the
 ids \"html\", \"markdown\" or \"ascii\".  Org is loaded lazily here.
-Babel code blocks are not evaluated and nothing is downloaded.
+The document's code never runs: Babel code blocks are not evaluated,
+#+BIND is ignored, and a document defining an \"(eval ...)\" macro
+signals `gmacs-error'.  Nothing is downloaded.  A buffer longer than
+`gmacs--export-max-org-chars' signals `gmacs-error'.
 
 PATH must not exist: Gmacs never overwrites a file, and signals
 `gmacs-error' instead.  The file is written as UTF-8."
   (let ((buf (gmacs--export-live-buffer buffer)))
     (gmacs--export-write-new (gmacs--export-org-string buf format) path)))
+
+(defun gmacs--export-category (buffer)
+  "Return the category BUFFER is exported as, as the browser sees it.
+The browser offers the formats `gmacs-export-formats' gives for the
+category of the model it renders, so the same category decides here.
+A buffer whose winning extractor is a chat extractor is a \"chat\" from
+the registration alone, without extracting anything, so a chat whose
+extraction fails still reaches the raw-text fallback of
+`gmacs-export-chat-markdown'.  An `org-mode' buffer takes the category
+of an extraction over the region the browser renders, which is bounded
+by `gmacs-region-for-buffer'; an extractor override can make it
+something other than an outline.  When no extractor produced that model
+(none is registered, or it failed), the `org-mode' buffer is an
+\"outline\", since org-export needs no extractor and loses nothing.
+Any other buffer takes its winning extractor's registered category, and
+is extracted not at all."
+  (let* ((registration (ignore-errors (gmacs-select-extractor buffer)))
+         (registered (or (plist-get registration :category) "generic")))
+    (cond
+     ((equal registered "chat") "chat")
+     ((gmacs--export-org-buffer-p buffer)
+      (let ((model (ignore-errors (gmacs-extract buffer))))
+        (if (or (null model)
+                (equal (gmacs-model-extractor model) "none"))
+            "outline"
+          (gmacs-model-category model))))
+     (t registered))))
 
 (defun gmacs--export-buffer-1 (buffer format)
   "Export BUFFER in FORMAT under the export directory; see `gmacs-export-buffer'."
@@ -866,28 +1109,22 @@ PATH must not exist: Gmacs never overwrites a file, and signals
                           (t (gmacs-error "No export format was chosen."))))
          (entry (or (gmacs--export-format-entry format-id)
                     (gmacs-error "Gmacs has no export format called %s." format-id)))
-         (org (gmacs--export-org-buffer-p buf))
-         (model (and (not org)
-                     (if (member format-id gmacs--export-chat-formats)
-                         (gmacs--export-chat-model buf)
-                       (gmacs-error "%s cannot be exported as %s."
-                                    (buffer-name buf) (plist-get entry :label)))))
-         (category (if org "outline" (gmacs-model-category model)))
+         (category (gmacs--export-category buf))
          (offered (mapcar (lambda (f) (plist-get f :id))
                           (with-current-buffer buf
                             (gmacs-export-formats category)))))
     (unless (member format-id offered)
       (gmacs-error "%s cannot be exported as %s."
                    (buffer-name buf) (plist-get entry :label)))
-    (let* ((text (if org
-                     (gmacs--export-org-string buf format-id)
-                   (gmacs--export-chat-markdown-string buf model)))
+    (let* ((text (if (equal category "chat")
+                     (gmacs--export-chat-markdown-string buf)
+                   (gmacs--export-org-string buf format-id)))
            (directory (gmacs--export-directory)))
       (make-directory directory t)
       (let ((written (gmacs--export-write-unique
                       text directory (gmacs--export-buffer-stem buf)
                       (plist-get entry :extension))))
-        (setq gmacs--export-last-path (car written))
+        (gmacs--export-remember (car written))
         (gmacs-log 'info "Exported %s as %s to %s (%d bytes)"
                    (buffer-name buf) format-id (car written) (cdr written))
         (list :path (car written) :format format-id :bytes (cdr written))))))
@@ -910,10 +1147,23 @@ over HTTP (DESIGN.org section 8)."
   (gmacs-safely "exporting a buffer"
     (gmacs--export-buffer-1 buffer format)))
 
+(defun gmacs--export-inside-directory-p (true)
+  "Return non-nil when the true name TRUE lies in the current export folder.
+A broken folder setting answers nil rather than signalling, so it never
+stops an earlier export from being revealed."
+  (let ((root (ignore-errors
+                (file-name-as-directory
+                 (file-truename (gmacs--export-directory))))))
+    (and root
+         (or (string-prefix-p root true)
+             (equal (file-name-as-directory true) root)))))
+
 (defun gmacs--export-reveal-target (path)
   "Return PATH validated for revealing: an existing local file or folder.
-Only paths inside the export directory are revealed, so the Reveal
-action cannot be pointed at an arbitrary location."
+Only a file this session exported, or a path inside the current export
+directory, is revealed, so the Reveal action cannot be pointed at an
+arbitrary location, yet an earlier export can still be revealed after
+the folder setting changed."
   (unless (and (stringp path) (not (string-empty-p path)))
     (gmacs-error "There is nothing to reveal."))
   (let ((expanded (expand-file-name path)))
@@ -921,12 +1171,10 @@ action cannot be pointed at an arbitrary location."
       (gmacs-error "Gmacs only reveals local files."))
     (unless (file-exists-p expanded)
       (gmacs-error "%s no longer exists." expanded))
-    (let ((root (file-name-as-directory
-                 (file-truename (gmacs--export-directory))))
-          (true (file-truename expanded)))
-      (unless (or (string-prefix-p root true)
-                  (equal (file-name-as-directory true) root))
-        (gmacs-error "Gmacs only reveals files in the export folder.")))
+    (let ((true (file-truename expanded)))
+      (unless (or (member true gmacs--export-written)
+                  (gmacs--export-inside-directory-p true))
+        (gmacs-error "Gmacs only reveals files it exported or files in the export folder.")))
     expanded))
 
 (defun gmacs--export-reveal-via-command (path)
@@ -962,8 +1210,9 @@ both are available, else `dired-jump' to PATH in its directory, else
 opens the containing directory in `dired'.  Never shells out to `open'
 itself.
 
-PATH must exist and lie inside `gmacs-export-directory'; anything else
-signals `gmacs-error', so Reveal cannot be aimed at arbitrary paths.
+PATH must exist and be a file this session exported or lie inside
+`gmacs-export-directory'; anything else signals `gmacs-error', so Reveal
+cannot be aimed at arbitrary paths.
 
 This is a command because the browser's Reveal button invokes it, with
 PATH as its argument, through the same path as every other gesture
