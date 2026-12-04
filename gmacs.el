@@ -105,26 +105,56 @@ itself calls `gmacs-start' must not start a second pair of listeners.")
 
 ;;;; Internal helpers
 
-(defun gmacs--interactive-browse-allowed-p ()
-  "Return non-nil when opening a browser makes sense in this Emacs.
-A batch Emacs, such as a byte-compile or a batch test run, has no user
-in front of it and must never launch a browser."
-  (not noninteractive))
+(defun gmacs--redact (string &rest secrets)
+  "Return STRING with the session token and every one of SECRETS removed.
+Each non-empty string in SECRETS (typically a URL that carries the
+token) is replaced by \"<redacted>\", as is the current session token,
+any \"token=...\" query parameter and any run of 64 hex digits, the
+token's shape.  Error messages from `browse-url', from a user's browser
+function or from a failed write can echo the URL they were given, and
+API.org 9.2 says the token is never an argument to `gmacs-log'.  A
+non-string STRING yields \"\".  Never signals."
+  (condition-case nil
+      (if (not (stringp string))
+          ""
+        (let ((token (and (fboundp 'gmacs-server-token)
+                          (ignore-errors (gmacs-server-token))))
+              (result string))
+          (dolist (secret (cons token secrets))
+            (when (and (stringp secret) (> (length secret) 0))
+              (setq result (string-replace secret "<redacted>" result))))
+          (setq result (replace-regexp-in-string
+                        "token=[^&#[:space:]\"']*" "token=<redacted>"
+                        result t t))
+          (replace-regexp-in-string "[0-9a-fA-F]\\{64\\}" "<redacted>"
+                                    result t t)))
+    (error "<unprintable error>")))
+
+(defun gmacs--error-text (err &rest secrets)
+  "Return the message of ERR with the token and SECRETS redacted.
+ERR is a condition as bound by `condition-case'.  Never signals."
+  (apply #'gmacs--redact
+         (condition-case nil
+             (error-message-string err)
+           (error (format "%S" (car-safe err))))
+         secrets))
 
 (defun gmacs--browse (url)
   "Show URL in a browser through `gmacs--browse-function'.
 Return non-nil when the browser was asked to open.  A browser that fails
 to launch is logged and does not undo a server that is already up: the
-user can still reach it with `gmacs-open'.  Never signals."
-  (when (and (stringp url) (gmacs--interactive-browse-allowed-p))
+user can still reach it with `gmacs-open'.  The logged reason has the
+URL and the token redacted, because `browse-url' itself puts the URL
+in its error message.  Never signals."
+  (when (stringp url)
     (condition-case err
         (progn
           (funcall gmacs--browse-function url)
           t)
       (error
-       ;; The URL carries the token, so it is never part of a log line.
-       (gmacs-log 'warn "Gmacs could not open a browser: %s"
-                  (error-message-string err))
+       (ignore-errors
+         (gmacs-log 'warn "Gmacs could not open a browser: %s"
+                    (gmacs--error-text err url)))
        nil))))
 
 (defun gmacs--announce (format &rest args)
@@ -152,7 +182,7 @@ start with its defaults rather than refuse to run.  Never signals."
         (gmacs-settings-load))
     (error
      (gmacs-log 'warn "Gmacs could not load its saved settings: %s"
-                (error-message-string err))
+                (gmacs--error-text err))
      nil)))
 
 (defun gmacs--register-session ()
@@ -170,7 +200,7 @@ costs only the daemon switcher, so it warns rather than aborting."
             (gmacs-session-register http ws token))))
     (error
      (gmacs-log 'warn "Gmacs could not register its session: %s"
-                (error-message-string err))
+                (gmacs--error-text err))
      nil)))
 
 (defun gmacs--install-hooks ()
@@ -180,7 +210,7 @@ costs only the daemon switcher, so it warns rather than aborting."
         (gmacs-protocol-install-hooks))
     (error
      (gmacs-log 'error "Gmacs could not install its render hooks: %s"
-                (error-message-string err))))
+                (gmacs--error-text err))))
   (add-hook 'kill-emacs-hook #'gmacs--kill-emacs-cleanup))
 
 (defun gmacs--kill-emacs-cleanup ()
@@ -200,22 +230,27 @@ Never signals, so the next teardown step always runs (API.org 9.1)."
     (error
      (ignore-errors
        (gmacs-log 'error "Gmacs could not %s: %s"
-                  context (error-message-string err))))))
+                  context (gmacs--error-text err))))))
 
 (defun gmacs--start-listeners ()
   "Load settings, start both listeners, and wire everything up.
-Return the URL.  Signals `gmacs-error' when the listeners cannot be
-bound; any other failure is converted to `gmacs-error' as well, after
-everything already started has been torn down again."
+Return the URL.  Signals `gmacs-error' when Gmacs cannot start: the
+listeners cannot be bound, or `gmacs-server-start' fails for any other
+reason (such as an unusable index.html asset), or the server comes up
+without a URL.  Everything already started is torn down first, and the
+message never carries the token."
   (gmacs--load-settings)
   (condition-case err
       (gmacs-server-start)
     (error
-     (gmacs-stop)
-     (if (eq (car-safe err) 'gmacs-error)
-         (signal (car err) (cdr err))
-       (gmacs-error "Gmacs could not start its listeners: %s"
-                    (error-message-string err)))))
+     ;; Read the message before `gmacs-stop' clears the token it redacts.
+     (let ((text (if (and (eq (car-safe err) 'gmacs-error)
+                          (stringp (car-safe (cdr-safe err))))
+                     (gmacs--redact (cadr err))
+                   (format "Gmacs could not start its listeners: %s"
+                           (gmacs--error-text err)))))
+       (gmacs-stop)
+       (gmacs-error "%s" text))))
   (unless (gmacs-running-p)
     (gmacs-stop)
     (gmacs-error "Gmacs could not start its listeners on 127.0.0.1"))
@@ -263,9 +298,18 @@ a fresh token, registers this daemon in the session registry, installs
 the render hooks, and finally hands the URL to `browse-url'.
 
 Idempotent: when Gmacs is already running this only reopens the browser.
-A call made while a start is already in progress (for example from the
-settings file) does nothing and returns the URL, or nil if there is none
-yet.  Signals `gmacs-error' only when the listeners cannot be bound."
+
+A nested call made while a start is already in progress (that is, from
+the user's `gmacs-custom-file', which the outer call loads before the
+listeners exist) starts nothing and returns `gmacs-url' as it stands,
+which is nil until the listeners are up; the outer call goes on to
+start Gmacs and returns the URL.  Every call that itself completes a
+start returns the URL string.
+
+Signals `gmacs-error' when Gmacs cannot start: when the listeners cannot
+be bound, and also when the server fails to come up for another reason
+\(for example an index.html asset without its bootstrap placeholder).
+In every such case whatever had started is torn down first."
   (interactive)
   (if gmacs--starting
       (gmacs-url)
@@ -298,6 +342,10 @@ step is guarded on its own, and the step after a failed step still runs."
     (gmacs--teardown-step "remove its render hooks" 'gmacs-protocol-remove-hooks)
     (gmacs--teardown-step "stop its listeners" 'gmacs-server-stop)
     (gmacs--teardown-step "remove its session entry" 'gmacs-session-unregister)
+    ;; Closing clients inside `gmacs-server-stop' can schedule one more
+    ;; render tick; removing the hooks again (idempotent) cancels it, so
+    ;; no Gmacs timer survives a stop.
+    (gmacs--teardown-step "cancel its render timer" 'gmacs-protocol-remove-hooks)
     (ignore-errors (remove-hook 'kill-emacs-hook #'gmacs--kill-emacs-cleanup))
     (when was-running
       (ignore-errors (gmacs-log 'info "Gmacs stopped")))
