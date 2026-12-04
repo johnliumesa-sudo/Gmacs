@@ -1,0 +1,3 @@
+*.elc
+.agent-shell/
+.claude/

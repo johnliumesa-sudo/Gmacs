@@ -1,0 +1,297 @@
+#+TITLE: Gmacs — Testing Document
+#+AUTHOR: John Liu
+#+DATE: 2026-12-03
+#+STARTUP: overview
+#+OPTIONS: toc:3 num:t
+
+* Status
+
+Draft 1. Companion to DESIGN.org. Defines what is tested, how, and — equally
+important — what is *not* tested and why.
+
+* 1. Philosophy
+
+*Test the view model, not the pixels.*
+
+DESIGN.org D3 chose a JSON view model largely for this reason. The thing under
+test is a value that elisp produced, so almost every meaningful assertion can
+be made with no browser anywhere in the loop:
+
+#+begin_src elisp
+(ert-deftest gmacs-test-org-yields-outline ()
+  (gmacs-test-with-fixture "org-basic"
+    (let ((model (gmacs-extract (current-buffer))))
+      (should (equal "outline" (gmacs-model-category model)))
+      (should (equal '("Introduction" "Method" "Results" "Discussion")
+                     (gmacs-model-section-titles model))))))
+#+end_src
+
+That assertion survives any restyling. An equivalent assertion against
+rendered HTML would break the first time someone renamed a CSS class, and a
+suite that breaks for non-reasons trains everyone to ignore red.
+
+* 2. Tooling
+
+*Plain ERT. No build tool.*
+
+=eask=, =cask=, =eldev=, =makem.sh= and =buttercup= are all absent from this
+machine and *must not be introduced*. The house pattern is a =run-tests.el=
+that returns a summary string rather than exiting, because the user drives
+everything through =emacsclient=.
+
+*Always =emacsclient=, never =emacs=.*
+
+** Running the suite
+
+#+begin_src sh
+emacsclient --eval '(progn (load "/Volumes/NAS/source/web/Gmacs/test/run-tests.el" nil t) (gmacs-run-tests))'
+#+end_src
+
+From inside a worktree, substitute that worktree's path.
+
+=gmacs-run-tests= returns a summary string such as
+="94 passed, 0 failed, 2 skipped"=. It does *not* call =kill-emacs=; killing
+the daemon out from under the user is unacceptable.
+
+Selective runs:
+
+#+begin_src sh
+emacsclient --eval '(progn (load ".../test/run-tests.el" nil t) (gmacs-run-tests "gmacs-test-procedural-"))'
+#+end_src
+
+** Directory layout
+
+#+begin_example
+test/
+  run-tests.el                 ; entry point, returns a summary string
+  gmacs-test-helper.el         ; fixture loading, model accessors, macros
+  gmacs-test-server.el
+  gmacs-test-protocol.el
+  gmacs-test-procedural.el
+  gmacs-test-actions.el
+  gmacs-test-settings.el
+  gmacs-test-chat.el
+  gmacs-test-code.el
+  gmacs-test-vcs.el
+  gmacs-test-invariants.el     ; the three build-failing invariants
+  fixtures/                    ; captured buffers, *.eld
+  expected/                    ; hand-reviewed ideal view models, *.json
+#+end_example
+
+* 3. The three build-failing invariants
+
+These live in =gmacs-test-invariants.el=. They are never skipped, never marked
+=:expected-result :failed=, and a red invariant blocks every merge regardless
+of what the branch was about.
+
+** I1 — The listener never binds outside loopback
+
+=gmacs-test-listener-binds-loopback-only=
+
+Start a real server under ERT, inspect the *actual socket* via
+=process-contact=, assert the bound address is =127.0.0.1=. Then assert a
+connection attempt from a non-loopback address is refused.
+
+This is the single most important test in the project. DESIGN.org §9 explains
+why: this machine sets =httpd-host= to ="0.0.0.0"= globally, so the obvious
+implementation would silently expose arbitrary elisp execution to the tailnet
+with no error message and a perfectly working GUI.
+
+Must also assert that Gmacs never reads or writes =httpd-host=, and that
+=simple-httpd= is not in =Package-Requires=.
+
+** I2 — The procedural layer never loses content
+
+=gmacs-test-no-content-loss=
+
+For *every* fixture in the corpus: extract a view model, concatenate all text
+out of every span and leaf node, and compare to the text of the described
+region, modulo whitespace normalisation.
+
+The formatter is permitted to misclassify. It is *never* permitted to silently
+drop the user's content. A misclassified buffer is annoying; a buffer with
+vanished text is a data-loss bug wearing a UI costume.
+
+** I3 — Shipped assets contain zero external URLs
+
+=gmacs-test-assets-contain-no-external-urls=
+
+Scan every shipped =.html=, =.css= and =.js=. Fail on any =http://= or
+=https://= outside a comment. Also fail on =@import url(= pointing off-origin,
+on =<link rel="stylesheet">= with an absolute host, and on any =fetch(= or
+=XMLHttpRequest= to a non-relative URL.
+
+"Fully local" is a product promise, so it gets a test rather than a code
+review habit.
+
+* 4. The fixture corpus
+
+The corpus is how "procedurally formats anything" becomes falsifiable.
+
+** Capture
+
+=gmacs-test-capture-fixture= records a live buffer to
+=test/fixtures/<name>.eld=:
+
+- the buffer text *as a propertized string*, captured after =font-lock-ensure=
+  so faces are present (=prin1= preserves text properties)
+- =major-mode=
+- the buffer-local variables the cascade consults: =tabulated-list-format=,
+  =tabulated-list-entries=, =comint-prompt-regexp=, =comint-last-prompt=,
+  =outline-regexp=, =buffer-file-name=
+- a snapshot of the =imenu= index
+- whether a live process was attached
+
+Fixtures are checked in. They must contain no secrets, no tokens and no
+private file contents; capture from scratch buffers and public repositories.
+
+** Required corpus for v1
+
+At minimum one fixture per cascade step plus the three categories:
+
+| Fixture              | Source                                | Expected category |
+|----------------------+---------------------------------------+-------------------|
+| =tabulated-packages= | =M-x list-packages=                   | =table=           |
+| =tabulated-proced=   | =M-x proced=                          | =table=           |
+| =comint-shell=       | =M-x shell=                           | =chat=/=line=     |
+| =agent-shell-convo=  | an =agent-shell= session              | =chat=            |
+| =eat-claude=         | =eat= running =claude=                | =chat=/=line=     |
+| =org-basic=          | a plain =.org= file                   | =outline=         |
+| =elisp-source=       | a =.el= file                          | =code=            |
+| =python-source=      | a =.py= file                          | =code=            |
+| =magit-status=       | =magit-status= in a test repo         | =outline=         |
+| =diff-patch=         | =git diff= output                     | =diff=            |
+| =log-plain=          | a timestamped log file                | =line=            |
+| =readme-markdown=    | a =README.md=                         | =outline=         |
+| =json-blob=          | a =.json= file                        | =code=            |
+| =plain-text=         | unstructured prose                    | =generic=         |
+
+** Expected models
+
+=test/expected/<name>.json= holds the *hand-reviewed ideal view model* for
+each fixture. These serve double duty:
+
+1. Regression goldens for extractors.
+2. The tuning target for the procedural cascade. DESIGN.org §13 notes that
+   building good extractors first gives a reference for "good"; where that
+   ordering is not possible, a hand-written ideal model is the reference.
+
+*Regeneration.* =gmacs-test-regenerate-expected= rewrites the golden files.
+It is never run as part of the suite. Regenerating is a deliberate act, and
+the resulting diff must be read by a human and included in the pull request —
+a golden silently regenerated to match a bug is worse than no golden at all.
+
+** The coverage metric
+
+=gmacs-test-classification-coverage=
+
+Asserts that at least =gmacs-test-coverage-threshold= of corpus fixtures
+classify to something better than =generic=, with confidence above 0.5.
+
+Initial threshold: *60%*. The threshold is a ratchet — it may be raised when
+the cascade improves, and *lowering it requires explicit sign-off recorded in
+the pull request*. This is the number that turns "it formats anything" into
+something a change can regress.
+
+* 5. Test levels
+
+** Unit
+
+Pure functions: cascade steps in isolation, span construction, face mapping,
+keymap harvesting, patch-op generation, token generation, header parsing.
+
+** Fixture-driven extraction
+
+Load a fixture into a temp buffer, run extraction, assert on the model. The
+bulk of the suite. No network, no server, no browser.
+
+** Server integration
+
+Start a real server on an ephemeral port in the test daemon, connect a real
+=websocket= client, exercise the protocol end to end: =hello= with a bad token
+is rejected; =hello= with a good token succeeds; =attach= returns a =model=;
+an edit produces a =patch=; =invoke= runs the command and the buffer actually
+changes; a request with a wrong =Host= header is rejected; a WebSocket with a
+foreign =Origin= is rejected.
+
+Every server test tears down its listener in =unwind-protect=. A leaked
+listener in the user's daemon is a defect in the test suite, and
+=gmacs-test-no-leaked-listeners= asserts none survive the run.
+
+** Command-mapping tests
+
+For each gesture the GUI offers, assert it maps to the real command and that
+the buffer state afterwards matches running that command directly. This is how
+D1 stays honest over time: a gesture that quietly diverges from its command is
+exactly the bug the architecture exists to prevent.
+
+* 6. What is NOT tested, and why
+
+Stated explicitly so nobody later mistakes these gaps for oversights.
+
+** Browser JavaScript has no automated test runner
+
+There is no Node on this machine and DESIGN.org D2 forbids introducing one, so
+there is no JS test runner and no headless browser.
+
+*Mitigations, which are design constraints, not wishes:*
+
+1. *Logic lives in elisp.* Anything worth testing — classification, structure
+   inference, action resolution, patch computation — happens server-side where
+   ERT can reach it.
+2. *The browser stays declarative.* Renderers map a node type to DOM and send
+   events back. A renderer containing business logic is a review failure.
+3. *The view-model inspector* in Advanced mode makes browser state directly
+   inspectable by a human during manual verification.
+
+This gap is real. It is accepted because the alternative is a Node toolchain
+in an Emacs package, which costs more than it saves.
+
+** Visual polish
+
+Corner radius, spacing, shadows, motion and theme quality cannot be asserted
+in elisp. They are covered by the manual checklist in VERIFICATION.org.
+
+** The xwidget path
+
+=gmacs-open-here= is excluded from automation by deliberate decision
+(DESIGN.org §10). Manual check only.
+
+** Emacs versions other than 31.1
+
+v1 targets the local Emacs. =Package-Requires= will declare a floor, but CI
+across versions does not exist and is not planned for v1.
+
+* 7. Per-worktree requirements
+
+No feature merges without the tests in its row green, *plus all three
+invariants*.
+
+| Worktree         | Required tests                                                          |
+|------------------+-------------------------------------------------------------------------|
+| =feat/server=    | I1, I3; token accept/reject; Host and Origin rejection; no leaked listeners |
+| =feat/protocol=  | Schema round-trip; patch ops by node id; every node carries =pos= and =id= |
+| =feat/shell=     | Asset inventory for I3; patch application order (elisp-side model only) |
+| =feat/procedural=| I2 over the whole corpus; per-fixture classification; coverage metric   |
+| =feat/actions=   | Every bound command in a fixture's keymaps appears in bar or palette; bindings and docstrings resolve correctly |
+| =feat/settings=  | Settings write to =gmacs-settings.el= and *never* to =user-init-file=; Advanced-only surfaces hidden in Beginner |
+| =feat/chat=      | Turn segmentation and role attribution per chat fixture; code-block detection |
+| =feat/code=      | Face-to-span mapping; Save marks buffer unmodified; highlighting present |
+| =feat/vcs=       | Section harvest from =magit-status=; =git log= chart data from a temp repo; table-to-chart column typing |
+| =feat/daemons=   | Registry file mode =0600=, directory =0700=; stale entry detection; no proxying |
+| =feat/layouts=   | Round-trip save and restore; missing buffers reported, never dropped    |
+| =feat/export=    | chat-to-Markdown golden; export path reported; no file served over HTTP |
+| =feat/xwidget=   | None. Manual only, by decision.                                        |
+
+* 8. Rules
+
+1. A new extractor ships with at least one fixture and one expected model.
+2. A bug fix ships with a test that fails before the fix.
+3. Tests never write outside =test/= and =temporary-file-directory=.
+4. Tests never modify the user's =init.el=, =custom-file=, or any real
+   configuration. The settings tests specifically assert this.
+5. Tests never leave a listener, a timer, a process or a =gmacs/sessions=
+   entry behind.
+6. No test depends on network access.
+7. =:expected-result :failed= is forbidden. A known-failing test is either
+   fixed or removed with a note in the pull request.

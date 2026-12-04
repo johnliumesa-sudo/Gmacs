@@ -1,0 +1,608 @@
+#+TITLE: Gmacs — Design Document
+#+AUTHOR: John Liu
+#+DATE: 2026-12-03
+#+STARTUP: overview
+#+OPTIONS: toc:3 num:t
+
+* Status
+
+Draft 1, derived entirely from the design interview of 2026-12-03.
+Nothing in this document has been implemented. No elisp exists yet.
+
+This document is the contract. Every decision below carries its rationale
+*and its accepted cost*. The costs are load-bearing: when someone later asks
+"why does the GUI freeze when magit refreshes", the answer is written here,
+not rediscovered.
+
+One item still requires approval before implementation: see [[*Charts (requires approval)][Charts]].
+
+* 1. What Gmacs is
+
+Gmacs is an Emacs package that serves a running Emacs daemon as a friendly
+graphical interface over localhost. Different kinds of buffer get different
+user interfaces: an outline instead of asterisks, a chat transcript instead of
+a terminal scrollback, a sortable table instead of aligned text.
+
+It is *makeup*. It adds no editing capability of its own. Everything it does,
+Emacs already did; Gmacs only makes it visible, labelled, and clickable.
+
+** Audience
+
+Two, in priority order:
+
+1. *A person who has never used Emacs.* They should be able to open the GUI
+   and operate the editor without knowing a single keybinding.
+2. *An experienced Emacs user*, who gets Advanced mode: raw command names,
+   an elisp evaluator, the view-model inspector, denser layout.
+
+** Publishable
+
+This is a package other people install. That implies a stable, versioned
+adapter API, proper package headers, docstrings on every public symbol, a
+README, and adapter-authoring documentation. It is not a personal experiment.
+
+* 2. Non-goals
+
+- *Not a remote editor.* Loopback only. No TLS, no login, no LAN, no tunnel.
+- *Not an Emacs replacement.* Any gesture that cannot be expressed as an Emacs
+  command does not exist in Gmacs.
+- *Not a terminal emulator.* Rendering a terminal faithfully is =eat='s job.
+- *Not a collaborative editor.* One user, any number of their own browsers.
+- *No telemetry, no analytics, no network calls of any kind.*
+
+* 3. Core architecture decisions
+
+** D1 — Emacs is the sole source of truth
+
+*Decision.* The browser holds no authoritative state. Every click, drag,
+keystroke and button press becomes a real Emacs command executed in the real
+buffer. The GUI then re-renders from what Emacs reports.
+
+*Rationale.* It is what makes "makeup" literally true. Keybindings, hooks, the
+undo ring, auto-save and every installed package keep working, because nothing
+is bypassed. Kill the browser and nothing is lost. Open two browsers and they
+agree, with no reconciliation logic. And it is testable without a browser,
+because the thing under test is a value Emacs produced.
+
+*Accepted costs.*
+- No optimistic local editing. Every keystroke is a round trip.
+- Every gesture must map onto a real command. A drag-to-reorder of an Org
+  subtree must become an actual =org-move-subtree-down= call. Gestures with no
+  command behind them cannot be offered.
+- When Emacs blocks, the GUI freezes. This is visible and expected.
+
+** D2 — Pure elisp server inside the daemon
+
+*Decision.* The server runs inside the Emacs daemon, written in elisp. HTTP
+serves static assets; WebSocket carries the live channel. No Node, Python or
+Go sidecar. The front end is hand-written vanilla JS and CSS, with no bundler
+and no committed build output.
+
+*Rationale.* "Entirely uses the tools enabled in Emacs." =M-x gmacs-start= is
+the whole install story. =websocket= is already present on the target machine.
+A framework would earn its keep on browser state management, which D1 removed
+from the browser entirely.
+
+*Accepted costs.*
+- *Emacs is single-threaded, therefore so is the GUI.* A synchronous =magit=
+  refresh or a blocking =agent-shell= call occupies the same thread that
+  services the WebSocket. The GUI visibly freezes until Emacs returns.
+  =make-thread= exists but Emacs threads are cooperative, not preemptive, so
+  it mitigates far less than it sounds like.
+- *Blast radius.* A Gmacs bug is a bug inside the user's running editor, not a
+  separate process they can kill. All handlers are wrapped in =condition-case=;
+  =gmacs-stop= must genuinely tear the listener down.
+- No build step means hand-written front-end code, reviewed as authored.
+
+** D3 — A structured JSON view model crosses the wire
+
+*Decision.* Emacs computes a semantic *description* of a buffer and ships it
+as JSON. The browser owns all rendering. A sanctioned escape-hatch node type
+(=html=) lets an adapter emit raw markup when the standard primitives do not
+fit.
+
+*Alternatives considered.* Raw text plus faces (cannot express outline-as-tabs
+at all); server-side HTML generation, including the strong LiveView-style
+variant with server-computed fragment patches (viable, and genuinely cheaper
+in front-end code).
+
+*Rationale.* Capability is roughly equal between JSON and strong server-side
+HTML. The decision was made on three other grounds:
+
+1. *Tests assert on meaning, not markup.* "This buffer yields four sections
+   titled X, Y, Z" survives restyling. "The HTML contains =div.org-section="
+   breaks when a class is renamed. Given that the suite will largely be
+   written by agents and the mandate is full testing before merge, a brittle
+   suite is a project risk — it trains everyone to ignore red.
+2. *A versioned JSON schema is an honest public API.* Easier to promise third
+   parties than "emit HTML with these class names".
+3. *Escaping is structural, not disciplinary.* The browser builds text nodes
+   from data. Server-side HTML would require correct manual escaping of
+   arbitrary buffer text, forever, in a page that can invoke arbitrary elisp.
+
+Incremental update was the tiebreaker: under D1 every keystroke re-renders, so
+HTML over the wire forces either whole-document replacement (which destroys
+caret, selection, scroll and IME state, making typing impossible) or an HTML
+differ written in elisp — strictly harder than shipping JSON and diffing in JS.
+
+*Accepted costs.*
+- Roughly 1500–3000 lines of hand-written browser code (renderers plus a
+  diff/patch layer) where server-side HTML would have needed about 100.
+- *A genuinely new view-model type requires a browser renderer*, so it is a
+  Gmacs core change, not an adapter change. Adapters compose existing types
+  cheaply; inventing a type is a core pull request. The =html= escape hatch is
+  the pressure valve.
+- The schema is a public commitment and must be versioned.
+
+** D4 — Extractors are per-mode; renderers are per-category
+
+*Decision.*
+
+- *Extractors* are elisp and are per mode or per package. =eat=,
+  =agent-shell= and =shell-maker= each need their own, because each stores its
+  conversation differently.
+- *View-model types* are few, and they are the categories: =chat=, =outline=,
+  =code=, =table=, =diff=, =chart=, =generic=. The browser has one renderer
+  per type.
+
+Three different extractors all emit =type: "chat"= and all three get the same
+chat UI. Modes are the unit of detection; categories are the unit of UI.
+
+*Dispatch.* Every extractor registers a predicate and a priority in a probe
+registry. On attach, Gmacs runs the probes and the highest-priority claim
+wins. The procedural extractor registers at priority 0 and always claims, so
+*every buffer resolves to exactly one extractor*. No buffer is ever
+unsupported; the worst case is a less good UI.
+
+*Override.* A buffer-local variable =gmacs-buffer-extractor= and a customize
+alist =gmacs-extractor-overrides= force a specific extractor, because priority
+is a number a human picked and humans pick wrong numbers.
+
+*Accepted costs.*
+- "Other AI tools" is not free; each needs an extractor written.
+- A buffer can legitimately be two things (an =eat= buffer running =claude= is
+  both terminal and chat). Priority resolves it; the override fixes mistakes.
+
+** D5 — The GUI owns its own layout
+
+*Decision.* The browser does not mirror the daemon's window arrangement. It
+presents a sidebar of buffers grouped by category, tabs, one primary view, and
+optional splits in Advanced mode.
+
+*Rationale.* D3 already assigned presentation to the browser. Window
+arrangement is presentation. Emacs' window model (splits, =C-x 2=,
+=other-window=) is among the things beginners find most confusing, and a
+4-pane frame sized for a monitor is wrong for a browser window.
+
+*Accepted costs.*
+- *The GUI and the Emacs frame will show different things, by design.* This is
+  the first place the "pure makeup" story takes a caveat: the makeup is on the
+  content, the layout is Gmacs'.
+- Window commands become ambiguous. GUI layout controls act on the GUI; Emacs'
+  own window commands remain available in the palette and act on the daemon's
+  frame. The UI must make that distinction *visible*, not hide it.
+
+* 4. The view model, schema version 1
+
+Every message from Emacs describing a buffer has this envelope:
+
+#+begin_src json
+{
+  "schemaVersion": 1,
+  "session":  { "daemon": "0", "generatedAt": 1764800000 },
+  "buffer": {
+    "name":       "1:Claude Agent @ .claude",
+    "file":       null,
+    "majorMode":  "agent-shell-mode",
+    "modified":   false,
+    "readOnly":   false,
+    "point":      1234,
+    "category":   "chat",
+    "extractor":  "gmacs-extractor-agent-shell",
+    "confidence": 0.95
+  },
+  "region": { "start": 1, "end": 4096, "bufferEnd": 90210 },
+  "view":    { "...node..." },
+  "actions": [ "...action..." ]
+}
+#+end_src
+
+** Invariants
+
+1. *Every node carries =pos=*, the buffer position it originated from. This is
+   what lets a browser gesture map back to a real Emacs command under D1. A
+   node without a position is not addressable and therefore not interactive.
+2. *Every node carries =id=*, stable across re-renders for the same logical
+   element, so the browser can patch rather than replace and preserve focus.
+3. *No content loss.* Concatenating all text out of the view model reproduces
+   the text of the described region, modulo whitespace. See TESTING.org.
+
+** Node types
+
+| Type        | Fields                                                          |
+|-------------+-----------------------------------------------------------------|
+| =document=  | =children=                                                      |
+| =section=   | =level=, =title=, =collapsed=, =children=                       |
+| =paragraph= | =spans=                                                         |
+| =line=      | =spans= — used for terminal-ish and log content                 |
+| =code=      | =language=, =spans=                                             |
+| =table=     | =columns=, =rows=, =sortable=                                   |
+| =chat=      | =turns=                                                         |
+| =diff=      | =files=                                                         |
+| =chart=     | =kind=, =series=, =sourceTableId=                               |
+| =button=    | =label=, =command=, =args=, =binding=, =doc=                    |
+| =html=      | =html= — escape hatch; the adapter owns its own escaping        |
+
+A *span* is the leaf: ~{ "text": "...", "face": "font-lock-keyword-face", "pos": 123, "link": null }~.
+
+A *turn* is ~{ "id", "role": "user|assistant|system|tool", "author", "time", "children" }~.
+
+A *column* is ~{ "key", "label", "type": "text|number|date" }~. Column =type=
+is what makes [[*Charts (requires approval)][charts]] possible generically.
+
+** Actions
+
+#+begin_src json
+{
+  "id":          "org-move-subtree-down",
+  "label":       "Move Section Down",
+  "binding":     "M-S-<down>",
+  "doc":         "Move the current subtree down past ARG headlines...",
+  "primary":     true,
+  "destructive": false
+}
+#+end_src
+
+=binding= is deliberately surfaced in the UI. Gmacs teaches Emacs rather than
+hiding it: a beginner clicks "Move Section Down", sees =M-S-<down>= on the
+button, and some weeks later uses the keyboard.
+
+** Protocol
+
+Client to server: =hello= (token), =attach= (buffer), =detach=,
+=list-buffers=, =invoke= (command, args, pos), =key= (key sequence),
+=set-setting=, =save-layout=, =export=.
+
+Server to client: =model= (full), =patch= (ops), =buffers=, =settings=,
+=error=.
+
+A patch op is ~{ "op": "replace|insert|remove", "id": "n17", "node": {...} }~,
+keyed by node id rather than by path, so sibling insertions do not invalidate
+unrelated subtrees.
+
+* 5. The procedural cascade
+
+The baseline is not a dumb raw-text fallback. It is a generic inference layer
+that derives a usable UI from arbitrary buffer content.
+
+*The core idea is to harvest, not to guess.* Most Emacs modes already declare
+their own structure; nobody has ever rendered those declarations as a GUI.
+
+*Ordering principle: prefer structure the mode author declared explicitly over
+structure we inferred from text.* The cascade is tried in order; first match
+wins, and each step records a confidence score.
+
+| # | Signal                                            | Yields     | Confidence |
+|---+---------------------------------------------------+------------+------------|
+| 1 | =tabulated-list-format= / =tabulated-list-entries= | =table=    |       1.00 |
+| 2 | Live process + =comint-prompt-regexp= / =comint-last-prompt= | =chat= or =line= stream | 0.75 |
+| 3 | =imenu= index                                     | =outline=  |       0.80 |
+| 4 | =outline-regexp= / =outline-minor-mode=           | =outline=  |       0.70 |
+| 5 | =prog-mode= derived, or code-dominated font-lock faces | =code= |       0.70 |
+| 6 | Regexp heuristics: diff hunks, markdown fences, log timestamps, JSON/XML shape | varies | 0.40 |
+| 7 | Fallback                                          | =generic=  |       0.10 |
+
+Step 1 is the largest free win: every =tabulated-list-mode= derivative
+(=*Packages*=, =*Buffer List*=, =proced=, =bookmark-bmenu=, and a long tail of
+third-party modes) has already declared its columns and rows in a struct, so a
+sortable table UI comes out with zero guessing.
+
+Step 3 is the second largest: =imenu= literally *is* "the structure of this
+buffer, as computed by the person who wrote the mode".
+
+** Accepted costs
+
+- *Font-lock is lazy.* Faces do not exist until text is displayed. Reading
+  them requires =font-lock-ensure= on the region, which costs real time on the
+  single thread of D2. *Mitigation: only ever process the visible window plus
+  a margin.* Never the whole buffer.
+- *=imenu= can be slow*, and some modes rescan the entire buffer to build it.
+  It needs a timeout and a cache, and the cascade must degrade gracefully past
+  that timeout rather than hanging.
+- *Heuristics will be wrong.* A log file will sometimes read as code. The D4
+  override is the correction mechanism; misclassification must be cheap to
+  fix, not catastrophic.
+
+* 6. The action surface
+
+Beginner-friendliness is not corner radius. Under D1 it has a specific
+structural meaning: *every available action must become a visible, labelled
+thing you can click.* Emacs' power lives in keybindings a beginner cannot
+guess; restyling alone leaves a pretty surface they still cannot operate.
+
+Implementation: walk the buffer's active keymaps, resolve each binding with
+=where-is-internal=, read each command's real =documentation=, and emit
+actions. The curated subset becomes the *action bar*; everything else is
+reachable through the *command palette* (the GUI's =M-x=, with descriptions
+and fuzzy search).
+
+This makes "embody every possible action possible in Emacs" testable for the
+first time: *every command bound in a buffer's active keymaps is reachable
+from the GUI, in the action bar or the palette.*
+
+*Accepted cost — curation debt, permanent.* A real buffer has hundreds of
+bound commands; an uncurated action bar is two hundred buttons and is worse
+than nothing for a beginner. Every category owes a hand-written curated list
+of primary actions. That is judgment, not code, and it is owed forever, by
+every future adapter.
+
+* 7. Interface system
+
+** Design tokens
+
+A single CSS token file defines one radius scale, one spacing scale, one type
+scale, one palette and one motion-duration set. No component hardcodes a
+value. Default theme: rounded, generously spaced, soft-shadowed; system UI
+font for chrome, monospace only where code actually lives; light and dark.
+
+"Customizable" therefore means something concrete: drop in your own token file
+and the whole GUI changes. Optionally, Gmacs derives its palette from the
+user's existing Emacs theme faces, so the GUI resembles their editor instead
+of fighting it.
+
+*Constraint: fully local.* No CDN, no webfonts, no analytics. The default UI
+uses the system font stack; any specific typeface ships inside the package as
+a file. Enforced by test — see TESTING.org.
+
+** Beginner and Advanced
+
+One global setting, two modes, *Advanced strictly additive*. It reveals more;
+it never rearranges the layout. If the two modes were different layouts the
+design and verification work would double; additive keeps the cost linear.
+
+- *Beginner (default).* Curated action bars, plain-English labels, tooltips
+  from real docstrings, confirmation on destructive actions, no raw elisp.
+- *Advanced.* Full keymap exposure with real command names, an elisp eval box,
+  the D4 extractor override as UI, *the view-model inspector* showing raw
+  JSON, compact density, keyboard-first navigation, visible probe priorities.
+
+The view-model inspector is also the development tool for the package itself.
+
+*Accepted cost.* Every feature forever owes an answer to "what does this look
+like in Beginner mode?". That is a standing item in VERIFICATION.org, or it
+quietly stops happening by the third feature.
+
+* 8. Persistence
+
+Three separate features that were previously conflated under "file savable".
+They are named separately on purpose.
+
+** Save (buffer)
+
+A visible Save button with a modified indicator, wired to =save-buffer=.
+Beginners get a button instead of needing =C-x C-s=.
+
+** Settings
+
+=defcustom= plus =customize-save-variable=, written to a dedicated
+=gmacs-custom-file=, default =~/.emacs.d/gmacs-settings.el=, loaded at
+=gmacs-start=.
+
+*This is mandatory, not politeness.* When =custom-file= is unset,
+=customize-save-variable= writes into =user-init-file=. The target machine has
+=custom-file= unset and a 2200-line =init.el=, and its backup =init.el~=
+contains a stale =custom-set-variables= block that is absent from the live
+file — Custom has written into that init before. *Gmacs must bind
+=custom-file= to its own path around every save, or serialize itself.*
+
+** Layouts
+
+The D5 arrangement — sidebar contents, open tabs, primary view, splits — saved
+as =~/.emacs.d/gmacs/layouts/<name>.json=, restorable from a picker.
+
+*Scoped per daemon*, keyed by =server-name=, because buffers are
+daemon-numbered (=1:Claude Agent @ .claude=) and a layout saved on daemon 1
+will not match on daemon 2. Portable cross-daemon layouts are deferred.
+
+*Restore is explicitly best-effort.* A daemon restart kills buffers. Entries
+that cannot be restored are *shown as missing*, never silently dropped —
+silent dropping is how a layout is lost without anyone noticing.
+
+** Export
+
+Principle: *use Emacs' existing exporters wherever they exist.* =org-export=
+and =htmlize= are already installed and are better than anything written here.
+Hand-roll only where nothing exists, which in v1 means chat to Markdown.
+
+Export writes through Emacs, not the browser: Emacs writes to
+=gmacs-export-directory= (default =~/Downloads=) and the GUI reports the path
+with a Reveal-in-Finder action. *Deliberately not a download link*, because
+that would require the server to serve arbitrary file paths, which the
+security model exists to prevent.
+
+*Accepted cost.* Export is a scope magnet — every category will eventually
+want a format. v1 ships chat to Markdown plus whatever =org-export= gives for
+free. Everything else is deferred, stated here so it does not creep in.
+
+* 9. Server and security
+
+** The listener
+
+*Gmacs owns its own listener* via =make-network-process=. It does not use
+=simple-httpd=, despite =simple-httpd= being already installed.
+
+*Reason, specific to the target machine.* =~/.emacs.d/init.el= around lines
+1069–1087 sets =httpd-host= to ="0.0.0.0"= for org-roam-ui, commented "Force
+the server to listen to Tailscale/LAN". =simple-httpd= keeps =httpd-host= as a
+single *global* variable. A Gmacs built on =simple-httpd= would silently
+inherit =0.0.0.0= and bind to every interface including Tailscale. It is inert
+today (=httpd-running-p= is nil, no listener on the daemon), but the failure
+would be silent: a working GUI, no error, arbitrary elisp execution exposed to
+the tailnet.
+
+** Controls
+
+1. Bind to =127.0.0.1= only.
+2. *A test that fails the build if the listener ever binds outside loopback.*
+   Start the server under ERT, inspect the real socket, assert the bound
+   address. This test is never skipped.
+3. Reject non-loopback peers at accept time, independently of the bind, so a
+   future refactor of the bind cannot silently open it.
+4. A random per-session token, regenerated every =gmacs-start=, carried in the
+   URL and *required on the WebSocket upgrade as well as the initial load*.
+5. *Strict =Host= and =Origin= validation.* Binding to loopback does not
+   defend against DNS rebinding: a malicious page in the same browser can
+   resolve an attacker domain to =127.0.0.1= and talk to Gmacs, and the
+   request genuinely originates from the local machine. Reject any request
+   whose =Host= is not =127.0.0.1:PORT= or =localhost:PORT=, and any
+   WebSocket whose =Origin= does not match.
+6. No TLS, no login. Correct for loopback; TLS buys nothing and costs
+   certificate management.
+7. A *command filter hook*, defaulting to allow-all. Every command requested
+   by the browser passes through it. The default permits everything — this is
+   the user's editor, not a sandbox — but a user who wants to deny
+   =delete-file= from the GUI has a documented place to do it, and Gmacs
+   publishes a hook rather than inventing a policy language.
+
+Advanced mode's elisp evaluator passes through the same filter and is
+unavailable while Beginner mode is active.
+
+*Accepted cost.* Hand-rolling HTTP parsing in elisp is more code than reusing
+=simple-httpd=, and header parsing is easy to get wrong. It is its own feature
+worktree with its own tests.
+
+** Setup story
+
+=M-x gmacs-start= picks a free port itself, generates the token itself, and
+opens the browser itself via =browse-url=. *The user never sees or types a
+token.* No port to choose, no file to edit, no certificate, no terminal.
+=M-x gmacs-open= reopens the tab. A copy-link button exists in Advanced mode.
+
+* 10. Where the GUI appears
+
+One server, one URL. Anything that can display a web page can open it.
+
+- *External browser* is the primary and the only tested path.
+- =M-x gmacs-open-here= calls =xwidget-webkit-browse-url= on the identical URL
+  so the GUI can live in a pane inside Emacs. Approximately five lines,
+  touching no server and no front-end code.
+
+Because of D1, both can be open at once and stay in sync, since neither holds
+state.
+
+*The xwidget path is explicitly excluded from the automated test suite*, and
+that is a deliberate choice recorded here, not an oversight. macOS xwidget
+input handling is fiddly and devtools are awkward. If it proves painful the
+function is deleted at zero cost. *It must never be allowed to influence the
+design of anything else.*
+
+* 11. Multiple daemons
+
+=~/.local/bin/emacs-restart= drives daemons 0 through 5, so multi-daemon is
+the steady state, and "which daemon am I looking at?" is a day-one question.
+
+*Decision: one server per daemon, plus a shared registry file.*
+
+On =gmacs-start=, a daemon writes =~/.emacs.d/gmacs/sessions/<server-name>.json=
+containing its name, port, pid and token. Any Gmacs GUI reads that directory
+and renders a daemon switcher. Clicking an entry *navigates to that daemon's
+own URL*.
+
+*No cross-daemon proxying, ever.* The rejected alternative was a hub daemon
+proxying via =emacsclient --eval=, which is synchronous: one busy daemon would
+freeze the GUI for all six, turning D2's localized freeze into a global one.
+With independent servers, a wedged daemon makes only its own tab
+unresponsive — which is honest, and visibly so.
+
+Discovery is a directory read, not a network scan, preserving the fully-local
+constraint.
+
+*Accepted costs.*
+- *Tokens are written to disk.* The directory is =0700= and files are =0600=.
+  The trust model is identical to the Emacs server socket, which already sits
+  in a =0700= directory and already grants full elisp execution to anyone who
+  can read it — so this adds no new exposure, but it must be done correctly
+  and tested.
+- *Stale entries.* A dead daemon leaves its file behind. The GUI verifies
+  liveness and marks dead entries; =gmacs-stop= cleans up after itself. This is
+  the same hygiene failure already visible in the abandoned worktree
+  registrations on this machine, so VERIFICATION.org owns it.
+- Ports are OS-assigned, so the registry is the only way to find a session.
+  =M-x gmacs-open= inside the daemon is the always-works fallback.
+
+* 12. Charts (requires approval)
+
+Charts were requested for the version-control category. "Charts" was the only
+undefined item in the interview. Proposed concrete definition, *pending user
+approval before the =vcs= worktree starts*:
+
+1. *Generic.* Any =table= view model whose columns include a numeric column
+   can be toggled to a =chart= view. Column =type= drives the choice: one
+   categorical plus one numeric gives a bar chart; a date plus a numeric gives
+   a line chart. This works on =proced=, package lists, CSV buffers and
+   anything else tabular — not only git.
+2. *Version control specifically.* Two charts derived from =git log= rather
+   than from magit internals, so they work in any git repository regardless of
+   which VCS UI the user runs:
+   - commit activity over time
+   - per-file churn (lines changed per path, top N)
+
+Rendering is hand-written SVG. No charting library — it would be the only
+external dependency in the project and would violate the fully-local rule if
+loaded from a CDN.
+
+* 13. Version 1 scope
+
+v1 ships the procedural cascade *and* three hardcoded categories.
+
+** Worktrees
+
+Branch =feat/<name>=, checked out to =~/Gmacs-wt/<slug>= on local disk.
+
+| Order    | Worktree         | Contents                                                      |
+|----------+------------------+---------------------------------------------------------------|
+| 1        | =feat/server=    | Listener, token, Host/Origin, command filter, loopback test   |
+| 2        | =feat/protocol=  | View-model schema v1, WebSocket channel, patch ops            |
+| 3        | =feat/shell=     | Design tokens, sidebar, tabs, primary view, diff/patch renderer |
+| parallel | =feat/procedural=| The cascade and its fixture corpus                            |
+| parallel | =feat/actions=   | Keymap harvest, action bar, command palette                   |
+| parallel | =feat/settings=  | Settings tab, Beginner/Advanced, =gmacs-settings.el=          |
+| parallel | =feat/chat=      | =eat= and =agent-shell= extractors, chat renderer             |
+| parallel | =feat/code=      | Code renderer, highlighting, Save                             |
+| parallel | =feat/vcs=       | Magit extractor, =git log= charts, generic table chart toggle |
+| last     | =feat/daemons=   | Session registry, daemon switcher                             |
+| last     | =feat/layouts=   | Layout save and best-effort restore                           |
+| last     | =feat/export=    | chat to Markdown, =org-export= hooks                          |
+| last     | =feat/xwidget=   | =gmacs-open-here=                                             |
+
+Worktrees 1–3 are strictly sequential; everything depends on them.
+
+** Build-order note
+
+Within the parallel group, =feat/chat= and =feat/code= should reach a working
+state before =feat/procedural= is tuned, so there is a known-good reference
+for what a good view model looks like. Where that is not possible, the
+reference is supplied as *hand-written ideal view models* in the fixture
+corpus.
+
+* 14. Deferred
+
+- Portable cross-daemon layouts.
+- Export formats beyond chat-to-Markdown and =org-export=.
+- Additional AI-tool extractors beyond =eat= and =agent-shell=, driven by
+  demand after release.
+- Any remote, multi-user or networked mode. Explicitly out of scope forever.
+
+* 15. Glossary
+
+- *Extractor* :: Elisp that turns one buffer into a view model. Registered in
+  the probe registry with a predicate and a priority.
+- *Renderer* :: Browser code that turns one view-model node type into DOM.
+- *Category* :: A view-model type, and therefore a UI. =chat=, =code=,
+  =table=, =outline=, =diff=, =chart=, =generic=.
+- *Procedural cascade* :: The priority-0 extractor that infers structure from
+  any buffer by harvesting declared structure first and inferring second.
+- *Action* :: A command exposed to the GUI with a label, docstring and
+  keybinding.
+- *Session* :: One daemon's running Gmacs server: a port, a token and a
+  registry file.

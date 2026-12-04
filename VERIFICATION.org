@@ -1,0 +1,206 @@
+#+TITLE: Gmacs — Verification Document
+#+AUTHOR: John Liu
+#+DATE: 2026-12-03
+#+STARTUP: overview
+#+OPTIONS: toc:3 num:t
+
+* Status
+
+Draft 1. Companion to DESIGN.org and TESTING.org.
+
+TESTING.org says what the machine checks. *This document covers what a human
+must check, and what must be cleaned up afterwards.* A feature is not done
+when its tests pass. It is done when this checklist is complete and the user
+has said so.
+
+* 1. Roles
+
+- *Crew* :: A session that takes one feature in one worktree and works only
+  inside it. Crew writes code, writes tests, fills in the checklist, and
+  pushes the branch. *Crew never merges its own work.*
+- *User* :: Gives the explicit go-ahead. No merge to =main= happens without
+  it. Approval of one feature is not approval of the next.
+- *Reviewer* :: A session other than the one that wrote the feature. Confirms
+  the checklist was actually performed rather than ticked.
+
+* 2. Working rules
+
+1. Branch =feat/<name>=, checked out to =~/Gmacs-wt/<slug>= on *local disk*.
+   Never beside the repo on the NAS. The slug is a short name, not the literal
+   branch name.
+2. One feature per worktree. A session touches nothing outside its own
+   worktree.
+3. Feature branches are pushed to =origin= as work proceeds — off-machine
+   backup and a reviewable diff. Pushing a branch is not publishing a release.
+4. Merges happen locally, after the user's go-ahead.
+5. Always =emacsclient=, never =emacs=.
+6. Scope is Gmacs only. Nothing authorises changes to the user's =init.el=,
+   to =~/.claude=, or to any other repository on this machine.
+
+** Creating a worktree
+
+#+begin_src sh
+cd /Volumes/NAS/source/web/Gmacs
+git worktree add -b feat/<name> ~/Gmacs-wt/<slug>
+cd ~/Gmacs-wt/<slug>
+#+end_src
+
+* 3. Pre-merge checklist
+
+Copy this into the pull request and fill it in. An unchecked box is a blocker.
+
+** Automated
+
+- [ ] Full suite green:
+      =emacsclient --eval '(progn (load "~/Gmacs-wt/<slug>/test/run-tests.el" nil t) (gmacs-run-tests))'=
+- [ ] *I1* listener binds loopback only — green
+- [ ] *I2* no content loss across the whole corpus — green
+- [ ] *I3* zero external URLs in shipped assets — green
+- [ ] =gmacs-test-no-leaked-listeners= green
+- [ ] Coverage metric not lowered (or lowering explicitly justified in the PR)
+- [ ] Every row this worktree owns in TESTING.org §7 is green
+- [ ] Byte-compiles with no new warnings:
+      =emacsclient --eval '(byte-compile-file "~/Gmacs-wt/<slug>/gmacs-<file>.el")'=
+- [ ] =check-parens= clean on every changed =.el= file
+
+** Code standards
+
+- [ ] =-*- lexical-binding: t; -*-= on every file
+- [ ] =;;; Commentary:= and =;;; Code:= sections present
+- [ ] =Package-Requires= accurate; *=simple-httpd= is not in it*
+- [ ] Every public symbol is =gmacs-= prefixed and has a docstring
+- [ ] Internal symbols are =gmacs--= prefixed
+- [ ] No =setq= on a user-facing option where =defcustom= belongs
+- [ ] New schema fields documented in DESIGN.org §4, and =schemaVersion=
+      bumped if the change is not backward compatible
+
+** Manual — appearance
+
+Polish cannot be asserted in elisp (TESTING.org §6), so it is checked by eye,
+every time, in an external browser.
+
+- [ ] Opened via =M-x gmacs-start= with no manual configuration
+- [ ] No raw value hardcoded where a design token exists — radii, spacing,
+      type scale and motion all come from the token file
+- [ ] Corners are rounded consistently; nothing has square edges by accident
+- [ ] Spacing is generous; no cramped or colliding elements
+- [ ] Light *and* dark both checked
+- [ ] Narrow window checked — nothing overflows or clips
+- [ ] Long content checked — a buffer of several thousand lines stays responsive
+- [ ] No layout jump when a patch arrives; scroll position and focus survive
+- [ ] Screenshot attached to the PR
+
+** Manual — Beginner mode
+
+*This item recurs for every feature, forever.* It is the first thing that
+quietly stops happening, which is why it is written down.
+
+- [ ] Checked in *Beginner* mode, not only Advanced
+- [ ] Every action in this feature has a plain-English label — no raw command
+      names leaking into Beginner
+- [ ] Tooltips present and sourced from real docstrings
+- [ ] Keybinding shown on each action, so the UI teaches Emacs
+- [ ] Destructive actions confirm before acting
+- [ ] No elisp, no JSON, no stack traces visible in Beginner
+- [ ] A person who has never used Emacs could operate this feature without
+      being told a keybinding
+- [ ] Advanced mode is *additive* — it reveals more, it does not rearrange
+
+** Manual — security
+
+Beyond I1, spot-checked by hand when the feature touches the server, the
+protocol, settings, the session registry or export.
+
+- [ ] =lsof -nP -iTCP -sTCP:LISTEN | grep -i emacs= shows loopback only
+- [ ] Requests with a foreign =Host= header are refused
+- [ ] WebSocket with a foreign =Origin= is refused
+- [ ] A missing or wrong token is refused on both the page load and the
+      WebSocket upgrade
+- [ ] =~/.emacs.d/gmacs/sessions= is =0700=; session files are =0600=
+- [ ] The user's =init.el= is byte-for-byte unchanged after exercising the
+      settings tab: =git diff --no-index= against a copy taken beforehand
+- [ ] No file is served over HTTP from outside the package's own asset
+      directory
+- [ ] The elisp evaluator is unreachable while Beginner mode is active
+
+** Manual — behaviour under load
+
+- [ ] With Emacs deliberately blocked (a long synchronous call), the GUI
+      freezes and then *recovers* — it does not disconnect permanently or
+      corrupt its model
+- [ ] Two browsers open on the same buffer stay in sync
+- [ ] Killing the browser leaves the buffer untouched
+- [ ] =M-x gmacs-stop= removes the listener and the session registry entry
+
+* 4. Teardown — mandatory
+
+This machine already carries roughly twenty stale =~/codehub-wt/*=
+directories and eighteen orphaned worktree registrations elsewhere. Gmacs
+inherits that habit unless teardown is part of the definition of done.
+
+*Teardown is not optional and not deferred.* It happens immediately after the
+merge.
+
+#+begin_src sh
+cd /Volumes/NAS/source/web/Gmacs
+git worktree remove ~/Gmacs-wt/<slug>
+git worktree prune
+git branch -d feat/<name>
+git push origin --delete feat/<name>
+#+end_src
+
+Then verify:
+
+- [ ] =git worktree list= shows no entry for this feature
+- [ ] =ls ~/Gmacs-wt= shows no directory for this feature
+- [ ] =git branch -a= shows the branch gone locally and on =origin=
+- [ ] No =gmacs= listener left running:
+      =lsof -nP -iTCP -sTCP:LISTEN | grep -i emacs=
+- [ ] No stale entries in =~/.emacs.d/gmacs/sessions=
+
+** Periodic audit
+
+Run at the end of every milestone:
+
+#+begin_src sh
+git worktree list --porcelain
+ls -la ~/Gmacs-wt 2>/dev/null
+git branch -vv | grep -v main
+#+end_src
+
+- [ ] Every worktree listed corresponds to a feature actively being worked on
+- [ ] Every branch has either an open PR or an active worktree
+- [ ] Anything else is pruned
+
+* 5. Sign-off
+
+A feature merges when, and only when:
+
+1. Every box above is checked, by the person who actually performed the check.
+2. A reviewer other than the author has confirmed the checklist was performed.
+3. The user has given an explicit go-ahead *for this feature*.
+
+Record in the PR: who verified, when, and the summary string returned by
+=gmacs-run-tests=.
+
+* 6. Release checklist for v1
+
+Run once, before the first public release. Gmacs is a publishable package
+(DESIGN.org §1), so these are commitments to other people.
+
+- [ ] =README.org= — what it is, one-command install, one screenshot
+- [ ] Adapter-authoring guide — the probe registry, the schema, the =html=
+      escape hatch, with a worked example
+- [ ] Schema documented and marked =schemaVersion: 1=, with a stability
+      statement
+- [ ] =Package-Requires= accurate; minimum Emacs version declared and stated
+      honestly as "tested on 31.1 only"
+- [ ] Licence file present
+- [ ] All three invariants green on a clean checkout, from a fresh daemon
+- [ ] Installed from a clean =~/.emacs.d= and started with one command,
+      verified by someone who did not write it
+- [ ] DESIGN.org §12 charts definition approved by the user and implemented as
+      approved
+- [ ] Known limitations published, not buried: single-threaded freezes, GUI
+      layout differs from the Emacs frame, xwidget unsupported, no automated
+      JS tests, loopback only and never remote
