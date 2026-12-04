@@ -53,11 +53,14 @@
 ;;
 ;; - Invocation.  `gmacs-actions-invoke' is the single path from a browser
 ;;   gesture to a command.  It consults `gmacs-server-command-allowed-p',
-;;   runs the command in the buffer's window when it has one, makes one
-;;   gesture one undo step, and never blocks the daemon unboundedly: a
-;;   command that prompts with no Emacs frame on screen to answer in is
-;;   refused at once, and any wait for input is cut off after
-;;   `gmacs--actions-input-timeout' seconds.
+;;   runs the command in the buffer's window when it has one (a window
+;;   command such as scrolling gets a temporary one), carries
+;;   `last-command' from one invocation in a buffer to the next, makes
+;;   one gesture one undo step, and never blocks the daemon unboundedly:
+;;   a command that prompts with no Emacs frame on screen to answer in is
+;;   refused at once, a prompt is cut off after
+;;   `gmacs--actions-input-timeout' seconds, and any run after
+;;   `gmacs--actions-run-timeout'.
 ;;
 ;; Cost.  Walking every active keymap takes several milliseconds and
 ;; resolving a thousand bindings takes tens, while a render happens after
@@ -88,6 +91,11 @@
 (declare-function gmacs-settings-advanced-p "gmacs-settings" ())
 (declare-function org-open-at-point "org" (&optional arg))
 (declare-function org-link-open-from-string "ol" (s &optional arg))
+(declare-function org-link-expand-abbrev "ol" (link))
+(declare-function org-element-context "org-element" (&optional element))
+(declare-function org-element-type "org-element" (element &optional anonymous))
+(declare-function org-element-property "org-element"
+                  (property node &optional dflt force-undefer))
 
 
 ;;;; Constants and state
@@ -127,8 +135,34 @@ keymap such as `global-map' is walked again at most this often.")
 (defconst gmacs--actions-input-timeout 60
   "Seconds a browser-invoked command may wait for input before it is cut off.
 A command waiting on a prompt that is shown in an Emacs frame gets this
-long for the user to answer it there; nothing else on the daemon's single
-thread runs meanwhile, so the wait must be bounded.")
+long, counted from its first prompt, for the user to answer it there;
+nothing else on the daemon's single thread runs meanwhile, so the wait
+must be bounded.  Work that does not prompt is not held to it.")
+
+(defconst gmacs--actions-run-timeout 300
+  "Seconds a browser-invoked command may run in all before it is stopped.
+The outer bound for work that never opens a minibuffer prompt, such as a
+long `accept-process-output' loop or a `read-event' wait, which
+`gmacs--actions-input-timeout' cannot see.")
+
+(defconst gmacs--actions-code-link-types
+  '("elisp" "shell" "eshell" "help" "file+sys")
+  "Org link types that run code or programs when followed.
+`gmacs-follow-link' follows them only in Advanced mode.  file+sys hands
+the file to the system's opener, which runs it when it is a program.")
+
+(defconst gmacs--actions-file-link-types
+  '("file" "file+emacs" "file+sys" "docview" "attachment")
+  "Org link types whose target is a file name, checked for remote hosts.")
+
+(defconst gmacs--actions-window-commands
+  '(recenter recenter-top-bottom recenter-other-window
+    move-to-window-line move-to-window-line-top-bottom
+    scroll-left scroll-right)
+  "Commands that act on the selected window rather than on point alone.
+Besides these, any command with a non-nil `scroll-command' property is
+one.  When no window shows the target buffer they are run in a temporary
+window showing it, so they act on that buffer and not another.")
 
 (defconst gmacs--actions-categories
   '("chat" "outline" "code" "table" "diff" "chart" "generic")
@@ -158,6 +192,25 @@ Each element is a plist (:key KEY :harvest LIST :local LIST :actions VECTOR).")
   "Buffer to (MAJOR-MODE FORCED-EXTRACTOR CATEGORY) from its last extraction.
 FORCED-EXTRACTOR is the buffer's `gmacs-buffer-extractor' at the time.
 Weak on the buffer, so a killed buffer's entry goes with it.")
+
+(defvar gmacs--actions-last-commands (make-hash-table :test 'eq :weakness 'key)
+  "Buffer to (COMMAND TICK UNDO KILL) for its last browser invocation.
+COMMAND is the final `this-command' of the last command
+`gmacs-actions-invoke' ran there, which the next invocation sees as
+`last-command', so commands that continue from their previous run (undo,
+visibility cycling, kill appending) behave as they do from the keyboard.
+TICK is the buffer's `buffer-chars-modified-tick' afterwards, UNDO the
+value of `pending-undo-list' and KILL of `kill-ring'; when any of them
+has changed since, something else happened in between and the entry is
+ignored.  Weak on the buffer.")
+
+(defvar gmacs--actions-invoking nil
+  "Non-nil while `gmacs-actions-invoke' runs a command.
+Its value is the catch tag the prompt guard throws to.")
+
+(defvar gmacs--actions-prompt-timer nil
+  "The timer bounding the current invocation's wait for an answer, or nil.
+Armed by `gmacs--actions-prompt-guard' at the first prompt.")
 
 (defvar gmacs--actions-label-cache (make-hash-table :test 'eq)
   "Command symbol to the label humanised from its name.
@@ -1179,13 +1232,14 @@ directly.  Fails closed: a signal is a denial."
   (condition-case err
       (if (fboundp 'gmacs-server-command-allowed-p)
           (and (gmacs-server-command-allowed-p command args) t)
-        (let ((allowed t))
-          (dolist (function (and (boundp 'gmacs-command-filter-functions)
-                                 (listp gmacs-command-filter-functions)
-                                 gmacs-command-filter-functions))
-            (when (and allowed (not (eq function t)))
-              (setq allowed (and (funcall function command args) t))))
-          allowed))
+        ;; `run-hook-with-args-until-failure' accepts every legal hook
+        ;; value: nil, a single function, a list, and t standing for the
+        ;; global value.  Any other value makes it signal, which the
+        ;; handler below turns into a denial.
+        (or (not (boundp 'gmacs-command-filter-functions))
+            (and (run-hook-with-args-until-failure
+                  'gmacs-command-filter-functions command args)
+                 t)))
     (error
      (gmacs-log 'warn "The command filter signalled for %s, denying it: %s"
                 command (error-message-string err))
@@ -1201,18 +1255,34 @@ The daemon's own initial frame, on the `initial_terminal', never is."
                      (error "initial_terminal"))
                    "initial_terminal"))))
 
-(defun gmacs--actions-refuse-unanswerable-prompt ()
-  "Abort a browser-invoked command's prompt when nobody can see it.
-Run from `minibuffer-setup-hook' while `gmacs-actions-invoke' is running a
-command.  Without it a prompt on a daemon with no frame on screen would
-wait forever and wedge every client."
-  (unless (gmacs--actions-frame-usable-p (selected-frame))
-    (throw 'gmacs--actions-prompt 'unanswerable)))
+(defun gmacs--actions-prompt-expired (tag)
+  "End the invocation whose catch TAG is given: its prompt went unanswered.
+Run from the timer `gmacs--actions-prompt-guard' arms.  Throws only while
+an invocation with that TAG is running, so the timer never signals."
+  (when (and gmacs--actions-invoking (eq gmacs--actions-invoking tag))
+    (throw tag 'timeout)))
+
+(defun gmacs--actions-prompt-guard ()
+  "Bound a browser-invoked command's minibuffer prompt.
+On `minibuffer-setup-hook' globally, and inert unless
+`gmacs--actions-invoking' is set.  A prompt with no Emacs frame on
+screen to answer it in is refused at once; otherwise the first prompt
+arms a `gmacs--actions-input-timeout' second timer.  Without this a
+prompt on a daemon would wait forever and wedge every client."
+  (let ((tag gmacs--actions-invoking))
+    (when tag
+      (if (not (gmacs--actions-frame-usable-p (selected-frame)))
+          (throw tag 'unanswerable)
+        (unless gmacs--actions-prompt-timer
+          (setq gmacs--actions-prompt-timer
+                (run-with-timer gmacs--actions-input-timeout nil
+                                #'gmacs--actions-prompt-expired tag)))))))
 
 (defun gmacs--actions-failure (code message detail)
-  "Return the `:error' result with CODE, MESSAGE and DETAIL, and log it."
+  "Return the `:error' result with CODE, MESSAGE and DETAIL, and log it.
+A nil DETAIL becomes `:null', as API.org section 3.3 requires."
   (gmacs-log 'info "Invocation refused (%s): %s" code message)
-  (list :error (list :code code :message message :detail detail)))
+  (list :error (list :code code :message message :detail (or detail :null))))
 
 (defun gmacs--actions-normalise-args (args)
   "Return ARGS as a list of plain values, or the symbol `invalid'.
@@ -1230,35 +1300,80 @@ ARGS may be nil, a list or a vector; JSON null and false become nil."
   (or (get-buffer-window buffer)
       (get-buffer-window buffer 'visible)))
 
+(defun gmacs--actions-last-command (buffer)
+  "Return the command BUFFER's previous browser invocation ran, or nil.
+Nil as well when the buffer, the undo chain or the kill ring changed
+since, since then that command is no longer the one just before."
+  (let ((entry (gethash buffer gmacs--actions-last-commands)))
+    (and entry
+         (eql (nth 1 entry) (buffer-chars-modified-tick buffer))
+         (eq (nth 2 entry) pending-undo-list)
+         (eq (nth 3 entry) kill-ring)
+         (car entry))))
+
+(defun gmacs--actions-remember-command (buffer command)
+  "Record COMMAND as BUFFER's last browser-invoked command; nil forgets it."
+  (if (and command (buffer-live-p buffer))
+      (puthash buffer
+               (list command (buffer-chars-modified-tick buffer)
+                     pending-undo-list kill-ring)
+               gmacs--actions-last-commands)
+    (remhash buffer gmacs--actions-last-commands)))
+
+(defun gmacs--actions-apply (command args)
+  "Call COMMAND with ARGS, or interactively when ARGS is nil.
+Return (:ok VALUE), or the symbol `escaped' when COMMAND threw to
+`top-level' or `exit' -- `top-level', `exit-minibuffer' and the like --
+which would otherwise unwind past `gmacs-actions-invoke' and its caller
+without a reply."
+  (let ((escaped t) (value nil))
+    (catch 'exit
+      (catch 'top-level
+        (setq value (if args (apply command args) (call-interactively command)))
+        (setq escaped nil)))
+    (if escaped 'escaped (list :ok value))))
+
 (defun gmacs--actions-call (command args label)
   "Run COMMAND with ARGS in the current buffer, at point.
 LABEL names the gesture in messages.  Return (:ok VALUE) or an `:error'
-result for a signal, a quit, an unanswerable prompt or a wait cut off by
-the timeout."
-  (let ((outcome nil))
+result for a signal, a quit, a throw out of the command, an unanswerable
+prompt, a prompt left unanswered for `gmacs--actions-input-timeout'
+seconds, or a run longer than `gmacs--actions-run-timeout' seconds.
+`last-command' is the command this buffer's previous invocation ran,
+when nothing has happened in the buffer since."
+  (let* ((buffer (current-buffer))
+         (tag (list 'gmacs--actions-prompt))
+         (previous (gmacs--actions-last-command buffer))
+         (final nil)
+         (outcome nil))
     (undo-boundary)
     (setq outcome
-          (catch 'gmacs--actions-prompt
-            (condition-case err
-                (let ((minibuffer-setup-hook
-                       (cons #'gmacs--actions-refuse-unanswerable-prompt
-                             minibuffer-setup-hook))
-                      (this-command command)
-                      (real-this-command command))
-                  (with-timeout (gmacs--actions-input-timeout
-                                 (throw 'gmacs--actions-prompt 'timeout))
-                    (list :ok (if args
-                                  (apply command args)
-                                (call-interactively command)))))
-              ((error quit)
-               (gmacs--actions-failure
-                "command-failed"
-                (if (eq (car err) 'quit)
-                    (format "%s was cancelled." label)
-                  (format "%s did not complete: %s" label
-                          (error-message-string err)))
-                (symbol-name command))))))
-    (undo-boundary)
+          (catch tag
+            (let ((gmacs--actions-invoking tag)
+                  (gmacs--actions-prompt-timer nil))
+              (unwind-protect
+                  (condition-case err
+                      (let ((this-command command)
+                            (real-this-command command)
+                            (last-command previous)
+                            (real-last-command previous))
+                        (prog1 (with-timeout (gmacs--actions-run-timeout 'overrun)
+                                 (gmacs--actions-apply command args))
+                          (setq final this-command)))
+                    ((error quit)
+                     (gmacs--actions-failure
+                      "command-failed"
+                      (if (eq (car err) 'quit)
+                          (format "%s was cancelled." label)
+                        (format "%s did not complete: %s" label
+                                (error-message-string err)))
+                      (symbol-name command))))
+                (when (timerp gmacs--actions-prompt-timer)
+                  (cancel-timer gmacs--actions-prompt-timer))))))
+    (when (buffer-live-p buffer)
+      (with-current-buffer buffer (undo-boundary)))
+    (gmacs--actions-remember-command
+     buffer (and (eq (car-safe outcome) :ok) final (symbolp final) final))
     (pcase outcome
       ('unanswerable
        (gmacs--actions-failure
@@ -1271,7 +1386,56 @@ the timeout."
         "command-failed"
         (format "%s waited too long for an answer and was stopped." label)
         (symbol-name command)))
+      ('overrun
+       (gmacs--actions-failure
+        "command-failed"
+        (format "%s ran for more than %s and was stopped." label
+                (if (< gmacs--actions-run-timeout 120)
+                    (format "%d seconds" gmacs--actions-run-timeout)
+                  (format "%d minutes" (/ gmacs--actions-run-timeout 60))))
+        (symbol-name command)))
+      ('escaped
+       (gmacs--actions-failure
+        "command-failed"
+        (format "%s was cancelled." label)
+        (symbol-name command)))
       (_ outcome))))
+
+(defun gmacs--actions-window-command-p (command)
+  "Return non-nil when COMMAND acts on the selected window, not just point."
+  (or (memq command gmacs--actions-window-commands)
+      (get command 'scroll-command)))
+
+(defun gmacs--actions-call-in-window (command args label)
+  "Run COMMAND like `gmacs--actions-call', in a temporary window.
+The current buffer is shown in the selected window for the duration of
+the call, starting at the line point is on, and the window configuration
+is restored afterwards; the point COMMAND leaves in that window becomes
+the buffer's point.  No screen position survives between calls, so
+scrolling keeps point's position in the window, as
+`scroll-preserve-screen-position' does: one Page Down then moves point
+by one window's height."
+  (let ((buffer (current-buffer))
+        (pos (point))
+        (window (selected-window))
+        (result nil)
+        (end nil))
+    (if (or (window-minibuffer-p window) (window-dedicated-p window))
+        (gmacs--actions-call command args label)
+      (save-window-excursion
+        (set-window-buffer window buffer)
+        (set-window-start window (save-excursion (goto-char pos)
+                                                 (line-beginning-position)))
+        (set-window-point window pos)
+        (with-selected-window window
+          (setq result (let ((scroll-preserve-screen-position
+                              (or scroll-preserve-screen-position t)))
+                         (gmacs--actions-call command args label)))
+          (when (eq (window-buffer window) buffer)
+            (setq end (window-point window)))))
+      (when (and end (buffer-live-p buffer))
+        (with-current-buffer buffer (goto-char end)))
+      result)))
 
 (defun gmacs--actions-remapped (command)
   "Return the command a key bound to COMMAND would run here.
@@ -1282,26 +1446,50 @@ active keymaps replaces it with another command."
         target
       command)))
 
-(defun gmacs--actions-run (command args pos)
+(defun gmacs--actions-advanced-p ()
+  "Return non-nil when Gmacs is in Advanced mode."
+  (and (fboundp 'gmacs-settings-advanced-p)
+       (condition-case nil (gmacs-settings-advanced-p) (error nil))))
+
+(defun gmacs--actions-advanced-refusal (command args)
+  "Return why COMMAND with ARGS needs Advanced mode here, or nil.
+Called at the invocation's position in the target buffer.  Only
+`gmacs-follow-link' is gated this way: a link that runs code or reaches
+another machine."
+  (and (eq command 'gmacs-follow-link)
+       (= (length args) 1)
+       (stringp (car args))
+       (not (gmacs--actions-advanced-p))
+       (gmacs--actions-link-refusal (car args))))
+
+(defun gmacs--actions-run (command args pos windowed)
   "Move to POS, consult the command filter, and run COMMAND with ARGS.
-Called with the target buffer current.  An interactive call (ARGS nil)
-follows a `remap' of COMMAND, as its key would; both COMMAND and the
-command it is remapped to must pass the filter.  A denied command leaves
-point where it was."
-  (let ((origin (point))
-        (target (gmacs--actions-clamp pos))
-        (label (gmacs--actions-label command)))
-    (when target (goto-char target))
-    (let ((effective (if args command (gmacs--actions-remapped command))))
-      (if (and (gmacs--actions-command-allowed-p command args)
-               (or (eq effective command)
-                   (gmacs--actions-command-allowed-p effective args)))
-          (gmacs--actions-call effective args label)
-        (goto-char origin)
-        (gmacs--actions-failure
-         "command-denied"
-         (format "%s is not allowed from the Gmacs interface." label)
-         (symbol-name command))))))
+Called with the target buffer current, in a window showing it when
+WINDOWED.  An interactive call (ARGS nil) follows a `remap' of COMMAND,
+as its key would; both COMMAND and the command it is remapped to must
+pass the filter.  A command refused by the filter or needing Advanced
+mode leaves point where it was."
+  (let* ((origin (point))
+         (target (gmacs--actions-clamp pos))
+         (label (gmacs--actions-label command))
+         (effective (progn (when target (goto-char target))
+                           (if args command (gmacs--actions-remapped command))))
+         (refusal nil))
+    (cond
+     ((not (and (gmacs--actions-command-allowed-p command args)
+                (or (eq effective command)
+                    (gmacs--actions-command-allowed-p effective args))))
+      (goto-char origin)
+      (gmacs--actions-failure
+       "command-denied"
+       (format "%s is not allowed from the Gmacs interface." label)
+       (symbol-name command)))
+     ((setq refusal (gmacs--actions-advanced-refusal effective args))
+      (goto-char origin)
+      (gmacs--actions-failure "advanced-only" refusal (symbol-name command)))
+     ((and (not windowed) (gmacs--actions-window-command-p effective))
+      (gmacs--actions-call-in-window effective args label))
+     (t (gmacs--actions-call effective args label)))))
 
 (defun gmacs--actions-invoke (buffer command args pos)
   "Validate and run COMMAND for `gmacs-actions-invoke'.
@@ -1323,8 +1511,10 @@ BUFFER, COMMAND, ARGS and POS are as for that function."
                (if (or (stringp command) (symbolp command)) command "that"))
        (and (or (stringp command) (symbolp command)) (format "%s" command))))
      ((eq arglist 'invalid)
+      ;; The command never ran, so this is not "command-failed"; a
+      ;; malformed request falls under "internal" (API.org section 9.4).
       (gmacs--actions-failure
-       "command-failed"
+       "internal"
        (format "%s was sent arguments Gmacs could not read."
                (gmacs--actions-label symbol))
        (symbol-name symbol)))
@@ -1332,9 +1522,9 @@ BUFFER, COMMAND, ARGS and POS are as for that function."
       (let ((window (gmacs--actions-window-for buf)))
         (if (window-live-p window)
             (with-selected-window window
-              (gmacs--actions-run symbol arglist pos))
+              (gmacs--actions-run symbol arglist pos t))
           (with-current-buffer buf
-            (gmacs--actions-run symbol arglist pos))))))))
+            (gmacs--actions-run symbol arglist pos nil))))))))
 
 (defun gmacs-actions-invoke (buffer command args pos)
   "Run COMMAND in BUFFER on behalf of the browser.
@@ -1350,10 +1540,19 @@ integer, `gmacs-server-command-allowed-p' is consulted with COMMAND and
 ARGS (a denial puts point back and runs nothing), and COMMAND is called
 interactively with `call-interactively' when ARGS is empty, following
 any `remap' of it in BUFFER as its key would, otherwise with `apply'.
-Undo boundaries before and after make one gesture one undo step.  A
-signal or quit inside COMMAND becomes \"command-failed\"; so does a
-prompt when no Emacs frame is on screen to answer it in, and any wait
-for input longer than `gmacs--actions-input-timeout' seconds."
+A command that acts on the selected window, such as scrolling, runs in
+a temporary window showing BUFFER when no window shows it.
+`last-command' is the command BUFFER's previous invocation ran, unless
+the buffer, the undo chain or the kill ring changed since, so repeated
+clicks of Undo or of a cycling command continue as repeated keys do.
+Undo boundaries before and after make one gesture one undo step.
+
+A signal, quit or throw to `top-level' inside COMMAND becomes
+\"command-failed\"; so does a prompt when no Emacs frame is on screen to
+answer it in, a prompt left unanswered for `gmacs--actions-input-timeout'
+seconds, and a run longer than `gmacs--actions-run-timeout' seconds.
+Following a link that runs code or names a remote file outside Advanced
+mode is \"advanced-only\"; malformed ARGS are \"internal\"."
   (let ((result (gmacs-safely (format "invoking %s" command)
                   (gmacs--actions-invoke buffer command args pos))))
     (if (gmacs-result-ok-p result)
@@ -1363,9 +1562,121 @@ for input longer than `gmacs--actions-input-timeout' seconds."
 
 ;;;; Following links
 
-(defun gmacs--actions-code-link-p (link)
-  "Return non-nil when LINK is an Org link that runs code when followed."
-  (string-match-p "\\`\\(?:\\[\\[\\)?\\(?:elisp\\|shell\\|help\\):" link))
+(defun gmacs--actions-link-target (link)
+  "Return LINK without Org brackets, description or surrounding blanks."
+  (let ((text (string-trim link)))
+    (if (string-match "\\`\\[\\[\\(\\(?:.\\|\n\\)*?\\)\\(?:\\]\\[\\|\\]\\]\\)" text)
+        (string-trim (match-string 1 text))
+      text)))
+
+(defun gmacs--actions-link-parts (link)
+  "Return (TYPE . PATH) for LINK.
+TYPE is the downcased Org link type or URL scheme, or nil when LINK has
+none, as a plain file name has none; PATH is the rest."
+  (let ((target (gmacs--actions-link-target link)))
+    (if (string-match "\\`\\([[:alpha:]][[:alnum:]+.-]*\\):\\(\\(?:.\\|\n\\)*\\)\\'"
+                      target)
+        (cons (downcase (match-string 1 target)) (match-string 2 target))
+      (cons nil target))))
+
+(defun gmacs--actions-link-files (type path)
+  "Return the file names a link of TYPE to PATH may visit, or nil.
+Both PATH as written and PATH without an Org search option (::...) are
+returned, since a TRAMP name such as /sudo::/etc contains \"::\" too."
+  (let ((file (cond ((member type gmacs--actions-file-link-types)
+                     (let ((name (if (string-prefix-p "//" path)
+                                     (substring path 2)
+                                   path)))
+                       (if (equal type "file") (url-unhex-string name) name)))
+                    ((and (null type) (file-name-absolute-p path)) path))))
+    (and file
+         (delete-dups (list file (replace-regexp-in-string "::.*\\'" "" file))))))
+
+(defun gmacs--actions-remote-file-p (file)
+  "Return non-nil when FILE names a file on another machine.
+A file on the machine the current buffer's own `default-directory' is
+on does not count: that connection is already open.  Only the name is
+examined, no connection is made; when even that fails, FILE counts as
+remote."
+  (condition-case nil
+      (let ((remote (or (file-remote-p file)
+                        (and (not (file-name-absolute-p file))
+                             (file-remote-p default-directory)))))
+        (and remote (not (equal remote (file-remote-p default-directory)))))
+    (error t)))
+
+(defun gmacs--actions-link-danger-1 (link)
+  "Return why LINK itself needs Advanced mode, or nil."
+  (pcase-let ((`(,type . ,path) (gmacs--actions-link-parts link)))
+    (cond
+     ((member type gmacs--actions-code-link-types)
+      "Links that run code can only be followed in Advanced mode.")
+     ((seq-some #'gmacs--actions-remote-file-p
+                (gmacs--actions-link-files type path))
+      "Links to files on other machines can only be followed in Advanced mode."))))
+
+(defun gmacs--actions-link-danger (link)
+  "Return why following LINK needs Advanced mode, or nil.
+An Org link abbreviation (`org-link-abbrev-alist') is checked as written
+and as expanded."
+  (or (gmacs--actions-link-danger-1 link)
+      (and (fboundp 'org-link-expand-abbrev)
+           (let ((expanded (condition-case nil
+                               (org-link-expand-abbrev
+                                (gmacs--actions-link-target link))
+                             (error nil))))
+             (cond ((not (stringp expanded))
+                    "That link could not be read.")
+                   ((not (equal expanded (gmacs--actions-link-target link)))
+                    (gmacs--actions-link-danger-1 expanded)))))))
+
+(defun gmacs--actions-button-target (button)
+  "Return the link BUTTON leads to, as a string, or nil when it has none."
+  (let ((url (button-get button 'shr-url))
+        (data (button-get button 'button-data)))
+    (cond ((stringp url) url)
+          ((stringp data) data))))
+
+(defun gmacs--actions-org-link-here ()
+  "Return the raw target of the Org link at point, or nil."
+  (and (derived-mode-p 'org-mode)
+       (fboundp 'org-element-context)
+       (fboundp 'org-element-type)
+       (fboundp 'org-element-property)
+       (let ((context (condition-case nil (org-element-context) (error nil))))
+         (and (eq (org-element-type context) 'link)
+              (let ((raw (org-element-property :raw-link context)))
+                (and (stringp raw) raw))))))
+
+(defun gmacs--actions-link-here (link)
+  "Return what at point following LINK should act on, or nil.
+The value is (button . TARGET) for a button whose target is LINK or
+which has no link target, (org . RAW) for an Org link at point whose
+target is LINK, and nil when LINK should be opened itself.  Whatever is
+at point is used only when it leads where LINK does, so the browser's
+LINK always names what is opened."
+  (let ((key (gmacs--actions-link-target link))
+        (button (button-at (point)))
+        (raw nil))
+    (cond
+     (button
+      (let ((target (gmacs--actions-button-target button)))
+        (and (or (null target)
+                 (equal (gmacs--actions-link-target target) key))
+             (cons 'button target))))
+     ((and (setq raw (gmacs--actions-org-link-here))
+           (fboundp 'org-open-at-point)
+           (equal (gmacs--actions-link-target raw) key))
+      (cons 'org raw)))))
+
+(defun gmacs--actions-link-refusal (link)
+  "Return why following LINK here needs Advanced mode, or nil.
+Checks LINK and whatever at point `gmacs-follow-link' would act on
+instead.  Does not consult the mode itself."
+  (or (gmacs--actions-link-danger link)
+      (let ((here (gmacs--actions-link-here link)))
+        (and (stringp (cdr here))
+             (gmacs--actions-link-danger (cdr here))))))
 
 (defun gmacs--actions-open-file (path)
   "Visit PATH and show it, returning its buffer."
@@ -1378,44 +1689,50 @@ for input longer than `gmacs--actions-input-timeout' seconds."
 The browser's `.gmacs-span--link' gesture invokes this command with the
 span's :link as its argument and its position as the invocation's pos
 \(API.org section 8.8), so point is already on the clicked text.  A
-button there is pushed; an Org link there is opened by Org; otherwise
-LINK itself is opened: a web or mail address with `browse-url', a file
-path or file: URL by visiting the file, anything else as an Org link
-when Org is loaded.  Org links that run code (elisp:, shell:) are
-refused unless Gmacs is in Advanced mode."
+button there that leads to LINK is pushed and an Org link there to LINK
+is opened by Org; otherwise LINK itself is opened: a web or mail address
+with `browse-url', a file path or file: URL by visiting the file,
+anything else as an Org link when Org is loaded.  Links that run code
+\(elisp:, shell:, eshell:, help: and file+sys:) and links to files on
+another machine are refused unless Gmacs is in Advanced mode."
   (interactive (list (read-string "Link: ")))
   (unless (and (stringp link)
                (not (string-empty-p (string-trim link)))
                (<= (length link) gmacs--actions-link-max))
     (user-error "That link is empty or too long to follow"))
   (let ((link (string-trim (substring-no-properties link))))
-    (when (and (gmacs--actions-code-link-p link)
-               (not (and (fboundp 'gmacs-settings-advanced-p)
-                         (gmacs-settings-advanced-p))))
-      (user-error "Links that run code can only be followed in Advanced mode"))
-    (cond
-     ((button-at (point))
-      (push-button (point)))
-     ((and (derived-mode-p 'org-mode) (fboundp 'org-open-at-point)
-           (memq 'org-link (ensure-list (get-char-property (point) 'face))))
-      (org-open-at-point))
-     ((string-match-p "\\`\\(?:https?\\|ftp\\)://\\|\\`mailto:" link)
-      (browse-url link))
-     ((string-match "\\`file:\\(?://\\)?\\(.+\\)" link)
-      (gmacs--actions-open-file (url-unhex-string (match-string 1 link))))
-     ((and (file-name-absolute-p link) (file-exists-p link))
-      (gmacs--actions-open-file link))
-     ((fboundp 'org-link-open-from-string)
-      (org-link-open-from-string (if (string-prefix-p "[[" link)
-                                     link
-                                   (concat "[[" link "]]"))))
-     (t (user-error "Gmacs does not know how to open %s" link)))))
+    (unless (gmacs--actions-advanced-p)
+      (let ((refusal (gmacs--actions-link-refusal link)))
+        (when refusal (user-error "%s" refusal))))
+    (let ((here (gmacs--actions-link-here link)))
+      (cond
+       ((eq (car here) 'button)
+        (push-button (point)))
+       ((eq (car here) 'org)
+        (org-open-at-point))
+       ((string-match-p "\\`\\(?:https?\\|ftp\\)://\\|\\`mailto:" link)
+        (browse-url link))
+       ((string-match "\\`file:\\(?://\\)?\\(.+\\)" link)
+        (gmacs--actions-open-file (url-unhex-string (match-string 1 link))))
+       ((and (file-name-absolute-p link) (file-exists-p link))
+        (gmacs--actions-open-file link))
+       ((fboundp 'org-link-open-from-string)
+        (org-link-open-from-string (if (string-prefix-p "[[" link)
+                                       link
+                                     (concat "[[" link "]]"))))
+       (t (user-error "Gmacs does not know how to open %s" link))))))
 
 
 ;;;; Registration
 
 (dolist (entry gmacs--actions-default-curation)
   (gmacs-actions-register-curated (car entry) (cdr entry)))
+
+;; Inert unless `gmacs--actions-invoking' is set.  Installed globally,
+;; not let-bound around each invocation: a let-binding would discard any
+;; change the invoked command itself makes to the hook, as a minor mode
+;; that adds to it does.
+(add-hook 'minibuffer-setup-hook #'gmacs--actions-prompt-guard)
 
 ;; See `gmacs--actions-record-extraction' for why this advice exists.
 (when (fboundp 'gmacs-extraction)
@@ -1427,6 +1744,7 @@ refused unless Gmacs is in Advanced mode."
 Called by `unload-feature'.  Returns nil so the standard unloading
 proceeds."
   (advice-remove 'gmacs-extraction #'gmacs--actions-record-extraction)
+  (remove-hook 'minibuffer-setup-hook #'gmacs--actions-prompt-guard)
   nil)
 
 (provide 'gmacs-actions)
