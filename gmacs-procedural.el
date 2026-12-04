@@ -74,11 +74,22 @@
 (defconst gmacs--procedural-name 'gmacs-extractor-procedural
   "The registered name of the procedural extractor.")
 
-(defconst gmacs--procedural-imenu-max-buffer-size 4000000
+(defconst gmacs--procedural-imenu-max-buffer-size 250000
   "Largest buffer, in characters, for which imenu is asked to rescan.
-Above this size only an index imenu itself already holds is used.  The
-timeout bounds a well-behaved index function; this bounds one that never
-yields to timers.")
+Above this size only an index imenu itself already holds is used, and
+otherwise step 3 declines and step 4 reads the region's outline
+headings.  `with-timeout' only fires when the index function yields,
+and Org's and Lisp's never do: measured, they index about 400,000
+characters a second, so this keeps one cold rescan near half a second.")
+
+(defconst gmacs--procedural-imenu-backoff-factor 60
+  "Multiplier from a slow rescan's duration to the wait before the next.
+A rescan that ran past `gmacs-imenu-timeout' marks its buffer slow; until
+this many times that rescan's duration has passed, edits do not trigger
+another and the last index is served instead.")
+
+(defconst gmacs--procedural-imenu-backoff-range '(30.0 . 600.0)
+  "The (MIN . MAX) seconds a slow buffer waits between imenu rescans.")
 
 (defconst gmacs--procedural-shape-max-lines 4000
   "Most lines `gmacs-procedural-detect-shape' examines.")
@@ -360,6 +371,10 @@ account for the whole range."
     (nreverse nodes)))
 
 ;;;; Outlines: headings into nested sections
+;;
+;; A heading is (POS . LEVEL), or (POS LEVEL . NAME) when the mode named
+;; it (an imenu entry's name).  `gmacs--procedural-heading-level' and
+;; `gmacs--procedural-heading-name' read either shape.
 
 (defconst gmacs--procedural-heading-marker-regexp
   "\\`[ \t]*[^[:alnum:] \t\n]+[ \t]+[^ \t\n]"
@@ -368,25 +383,84 @@ Org's stars, the \"=\" or \"#\" of other outline syntaxes, a comment
 leader or a shell prompt: punctuation only, then whitespace, then the
 heading's words.  Its match end, less one, is where the title starts.")
 
-(defun gmacs--procedural-heading-parts (bol end)
-  "Return (TITLE-START . TITLE) for the heading line at BOL, clipped to END.
-TITLE is the heading's words with the leading markers removed, so an
-Org heading \"* Results\" is titled \"Results\" exactly as Org's own
-index names it.  TITLE-START is where TITLE begins.  The markers from
-BOL to TITLE-START are not dropped: `gmacs--procedural-outline-view'
-emits them as a line node immediately before the section, which keeps
-them ahead of the title in document order, so the text still accounts
-for every character.  A line that is nothing but markers keeps its
-markers as its title."
+(defconst gmacs--procedural-heading-tags-regexp
+  "[ \t]+\\(?::[[:alnum:]_@#%]+\\)+:[ \t]*\\'"
+  "Regexp matching Org tags, such as \" :work:urgent:\", ending a heading.")
+
+(defun gmacs--procedural-heading-level (heading)
+  "Return the level of HEADING, a (POS . LEVEL) or (POS LEVEL . NAME)."
+  (let ((rest (cdr heading)))
+    (if (consp rest) (car rest) rest)))
+
+(defun gmacs--procedural-heading-name (heading)
+  "Return the name of HEADING, a (POS LEVEL . NAME), or nil."
+  (let ((rest (cdr heading)))
+    (and (consp rest) (stringp (cdr rest)) (cdr rest))))
+
+(defun gmacs--procedural-heading-name-bounds (name bol eol)
+  "Return (START . END) of NAME's first occurrence from BOL to EOL, or nil.
+When NAME begins or ends with a symbol character the match must not
+continue a longer symbol, so an index entry \"def\" is not found inside
+\"defun\"."
+  (when (and (stringp name) (not (string-empty-p name)))
+    (save-excursion
+      (goto-char bol)
+      (let* ((case-fold-search nil)
+             (symbolish (lambda (char)
+                          (memq (char-syntax char) '(?w ?_))))
+             (regexp (concat (if (funcall symbolish (aref name 0)) "\\_<" "")
+                             (regexp-quote name)
+                             (if (funcall symbolish (aref name (1- (length name))))
+                                 "\\_>" ""))))
+        (and (condition-case nil (re-search-forward regexp eol t) (error nil))
+             (cons (match-beginning 0) (match-end 0)))))))
+
+(defun gmacs--procedural-heading-parts (bol end &optional name)
+  "Return (TITLE-START TITLE-END TITLE) for the heading line at BOL.
+The line is clipped to END.  TITLE is the buffer text from TITLE-START
+to TITLE-END, with no blank at either edge.
+
+When NAME, the heading's imenu name, occurs on the line, TITLE is that
+occurrence: a Lisp definition is titled by its symbol and an Org
+heading by its text without TODO keyword, priority or tags, exactly as
+the mode's own index names it.  Otherwise TITLE runs from after the
+leading markers (Org's stars, \"#\", \"=\") to the end of the line, less
+any Org tags.
+
+Nothing is dropped: `gmacs--procedural-outline-view' emits the text
+from BOL to TITLE-START as a line node immediately before the section,
+and the text from TITLE-END to the end of the line opens the section's
+body, so the view still accounts for every character in document
+order.  A line that is nothing but markers keeps its markers as its
+title."
   (save-excursion
     (goto-char bol)
     (let* ((eol (max bol (min end (pos-eol))))
+           (named (gmacs--procedural-heading-name-bounds name bol eol))
            (text (buffer-substring-no-properties bol eol))
-           (offset (if (string-match gmacs--procedural-heading-marker-regexp text)
+           (offset (if (string-match gmacs--procedural-heading-marker-regexp
+                                     text)
                        (1- (match-end 0))
                      (progn (string-match "\\`[ \t]*" text) (match-end 0))))
            (start (+ bol offset)))
-      (cons start (string-trim (buffer-substring-no-properties start eol))))))
+      (if named
+          ;; A name that itself carries the markers, as the generic imenu
+          ;; expressions' "* Introduction" does, is titled after them.
+          (let ((title-start (if (< start (cdr named))
+                                 (max start (car named))
+                               (car named))))
+            (list title-start (cdr named)
+                  (buffer-substring-no-properties title-start (cdr named))))
+        (let* ((rest (substring text offset))
+               (stop (if (and (string-match gmacs--procedural-heading-tags-regexp
+                                            rest)
+                              (> (match-beginning 0) 0))
+                         (+ start (match-beginning 0))
+                       eol)))
+          (goto-char stop)
+          (skip-chars-backward " \t\r" start)
+          (setq stop (point))
+          (list start stop (buffer-substring-no-properties start stop)))))))
 
 (defun gmacs--procedural-collapsed-p (eol)
   "Return non-nil when the body after a heading ending at EOL is hidden."
@@ -394,17 +468,19 @@ markers as its title."
        (condition-case nil (invisible-p eol) (error nil))))
 
 (defun gmacs--procedural-normalize-headings (headings beg end)
-  "Return HEADINGS as sorted, de-duplicated (BOL . LEVEL) within BEG..END.
-HEADINGS is a list of (POS . LEVEL).  Each position is moved to the
-start of its line; a heading whose line starts before BEG, or at or
-after END, or whose text is blank, is dropped.  When two headings share
-a line the shallower level wins."
+  "Return HEADINGS as sorted, de-duplicated (BOL LEVEL . NAME) in BEG..END.
+HEADINGS is a list of (POS . LEVEL) or (POS LEVEL . NAME).  Each
+position is moved to the start of its line; a heading whose line starts
+before BEG, or at or after END, or whose text is blank, is dropped.
+When two headings share a line the shallower level wins, and the first
+name given for the line is kept."
   (let ((table (make-hash-table :test 'eql))
         (result nil))
     (save-excursion
       (dolist (heading headings)
         (let ((pos (car heading))
-              (level (cdr heading)))
+              (level (gmacs--procedural-heading-level heading))
+              (name (gmacs--procedural-heading-name heading)))
           (when (and (integerp pos) (>= pos (point-min)) (<= pos (point-max)))
             (goto-char pos)
             (let ((bol (pos-bol)))
@@ -413,8 +489,10 @@ a line the shallower level wins."
                                bol (min end (pos-eol)))))
                 (let ((lvl (if (and (integerp level) (> level 0)) level 1))
                       (old (gethash bol table)))
-                  (puthash bol (if old (min old lvl) lvl) table))))))))
-    (maphash (lambda (bol level) (push (cons bol level) result)) table)
+                  (puthash bol (cons (if old (min (car old) lvl) lvl)
+                                     (or (cdr old) name))
+                           table))))))))
+    (maphash (lambda (bol entry) (push (cons bol entry) result)) table)
     (sort result (lambda (a b) (< (car a) (car b))))))
 
 (defun gmacs--procedural-body (beg end parent-id code)
@@ -434,14 +512,16 @@ split into paragraphs, lines and fenced blocks by
 
 (defun gmacs--procedural-outline-view (beg end headings &optional code)
   "Return a document node for BEG to END organised under HEADINGS.
-HEADINGS is a list of (POS . LEVEL).  Text before the first heading
-stays at document level; each heading opens a section holding the body
-up to the next heading, and deeper headings nest inside shallower ones.
+HEADINGS is a list of (POS . LEVEL) or (POS LEVEL . NAME).  Text
+before the first heading stays at document level; each heading opens a
+section holding the body up to the next heading, and deeper headings
+nest inside shallower ones.
 
-A section's title is its heading's words (see
-`gmacs--procedural-heading-parts'); the heading's leading markers, when
-there are any, become a line node placed just before the section, and
-the rest of the heading line after the title opens the body.  Titles,
+A section's title is its heading's name or words (see
+`gmacs--procedural-heading-parts'); the text before the title, when
+there is any, becomes a line node placed just before the section, and
+the rest of the heading line after the title (Org tags, a Lisp
+arglist) opens the body.  Titles,
 markers and bodies together therefore account for every character, in
 document order.  CODE, when non-nil, makes every body a code node in
 that language (see `gmacs--procedural-body')."
@@ -469,14 +549,15 @@ that language (see `gmacs--procedural-body')."
       (while marks
         (let* ((mark (pop marks))
                (bol (car mark))
-               (level (cdr mark))
+               (level (gmacs--procedural-heading-level mark))
                (eol (save-excursion (goto-char bol)
                                     (min end (pos-eol))))
                (next (if marks (car (car marks)) end))
-               (parts (gmacs--procedural-heading-parts bol end))
-               (title-start (car parts))
-               (title (cdr parts))
-               (title-end (+ title-start (length title))))
+               (parts (gmacs--procedural-heading-parts
+                       bol end (gmacs--procedural-heading-name mark)))
+               (title-start (nth 0 parts))
+               (title-end (nth 1 parts))
+               (title (nth 2 parts)))
           (pop-until level)
           (let* ((parent (car stack))
                  (id (gmacs-make-id (nth 1 parent)
@@ -615,10 +696,19 @@ proced and most process listings print elapsed and CPU time in."
       (and (gmacs--procedural-duration text) t)))
 
 (defun gmacs--procedural-parse-number (text)
-  "Return the number TEXT denotes.
-A plain number ignores thousands separators; a duration is in seconds."
-  (or (gmacs--procedural-duration text)
-      (string-to-number (replace-regexp-in-string "," "" text t t))))
+  "Return the number TEXT denotes, or `:null' when JSON cannot carry it.
+A plain number ignores thousands separators; a duration is in seconds.
+A cell of hundreds of digits parses to an infinite float or a bignum,
+which `gmacs-json-encode' refuses, so it becomes `:null' instead: the
+cell's text still shows it, and the model still serialises."
+  (let ((number (or (gmacs--procedural-duration text)
+                    (string-to-number (replace-regexp-in-string "," "" text t t)))))
+    (cond
+     ((and (floatp number)
+           (or (isnan number) (= number 1.0e+INF) (= number -1.0e+INF)))
+      :null)
+     ((and (integerp number) (not (fixnump number))) :null)
+     (t number))))
 
 (defun gmacs--procedural-column-type (cells index)
   "Return the column type of column INDEX over the list of cell vectors CELLS.
@@ -946,14 +1036,36 @@ after it an assistant turn.  With no prompt in REGION the result is the
 
 ;;;; Step 3: imenu
 
+(cl-defstruct (gmacs--procedural-imenu-entry
+               (:constructor gmacs--procedural-imenu-entry-create)
+               (:copier nil))
+  "One buffer's cached imenu index.
+TICK is the buffer's `buffer-chars-modified-tick' and MODE its
+`major-mode' when INDEX was computed.  INDEX is the symbol `failed'
+when imenu timed out or signalled.  ELAPSED is the wall-clock seconds
+the computation took and STAMP the `float-time' it finished at; SLOW is
+non-nil when ELAPSED ran past `gmacs-imenu-timeout'."
+  tick mode index elapsed stamp slow)
+
 (defvar gmacs--procedural-imenu-cache
   (make-hash-table :test 'eq :weakness 'key)
   "Cache of imenu indexes, keyed weakly by buffer.
-Each value is (TICK MODE . INDEX), where TICK is the buffer's
-`buffer-chars-modified-tick' and MODE its `major-mode' when INDEX was
-computed.  INDEX is the symbol `failed' when imenu timed out or
-signalled, so a slow index function is not retried until the buffer
-changes.  Weak keys let killed buffers fall out with no hook.")
+Each value is a `gmacs--procedural-imenu-entry'.  A failed index is not
+retried until the buffer changes, and a slow one not until its back-off
+has passed (see `gmacs-procedural-imenu-index').  Weak keys let killed
+buffers fall out with no hook.")
+
+(defvar gmacs--procedural-imenu-flat-cache
+  (make-hash-table :test 'eq :weakness 'key)
+  "Cache of flattened imenu headings, keyed weakly by buffer.
+Each value is (INDEX . VECTOR): VECTOR is INDEX's headings sorted by
+position, as `gmacs--procedural-imenu-flatten' builds it, so that a
+render with an unchanged index walks only the headings in its region.")
+
+(defun gmacs--procedural-imenu-timeout ()
+  "Return `gmacs-imenu-timeout' as a positive number of seconds."
+  (let ((timeout (gmacs--procedural-setting 'gmacs-imenu-timeout 0.5)))
+    (if (and (numberp timeout) (> timeout 0)) timeout 0.5)))
 
 (defun gmacs--procedural-imenu-clean (index)
   "Return INDEX without imenu's \"*Rescan*\" pseudo-entry."
@@ -967,12 +1079,12 @@ changes.  Weak keys let killed buffers fall out with no hook.")
   "Compute the current buffer's imenu index under the timeout.
 Returns the index, nil when imenu found nothing, or the symbol `failed'
 when the index function timed out or signalled."
-  (let ((timeout (gmacs--procedural-setting 'gmacs-imenu-timeout 0.5)))
+  (let ((timeout (gmacs--procedural-imenu-timeout)))
     (condition-case err
         (let ((timed-out nil)
               (index nil))
           (setq index
-                (with-timeout ((if (and (numberp timeout) (> timeout 0)) timeout 0.5)
+                (with-timeout (timeout
                                (setq timed-out t)
                                nil)
                   (save-excursion
@@ -992,12 +1104,38 @@ when the index function timed out or signalled."
                   (error-message-string err))
        'failed))))
 
+(defun gmacs--procedural-imenu-backing-off-p (entry now)
+  "Return non-nil when ENTRY's buffer is slow and must not rescan at NOW.
+The wait is `gmacs--procedural-imenu-backoff-factor' times the slow
+rescan's duration, clamped to `gmacs--procedural-imenu-backoff-range'."
+  (and (gmacs--procedural-imenu-entry-slow entry)
+       (let* ((elapsed (or (gmacs--procedural-imenu-entry-elapsed entry) 0))
+              (stamp (or (gmacs--procedural-imenu-entry-stamp entry) 0))
+              (wait (min (cdr gmacs--procedural-imenu-backoff-range)
+                         (max (car gmacs--procedural-imenu-backoff-range)
+                              (* gmacs--procedural-imenu-backoff-factor
+                                 elapsed)))))
+         (< (- now stamp) wait))))
+
+(defun gmacs--procedural-imenu-serve (entry existing)
+  "Return the index ENTRY holds, or EXISTING when ENTRY's index failed."
+  (let ((index (gmacs--procedural-imenu-entry-index entry)))
+    (if (eq index 'failed) existing index)))
+
 (defun gmacs-procedural-imenu-index (buffer)
   "Return BUFFER's imenu index alist, or nil.
 The index function runs inside `with-timeout' (`gmacs-imenu-timeout',
 default 0.5 seconds) and the result is cached keyed by BUFFER and its
 `buffer-chars-modified-tick', because some modes rescan the whole buffer
 to build an index and the cascade must degrade rather than hang.
+
+`with-timeout' only fires when the index function yields, and Org's and
+Lisp's never do, so wall-clock time is the real budget.  Every rescan
+is timed; one that ran past the timeout marks BUFFER slow, and for a
+back-off proportional to its duration (half a minute to ten minutes)
+edits do not trigger another rescan: the last index is served instead,
+its markers still tracking the text.  A buffer larger than
+`gmacs--procedural-imenu-max-buffer-size' is never rescanned.
 
 When the index function fails, times out, or BUFFER is too large to
 rescan, the index imenu itself last computed for BUFFER is used, if
@@ -1008,26 +1146,44 @@ imenu consistent.  Never signals."
   (condition-case err
       (gmacs--procedural-with-buffer buffer
         (let* ((tick (buffer-chars-modified-tick))
-               (cached (gethash (current-buffer) gmacs--procedural-imenu-cache))
+               (now (float-time))
+               (entry (let ((cached (gethash (current-buffer)
+                                             gmacs--procedural-imenu-cache)))
+                        (and cached
+                             (eq (gmacs--procedural-imenu-entry-mode cached)
+                                 major-mode)
+                             cached)))
                (existing (and (local-variable-p 'imenu--index-alist)
                               (gmacs--procedural-imenu-clean imenu--index-alist))))
-          (if (and cached (eql (car cached) tick)
-                   (eq (cadr cached) major-mode))
-              (let ((index (cddr cached)))
-                (if (eq index 'failed) existing index))
-            (let ((index (if (or (> (buffer-size)
-                                    gmacs--procedural-imenu-max-buffer-size)
-                                 (not (functionp imenu-create-index-function)))
-                             'failed
-                           (gmacs--procedural-imenu-compute))))
-              (puthash (current-buffer) (cons tick (cons major-mode index))
+          (cond
+           ((and entry (eql (gmacs--procedural-imenu-entry-tick entry) tick))
+            (gmacs--procedural-imenu-serve entry existing))
+           ((and entry (gmacs--procedural-imenu-backing-off-p entry now))
+            ;; The tick is left stale so the next render after the
+            ;; back-off rescans.
+            (gmacs--procedural-imenu-serve entry existing))
+           (t
+            (let* ((computable (and (<= (buffer-size)
+                                        gmacs--procedural-imenu-max-buffer-size)
+                                    (functionp imenu-create-index-function)))
+                   (index (if computable (gmacs--procedural-imenu-compute) 'failed))
+                   (finished (float-time))
+                   (elapsed (if computable (- finished now) 0.0))
+                   (slow (>= elapsed (gmacs--procedural-imenu-timeout))))
+              (when slow
+                (gmacs-log 'info "imenu took %.2fs in %s; not rescanning it on every edit"
+                           elapsed (buffer-name)))
+              (puthash (current-buffer)
+                       (gmacs--procedural-imenu-entry-create
+                        :tick tick :mode major-mode :index index
+                        :elapsed elapsed :stamp finished :slow slow)
                        gmacs--procedural-imenu-cache)
               (cond
                ((eq index 'failed) existing)
                (t
                 (when (and index existing)
                   (setq imenu--index-alist index))
-                (or index existing)))))))
+                (or index existing))))))))
     (error
      (gmacs-log 'warn "Reading the imenu index failed: %s"
                 (error-message-string err))
@@ -1040,8 +1196,11 @@ otherwise forget every buffer's."
   (if buffer
       (let ((buf (cond ((bufferp buffer) buffer)
                        ((stringp buffer) (get-buffer buffer)))))
-        (when buf (remhash buf gmacs--procedural-imenu-cache)))
-    (clrhash gmacs--procedural-imenu-cache))
+        (when buf
+          (remhash buf gmacs--procedural-imenu-cache)
+          (remhash buf gmacs--procedural-imenu-flat-cache)))
+    (clrhash gmacs--procedural-imenu-cache)
+    (clrhash gmacs--procedural-imenu-flat-cache))
   t)
 
 (defun gmacs--procedural-imenu-position (value)
@@ -1057,49 +1216,107 @@ otherwise forget every buffer's."
     (gmacs--procedural-imenu-position (car value)))
    (t nil)))
 
-(defun gmacs--procedural-imenu-name-position (name)
-  "Return the position NAME, a submenu title, carries, or nil.
-Org attaches the heading's marker to the title as `org-imenu-marker'."
-  (and (stringp name) (> (length name) 0)
-       (gmacs--procedural-imenu-position
-        (get-text-property 0 'org-imenu-marker name))))
+(defun gmacs--procedural-imenu-name (name)
+  "Return NAME, an imenu entry name, as a plain string, or nil."
+  (and (stringp name)
+       (let ((plain (string-trim (substring-no-properties name))))
+         (and (not (string-empty-p plain)) plain))))
 
 (defun gmacs--procedural-imenu-headings (index)
-  "Return the (POS . LEVEL) headings in the imenu INDEX.
-Nesting depth gives the level.  A submenu contributes its own heading
-when its title carries a position, and an entry whose name is a starred
-pseudo-label such as Python's \"*class definition*\" stands for its
-submenu at the submenu's level."
+  "Return the headings in the imenu INDEX as (VALUE LEVEL . NAME).
+VALUE is the marker, overlay or integer imenu recorded, kept unresolved
+so that a marker still tracks its heading after edits; NAME is the
+entry's name.  Nesting depth gives the level.  A submenu contributes its
+own heading when its title carries a position (Org attaches the
+heading's marker to the title as `org-imenu-marker'), and an entry whose name
+is a starred pseudo-label such as Python's \"*class definition*\" stands
+for its submenu at the submenu's level."
   (let ((headings nil))
     (cl-labels
         ((walk (items depth)
            (dolist (item items)
              (when (consp item)
                (if (imenu--subalist-p item)
-                   (let ((pos (gmacs--procedural-imenu-name-position (car item))))
-                     (when pos (push (cons pos depth) headings))
+                   (let* ((name (car item))
+                          (value (and (stringp name) (> (length name) 0)
+                                      (get-text-property 0 'org-imenu-marker
+                                                         name))))
+                     (when (gmacs--procedural-imenu-position value)
+                       (push (cons value (cons depth
+                                               (gmacs--procedural-imenu-name name)))
+                             headings))
                      (when (< depth 16)
                        (walk (cdr item) (1+ depth))))
-                 (let ((pos (gmacs--procedural-imenu-position (cdr item)))
+                 (let ((value (cdr item))
                        (name (car item)))
-                   (when pos
-                     (push (cons pos
-                                 (if (and (stringp name) (> depth 1)
-                                          (string-match-p "\\`\\*.*\\*\\'" name))
-                                     (1- depth)
-                                   depth))
+                   (when (gmacs--procedural-imenu-position value)
+                     (push (cons value
+                                 (cons (if (and (stringp name) (> depth 1)
+                                                (string-match-p "\\`\\*.*\\*\\'"
+                                                                name))
+                                           (1- depth)
+                                         depth)
+                                       (gmacs--procedural-imenu-name name)))
                            headings))))))))
       (walk index 1))
     (nreverse headings)))
 
+(defun gmacs--procedural-imenu-flatten (index)
+  "Return the headings of the imenu INDEX as a vector sorted by position.
+Each element is (VALUE LEVEL . NAME) as `gmacs--procedural-imenu-headings'
+returns it.  Markers keep their relative order as the text changes, so
+the vector stays sorted for as long as the index is served."
+  (let ((headings (mapcar (lambda (heading)
+                            (cons (gmacs--procedural-imenu-position (car heading))
+                                  heading))
+                          (gmacs--procedural-imenu-headings index))))
+    (vconcat (mapcar #'cdr (sort headings (lambda (a b) (< (car a) (car b))))))))
+
+(defun gmacs--procedural-imenu-flat (index)
+  "Return the sorted heading vector for INDEX, the current buffer's index.
+The vector is cached per buffer and rebuilt only when INDEX is a
+different object from the one it was built from."
+  (let ((cached (gethash (current-buffer) gmacs--procedural-imenu-flat-cache)))
+    (if (and cached (eq (car cached) index))
+        (cdr cached)
+      (let ((flat (gmacs--procedural-imenu-flatten index)))
+        (puthash (current-buffer) (cons index flat)
+                 gmacs--procedural-imenu-flat-cache)
+        flat))))
+
+(defun gmacs--procedural-imenu-region-headings (flat beg end)
+  "Return the headings of the sorted vector FLAT whose lines are in BEG..END.
+The result is a list of (POS LEVEL . NAME) with POS an integer.  A
+binary search finds the first heading at or after BEG, so the cost is
+the number of headings in the region, not in the buffer."
+  (let* ((count (length flat))
+         (limit (save-excursion (goto-char end) (pos-eol)))
+         (lo 0)
+         (hi count)
+         (headings nil))
+    (cl-flet ((pos-at (i) (or (gmacs--procedural-imenu-position
+                               (car (aref flat i)))
+                              0)))
+      (while (< lo hi)
+        (let ((mid (/ (+ lo hi) 2)))
+          (if (< (pos-at mid) beg)
+              (setq lo (1+ mid))
+            (setq hi mid))))
+      (while (and (< lo count) (<= (pos-at lo) limit))
+        (let ((heading (aref flat lo)))
+          (push (cons (pos-at lo) (cdr heading)) headings))
+        (setq lo (1+ lo))))
+    (nreverse headings)))
+
 (defun gmacs--procedural-outline-levels (headings)
   "Return HEADINGS with each level read from the mode's outline, if it has one.
-HEADINGS is a list of (POS . LEVEL) whose levels come from imenu
-nesting.  When the buffer has its own `outline-regexp' and a heading's
-line matches it, the mode's `outline-level' decides that heading's
-level instead: an index may be flat (the generic imenu expressions list
-Org headings of every depth side by side) while the outline the mode
-declares is not."
+HEADINGS is a list of (POS . LEVEL) or (POS LEVEL . NAME) whose levels
+come from imenu nesting.  When the buffer has its own `outline-regexp'
+and a heading's line matches it, the mode's `outline-level' decides that
+heading's level instead: an index may be flat (the generic imenu
+expressions list Org headings of every depth side by side) while the
+outline the mode declares is not.  Callers pass only the headings of
+the region, so this costs one regexp match per visible heading."
   (if (not (and (local-variable-p 'outline-regexp)
                 (stringp outline-regexp)
                 (not (string-empty-p outline-regexp))
@@ -1117,7 +1334,8 @@ declares is not."
                                           (funcall outline-level))
                                    (error nil))))
                       (if (and (integerp level) (> level 0))
-                          (cons pos level)
+                          (cons pos (cons level
+                                          (gmacs--procedural-heading-name heading)))
                         heading)))))
               headings))))
 
@@ -1142,21 +1360,25 @@ BUFFER is a buffer or buffer name and REGION a (:start N :end N
 index.  Patches and terminals are left to the steps made for them.
 
 The index is read with `gmacs-procedural-imenu-index', so it is bounded
-by `gmacs-imenu-timeout' and cached.  Each indexed position inside
-REGION opens a section titled by its heading's words; in a program each
-body is a code node.  The region is claimed even when no heading falls
-inside it, so the category of a document stays stable as the window
-scrolls."
+by `gmacs-imenu-timeout' and cached, and its headings are kept sorted by
+position, so a render walks only the headings inside REGION.  Each one
+opens a section titled by its imenu name; in a program each body is a
+code node.  The region is claimed even when no heading falls inside it,
+so the category of a document stays stable as the window scrolls."
   (gmacs--procedural-with-buffer buffer
     (when (gmacs--procedural-outline-eligible-p)
-      (let ((headings (gmacs--procedural-outline-levels
-                       (gmacs--procedural-imenu-headings
-                        (gmacs-procedural-imenu-index (current-buffer))))))
-        (when headings
-          (let ((bounds (gmacs--procedural-bounds region)))
+      (let* ((index (gmacs-procedural-imenu-index (current-buffer)))
+             (flat (and index (gmacs--procedural-imenu-flat index))))
+        (when (and flat (> (length flat) 0))
+          (let* ((bounds (gmacs--procedural-bounds region))
+                 (beg (car bounds))
+                 (end (cdr bounds)))
             (gmacs--procedural-result
-             (gmacs--procedural-outline-view (car bounds) (cdr bounds) headings
-                                             (gmacs--procedural-body-code))
+             (gmacs--procedural-outline-view
+              beg end
+              (gmacs--procedural-outline-levels
+               (gmacs--procedural-imenu-region-headings flat beg end))
+              (gmacs--procedural-body-code))
              "outline" 0.8)))))))
 
 ;;;; Step 4: outline
@@ -1378,34 +1600,47 @@ becomes one code node whose spans carry the font-lock faces."
     (or (and (> hunks 0) (> headers 0))
         (>= hunks 2))))
 
-(defun gmacs--procedural-json-shape-p (text lines)
-  "Return non-nil when TEXT, split into LINES, reads as JSON."
+(defun gmacs--procedural-json-document-p (text)
+  "Return non-nil when TEXT, trimmed, is one whole JSON document."
   (let ((trimmed (string-trim text)))
     (and (> (length trimmed) 1)
          (memq (aref trimmed 0) '(?\{ ?\[))
-         (or (condition-case nil
-                 (progn (gmacs-json-decode trimmed) t)
-               (error nil))
-             (>= (cl-count-if (lambda (line)
-                                (string-match-p
-                                 "\\`[ \t]*\"[^\"\n]*\"[ \t]*:" line))
-                              lines)
-                 2)))))
+         (condition-case nil
+             (progn (gmacs-json-decode trimmed) t)
+           (error nil)))))
+
+(defun gmacs--procedural-json-fragment-p (text lines)
+  "Return non-nil when TEXT, split into LINES, reads as part of a JSON document.
+A region of a large JSON file is cut at its edges, so it does not
+decode; it still opens with a brace or bracket and has at least two
+\"key\": lines.  Only asked after Markdown has been ruled out."
+  (let ((trimmed (string-trim text)))
+    (and (> (length trimmed) 1)
+         (memq (aref trimmed 0) '(?\{ ?\[))
+         (>= (cl-count-if (lambda (line)
+                            (string-match-p "\\`[ \t]*\"[^\"\n]*\"[ \t]*:" line))
+                          lines)
+             2))))
+
+(defun gmacs--procedural-xml-declared-p (text)
+  "Return non-nil when TEXT opens with an XML declaration or a doctype."
+  (let ((trimmed (string-trim-left text)))
+    (or (string-prefix-p "<?xml" trimmed)
+        (let ((case-fold-search t))
+          (string-prefix-p "<!doctype" trimmed)))))
 
 (defun gmacs--procedural-xml-shape-p (text)
-  "Return non-nil when TEXT reads as XML or HTML markup."
+  "Return non-nil when TEXT opens with an element and holds three tags.
+Only asked after Markdown has been ruled out, because a README often
+opens with a centred HTML banner."
   (let ((trimmed (string-trim text)))
     (and (> (length trimmed) 2)
-         (or (string-prefix-p "<?xml" trimmed)
-             (let ((case-fold-search t))
-               (string-prefix-p "<!doctype" trimmed))
-             (and (string-match-p "\\`<[A-Za-z][-A-Za-z0-9_:.]*[ \t\n>/]" trimmed)
-                  (let ((tags 0) (start 0))
-                    (while (and (< tags 3)
-                                (string-match "</?[A-Za-z][-A-Za-z0-9_:.]*" trimmed
-                                              start))
-                      (setq tags (1+ tags) start (match-end 0)))
-                    (>= tags 3)))))))
+         (string-match-p "\\`<[A-Za-z][-A-Za-z0-9_:.]*[ \t\n>/]" trimmed)
+         (let ((tags 0) (start 0))
+           (while (and (< tags 3)
+                       (string-match "</?[A-Za-z][-A-Za-z0-9_:.]*" trimmed start))
+             (setq tags (1+ tags) start (match-end 0)))
+           (>= tags 3)))))
 
 (defun gmacs--procedural-markdown-shape-p (lines)
   "Return non-nil when LINES read as Markdown.
@@ -1452,18 +1687,24 @@ heading needs a second Markdown signal: a fence, a link or a list."
 (defun gmacs-procedural-detect-shape (text)
   "Return the shape of TEXT: `diff', `markdown', `json', `xml', `log' or `prose'.
 Pure: it reads only TEXT, so step 6 of the cascade is testable with no
-buffer.  The shapes are tried in that order of specificity; `prose' is
-the answer when nothing more specific fits, and for anything that is
-not a string."
+buffer.  The tests run from the most to the least conclusive: a unified
+diff; TEXT that decodes whole as JSON; TEXT that opens with an XML
+declaration or doctype; Markdown; then the weaker JSON and XML signals
+(a cut-off JSON fragment, markup that merely opens with a tag), which
+come after Markdown because a README may open with an HTML banner or
+quote a JSON example; then a timestamped log.  `prose' is the answer
+when nothing more specific fits, and for anything that is not a string."
   (if (not (stringp text))
       'prose
     (let* ((plain (substring-no-properties text))
            (lines (gmacs--procedural-shape-lines plain)))
       (cond
        ((gmacs--procedural-diff-shape-p lines) 'diff)
-       ((gmacs--procedural-json-shape-p plain lines) 'json)
-       ((gmacs--procedural-xml-shape-p plain) 'xml)
+       ((gmacs--procedural-json-document-p plain) 'json)
+       ((gmacs--procedural-xml-declared-p plain) 'xml)
        ((gmacs--procedural-markdown-shape-p lines) 'markdown)
+       ((gmacs--procedural-json-fragment-p plain lines) 'json)
+       ((gmacs--procedural-xml-shape-p plain) 'xml)
        ((gmacs--procedural-log-shape-p lines) 'log)
        (t 'prose)))))
 
