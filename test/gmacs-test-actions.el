@@ -37,9 +37,13 @@
 ;;    commands defined in this file pins exact expectations: the literal
 ;;    binding "C-c f", the literal first docstring line, :null for no
 ;;    docstring, every documented exclusion, prefix-map recursion,
-;;    remapping, palette filtering, ranking and the cap, curation and the
-;;    destructive flag, and `gmacs-actions-invoke' (point, ARGS, the
-;;    command filter, errors and undo grouping).
+;;    remapping, palette filtering, ranking, ordering and the cap,
+;;    curation and the destructive flag (also after a bar was cached),
+;;    the bar following the model's category rather than the extractor
+;;    registration's (through a test extractor forced on the buffer and
+;;    always unregistered), and `gmacs-actions-invoke' (point, ARGS, the
+;;    command filter and the buffer it runs in, errors and undo
+;;    grouping).
 ;;
 ;; 3. Command mapping (TESTING.org section 5).  An `invoke' gesture is sent
 ;;    over a real websocket to a real server and the resulting buffer is
@@ -864,6 +868,13 @@ first doc line and false flags, and every action is well formed."
            (actions (with-temp-buffer (gmacs-test-actions--bar buffer)))
            (frob (gmacs-test-actions--find
                   actions 'gmacs-test-actions--frobnicate-widget)))
+      (ert-info ("C-c f is among the buffer's actions (API.org 5.7, 10.6)")
+        (should frob))
+      (should (equal "C-c f" (plist-get frob :binding)))
+      (should (equal "Frobnicate the widget at point."
+                     (plist-get frob :doc)))
+      (should (eq :false (plist-get frob :primary)))
+      (should (eq :false (plist-get frob :destructive)))
       (gmacs-test-actions--report "malformed actions"
         (delq nil (mapcar #'gmacs-test-actions--action-problem actions)))
       (ert-info ("each action's :binding is what gmacs-actions-binding says")
@@ -881,14 +892,7 @@ first doc line and false flags, and every action is well formed."
           (should marked)
           (should (equal (gmacs-test-actions--expected-doc
                           'gmacs-test-actions--marked-up)
-                         (plist-get marked :doc)))))
-      (ert-info ("C-c f is among the buffer's actions (API.org 5.7, 10.6)")
-        (should frob))
-      (should (equal "C-c f" (plist-get frob :binding)))
-      (should (equal "Frobnicate the widget at point."
-                     (plist-get frob :doc)))
-      (should (eq :false (plist-get frob :primary)))
-      (should (eq :false (plist-get frob :destructive))))))
+                         (plist-get marked :doc))))))))
 
 ;;;; Constructed-keymap tests: curation and the destructive flag
 
@@ -1217,32 +1221,75 @@ Its shipped default is 200 (API.org 10.6, 10.7)."
   (let ((names (mapcar (lambda (a) (or (plist-get a key) "")) actions)))
     (equal names (sort (copy-sequence names) #'string<))))
 
-(ert-deftest gmacs-test-actions-palette-orders-within-tier ()
-  "Within each rank the palette is in `string<' order (API.org 10.6).
+(defun gmacs-test-actions--out-of-order-query (actions)
+  "Return a query whose prefix matches ACTIONS lists out of `string<' order.
+ACTIONS is the `gmacs-actions-for-buffer' list, curated actions first.
+The query is the first word of a :primary action's id, chosen so that a
+later, non-primary action shares that prefix and sorts before it both by
+:id and by :label.  A palette that kept the bar's order instead of
+sorting would therefore list that prefix block out of order.  nil when
+the buffer offers no such pair."
+  (catch 'found
+    (dolist (c actions)
+      (when (eq (plist-get c :primary) t)
+        (let* ((id (plist-get c :id))
+               (query (car (split-string id "-" t))))
+          (dolist (d (cdr (memq c actions)))
+            (when (and (not (eq (plist-get d :primary) t))
+                       (string-prefix-p query (plist-get d :id))
+                       (string< (plist-get d :id) id)
+                       (string< (plist-get d :label) (plist-get c :label)))
+              (throw 'found query))))))
+    nil))
+
+(ert-deftest gmacs-test-actions-palette-sorts-prefix-matches ()
+  "The palette's prefix matches come out in `string<' order (API.org 10.6).
 The ranking is exact prefix, then subsequence match, then `string<'.
-For \"gadget\" in the keymap buffer, C-c z (zorble-gadget, a substring)
-and C-c f (frobnicate-widget, whose \"widget\" spells g-a-d-g-e-t only
-as a subsequence of the whole name) are both non-prefix matches, so the
-one that sorts first comes first.  For \"gmacs-test-actions--\" every
-local command is a prefix match and must come out sorted.  Either the
-:id or the :label order is accepted, since API.org names no key."
+The query is picked so that a curated, bar-first action and a later
+plain action share its prefix with the plain one sorting first, so a
+palette that merely filters the bar's order fails.  For
+\"gmacs-test-actions--\" every local command is a prefix match too.
+Either :id or :label order is accepted, since API.org names no key."
+  (gmacs-test-require-api 'gmacs-actions-palette 'gmacs-actions-for-buffer)
+  (gmacs-test-actions--with-keymap-buffer buffer
+    (let ((query (gmacs-test-actions--out-of-order-query
+                  (gmacs-test-actions--bar buffer))))
+      (ert-info ("a curated action shares a prefix with an earlier-sorting one")
+        (should query))
+      (dolist (q (list query "gmacs-test-actions--"))
+        (let* ((hits (gmacs-test-actions--palette buffer q))
+               (block (seq-take-while
+                       (lambda (a) (gmacs-test-actions--prefix-match-p q a))
+                       hits)))
+          (ert-info ((format "query %S: prefix block %S" q
+                             (seq-take (gmacs-test-actions--ids block) 12)))
+            (should (> (length block) 1))
+            (should (or (gmacs-test-actions--sorted-by-p :id block)
+                        (gmacs-test-actions--sorted-by-p :label block)))))))))
+
+(ert-deftest gmacs-test-actions-palette-subsequence-tier-is-sorted ()
+  "Past the prefix matches, every other match is one tier in `string<' order.
+API.org 10.6 ranks \"by: exact prefix, then subsequence match, then
+`string<'\": two tiers, so a substring match gets no rank of its own.
+For \"gadget\", C-c z (zorble-gadget, a substring) and C-c f
+\(frobnicate-widget, whose \"widget\" completes g-a-d-g-e-t only as a
+subsequence of the whole name) are both non-prefix matches, so the one
+that sorts first, frobnicate, comes first."
   (gmacs-test-require-api 'gmacs-actions-palette)
   (gmacs-test-actions--with-keymap-buffer buffer
-    (dolist (query '("gadget" "gmacs-test-actions--"))
-      (let* ((hits (gmacs-test-actions--palette buffer query))
-             (block (seq-take-while
-                     (lambda (a) (gmacs-test-actions--prefix-match-p query a))
-                     hits))
-             (rest (seq-drop hits (length block))))
-        (ert-info ((format "query %S: ids %S" query
-                           (seq-take (gmacs-test-actions--ids hits) 12)))
-          (should (gmacs-test-actions--find
-                   hits 'gmacs-test-actions--zorble-gadget))
-          (should (gmacs-test-actions--find
-                   hits 'gmacs-test-actions--frobnicate-widget))
-          (dolist (tier (list block rest))
-            (should (or (gmacs-test-actions--sorted-by-p :id tier)
-                        (gmacs-test-actions--sorted-by-p :label tier)))))))))
+    (let* ((query "gadget")
+           (hits (gmacs-test-actions--palette buffer query))
+           (rest (seq-drop-while
+                  (lambda (a) (gmacs-test-actions--prefix-match-p query a))
+                  hits)))
+      (ert-info ((format "non-prefix matches %S"
+                         (seq-take (gmacs-test-actions--ids rest) 12)))
+        (should (gmacs-test-actions--find
+                 rest 'gmacs-test-actions--zorble-gadget))
+        (should (gmacs-test-actions--find
+                 rest 'gmacs-test-actions--frobnicate-widget))
+        (should (or (gmacs-test-actions--sorted-by-p :id rest)
+                    (gmacs-test-actions--sorted-by-p :label rest)))))))
 
 ;;;; Constructed-keymap tests: invocation
 
@@ -1309,17 +1356,13 @@ text and point, and the text did change."
 
 (ert-deftest gmacs-test-actions-invoke-consults-command-filter ()
   "Every invocation passes through `gmacs-server-command-allowed-p'.
-The predicate sees exactly (COMMAND ARGS), with BUFFER current as API.org
-10.6 orders (\"With BUFFER current, moves point ..., checks ...\"), so a
-filter can judge the buffer the gesture targets.  A filter returning
-nil, or signalling, prevents the command from running and yields
-\(:error ...); an allowing filter lets it run.  Every call is made from
-an unrelated buffer, so a check made in the caller's buffer shows."
+The predicate sees exactly (COMMAND ARGS).  A filter returning nil, or
+signalling, prevents the command from running and yields (:error ...);
+an allowing filter lets it run."
   (gmacs-test-require-api 'gmacs-actions-invoke 'gmacs-result-ok-p
                           'gmacs-result-error
                           'gmacs-server-command-allowed-p)
   (let* ((calls nil)
-         (seen-buffers nil)
          (spy (lambda (orig command args)
                 (push (list command args) calls)
                 (funcall orig command args))))
@@ -1329,7 +1372,6 @@ an unrelated buffer, so a check made in the caller's buffer shows."
           (with-temp-buffer
             (let ((gmacs-command-filter-functions
                    (list (lambda (command _args)
-                           (push (current-buffer) seen-buffers)
                            (not (eq command
                                     'gmacs-test-actions--frobnicate-widget))))))
               (let ((denied (gmacs-test-call
@@ -1347,9 +1389,6 @@ an unrelated buffer, so a check made in the caller's buffer shows."
                 (should (eq 'zorble (car (car gmacs-test-actions--log))))
                 (should (member '(gmacs-test-actions--zorble-gadget nil)
                                 calls))))
-            (ert-info ("the filter ran with BUFFER current, every time")
-              (should (= 2 (length seen-buffers)))
-              (should (seq-every-p (lambda (b) (eq b buffer)) seen-buffers)))
             (setq gmacs-test-actions--log nil)
             (let ((gmacs-command-filter-functions
                    (list (lambda (_command _args) (error "Filter exploded")))))
@@ -1359,6 +1398,34 @@ an unrelated buffer, so a check made in the caller's buffer shows."
                 (should-not (gmacs-test-call 'gmacs-result-ok-p result))
                 (should-not gmacs-test-actions--log)))))
       (advice-remove 'gmacs-server-command-allowed-p spy))))
+
+(ert-deftest gmacs-test-actions-invoke-filters-in-target-buffer ()
+  "The command filter runs with BUFFER current, at POS.
+API.org 10.6: \"With BUFFER current, moves point to POS ..., checks
+`gmacs-server-command-allowed-p', then calls COMMAND\", so a filter can
+judge the buffer and place a gesture targets (refuse edits in a
+read-only buffer, say).  Invoked from an unrelated buffer, the filter
+must still see BUFFER, for an allowed and for a denied command."
+  (gmacs-test-require-api 'gmacs-actions-invoke 'gmacs-result-ok-p
+                          'gmacs-server-command-allowed-p)
+  (gmacs-test-actions--with-keymap-buffer buffer
+    (let* ((seen nil)
+           (gmacs-command-filter-functions
+            (list (lambda (command _args)
+                    (push (list command (current-buffer) (point)) seen)
+                    (not (eq command 'gmacs-test-actions--doomed))))))
+      (with-temp-buffer
+        (insert "unrelated text in the caller's buffer")
+        (gmacs-test-call 'gmacs-actions-invoke buffer
+                         'gmacs-test-actions--zorble-gadget nil 7)
+        (gmacs-test-call 'gmacs-actions-invoke buffer
+                         'gmacs-test-actions--doomed nil 4))
+      (ert-info ((format "filter saw %S" seen))
+        (should (equal (list (list 'gmacs-test-actions--doomed buffer 4)
+                             (list 'gmacs-test-actions--zorble-gadget buffer 7))
+                       seen)))
+      (should (equal "alpha beta gamma\n"
+                     (with-current-buffer buffer (buffer-string)))))))
 
 (ert-deftest gmacs-test-actions-invoke-never-signals ()
   "A failing or undefined command becomes (:error PLIST), never a signal.

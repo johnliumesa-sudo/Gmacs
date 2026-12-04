@@ -29,9 +29,12 @@
 ;;   adjacent steps would both claim, and by rebinding
 ;;   `gmacs-procedural-steps' to recording stubs;
 ;; - windowing: a 200,000-line buffer extracts in bounded time and only
-;;   the default region (or an explicit one) is modelled;
-;; - `font-lock-ensure' is bounded by `gmacs-fontify-timeout' and only
-;;   sees the region; imenu is bounded by `gmacs-imenu-timeout', cached
+;;   the default region (or an explicit one) is modelled; every step
+;;   models only a sub-region it is given, and step 6 judges the shape of
+;;   the window rather than of the whole buffer;
+;; - `font-lock-ensure' is bounded by `gmacs-fontify-timeout' (two values,
+;;   so a hard-coded bound fails) and only sees the region; imenu is
+;;   bounded by `gmacs-imenu-timeout' (likewise two values), cached
 ;;   per buffer and modification tick, and a slow index makes the cascade
 ;;   fall through instead of hanging;
 ;; - `gmacs-extract' never signals; the override variables beat priority;
@@ -263,6 +266,28 @@ seconds when another timer fell due at the same moment."
   (let ((deadline (+ (float-time) seconds)))
     (while (< (float-time) deadline)
       (sleep-for 0.02))))
+
+(defun gmacs-test-procedural--timed-stall (durations seconds)
+  "Stall for up to SECONDS; push the time really stalled onto DURATIONS.
+DURATIONS is a one-element vector holding a list.  The time is recorded
+in an `unwind-protect', so it is the time until a `with-timeout' threw
+out of the stall, which is what a timeout bound is about."
+  (let ((start (float-time)))
+    (unwind-protect
+        (gmacs-test-procedural--stall seconds)
+      (push (- (float-time) start) (aref durations 0)))))
+
+(defun gmacs-test-procedural--check-stalls (durations timeout)
+  "Assert the stalls in DURATIONS were cut off by a TIMEOUT-second bound.
+DURATIONS is a one-element vector holding a list of seconds.  At least
+one stall ran for about TIMEOUT, so the bound honoured the variable
+rather than a hard-coded value, and all of them together took no more
+than TIMEOUT plus scheduling slack."
+  (let ((stalls (aref durations 0)))
+    (ert-info ((format "timeout %.2fs; stalls %S" timeout stalls))
+      (should stalls)
+      (should (>= (apply #'max stalls) (- timeout 0.05)))
+      (should (<= (apply #'+ stalls) (+ timeout 0.4))))))
 
 (defun gmacs-test-procedural--run-step (step &optional region)
   "Call STEP on the current buffer over REGION and return its result.
@@ -917,6 +942,9 @@ row's :pos lies on that row's own line."
       (should table)
       (should (equal '("Name" "Size" "Modified")
                      (mapcar (lambda (c) (plist-get c :label)) columns)))
+      (let ((keys (mapcar (lambda (c) (plist-get c :key)) columns)))
+        (should (seq-every-p #'stringp keys))
+        (should (= (length keys) (length (delete-dups (copy-sequence keys))))))
       (should (equal "text" (plist-get (nth 0 columns) :type)))
       (should (equal "number" (plist-get (nth 1 columns) :type)))
       (should (member (plist-get (nth 2 columns) :type) '("date" "text")))
@@ -1149,6 +1177,133 @@ Checked on prose and on an empty buffer."
     (gmacs-test-procedural--check-result
      (gmacs-test-procedural--run-step 'gmacs-procedural-step-generic)
      '("generic") 0.10)))
+
+(defun gmacs-test-procedural--lines-region (from-text &optional to-text)
+  "Return a region of whole lines from the line holding FROM-TEXT.
+It ends at the start of the line holding TO-TEXT, or at `point-max'."
+  (list :start (gmacs-test-procedural--line-start from-text)
+        :end (if to-text (gmacs-test-procedural--line-start to-text) (point-max))
+        :bufferEnd (point-max)))
+
+(ert-deftest gmacs-test-procedural-steps-honour-a-sub-region ()
+  "Every step models only the REGION it is given (DESIGN.org 5 windowing).
+Each step runs on its own synthetic buffer over a region of whole lines
+that leaves text out on at least one side.  It must still claim with its
+documented category and confidence, and its view must hold exactly the
+region's text: a step that reads the whole buffer, or harvests every
+table row, imenu entry or prompt regardless of the region, puts text
+from outside the region into the view and goes red."
+  (gmacs-test-require-api 'gmacs-procedural-step-tabulated
+                          'gmacs-procedural-step-comint
+                          'gmacs-procedural-step-imenu
+                          'gmacs-procedural-step-outline
+                          'gmacs-procedural-step-prog
+                          'gmacs-procedural-step-regexp
+                          'gmacs-procedural-step-generic
+                          'gmacs-node-walk 'gmacs-node-text
+                          'gmacs-text-normalize)
+  (ert-info ("step 1: only the beta row")
+    (gmacs-test-procedural--with-buffer
+      (gmacs-test-procedural--setup-tabulated)
+      (let* ((region (gmacs-test-procedural--lines-region "beta" "gamma"))
+             (view (gmacs-test-procedural--check-result
+                    (gmacs-test-procedural--run-step
+                     'gmacs-procedural-step-tabulated region)
+                    '("table") 1.0 region))
+             (tables (gmacs-test-procedural--nodes view "table")))
+        (should (= 1 (length tables)))
+        (should (equal '(("beta" "7" "2025-11-30"))
+                       (mapcar (lambda (row) (append (plist-get row :cells) nil))
+                               (plist-get (car tables) :rows)))))))
+  (ert-info ("step 2: only the second command")
+    (gmacs-test-procedural--with-buffer
+      (gmacs-test-procedural--setup-comint)
+      (let* ((region (list :start (gmacs-test-procedural--line-start "echo hi")
+                           :end (point-max) :bufferEnd (point-max)))
+             (result (gmacs-test-procedural--run-step
+                      'gmacs-procedural-step-comint region))
+             (view (gmacs-test-procedural--check-result
+                    result '("chat" "line") 0.75 region)))
+        (should-not (string-match-p
+                     "README" (gmacs-test-procedural--node-text view))))))
+  (ert-info ("step 3: only the Beta and Gamma entries")
+    (gmacs-test-procedural--with-buffer
+      (gmacs-test-procedural--setup-imenu)
+      (let* ((region (gmacs-test-procedural--lines-region "Beta\n"))
+             (view (gmacs-test-procedural--check-result
+                    (gmacs-test-procedural--run-step
+                     'gmacs-procedural-step-imenu region)
+                    '("outline") 0.80 region)))
+        (should (equal '("Beta" "Gamma")
+                       (gmacs-test-procedural--section-titles view))))))
+  (ert-info ("step 4: only the Usage subtree")
+    (gmacs-test-procedural--with-buffer
+      (gmacs-test-procedural--setup-outline)
+      (let* ((region (gmacs-test-procedural--lines-region "= Usage"))
+             (view (gmacs-test-procedural--check-result
+                    (gmacs-test-procedural--run-step
+                     'gmacs-procedural-step-outline region)
+                    '("outline") 0.70 region)))
+        (should (equal '("Usage" "Details")
+                       (mapcar #'gmacs-test-procedural--strip-markers
+                               (gmacs-test-procedural--section-titles view)))))))
+  (ert-info ("step 5: only the body of main")
+    (gmacs-test-procedural--with-buffer
+      (gmacs-test-procedural--setup-prog)
+      (let ((region (gmacs-test-procedural--lines-region "{" "}")))
+        (gmacs-test-procedural--check-result
+         (gmacs-test-procedural--run-step 'gmacs-procedural-step-prog region)
+         '("code") 0.70 region))))
+  (ert-info ("step 6: only the two middle log lines")
+    (gmacs-test-procedural--with-buffer
+      (gmacs-test-procedural--setup-shape 'log)
+      (let ((region (gmacs-test-procedural--lines-region "WARN" "INFO shutting")))
+        (gmacs-test-procedural--check-result
+         (gmacs-test-procedural--run-step 'gmacs-procedural-step-regexp region)
+         '("line") 0.40 region))))
+  (ert-info ("step 7: only the second line of prose")
+    (gmacs-test-procedural--with-buffer
+      (gmacs-test-procedural--setup-shape 'prose)
+      (let ((region (gmacs-test-procedural--lines-region "thirteen." "to escape")))
+        (gmacs-test-procedural--check-result
+         (gmacs-test-procedural--run-step 'gmacs-procedural-step-generic region)
+         '("generic") 0.10 region)))))
+
+(ert-deftest gmacs-test-procedural-shape-is-judged-on-the-window ()
+  "Step 6 classifies the window's text, not the whole buffer's.
+Prose fills the first `gmacs-render-span' characters and a diff follows.
+Undisplayed, `gmacs-extract' models only the prose window, so the
+forced procedural extractor must call it generic and hold no diff text;
+the same buffer over a region holding the diff is a diff at 0.40.  A
+cascade that sniffs the whole buffer calls the prose window a diff."
+  (gmacs-test-require-api 'gmacs-extract 'gmacs-procedural-extract
+                          'gmacs-procedural-step-regexp 'gmacs-model-text
+                          'gmacs-model-region 'gmacs-model-opaque-ranges
+                          'gmacs-node-walk 'gmacs-node-text
+                          'gmacs-text-normalize)
+  (gmacs-test-procedural--with-buffer
+    (dotimes (_ 8)
+      (insert (gmacs-test-procedural--shape-text 'prose) "\n"))
+    (let ((prose-end (point)))
+      (insert (gmacs-test-procedural--shape-text 'diff))
+      (setq-local imenu-create-index-function #'ignore)
+      (setq-local gmacs-buffer-extractor gmacs-test-procedural--extractor)
+      (goto-char (point-min))
+      (should-not (get-buffer-window (current-buffer) t))
+      (let* ((gmacs-render-span (- prose-end (point-min)))
+             (model (gmacs-test-extract (current-buffer))))
+        (should (equal (list :start (point-min) :end prose-end
+                             :bufferEnd (point-max))
+                       (gmacs-test-model-region model)))
+        (should (equal "generic" (gmacs-test-model-category model)))
+        (should-not (string-match-p "diff --git\\|@@ "
+                                    (gmacs-test-model-text model)))
+        (should-not (gmacs-test-procedural--model-loss model)))
+      (let ((region (list :start prose-end :end (point-max)
+                          :bufferEnd (point-max))))
+        (gmacs-test-procedural--check-result
+         (gmacs-test-procedural--run-step 'gmacs-procedural-step-regexp region)
+         '("diff") 0.40 region)))))
 
 ;;;; API.org 10.5: first match wins, in order
 
@@ -1462,6 +1617,33 @@ afterwards (API.org 5.7 step 3)."
                          (gmacs-test-call 'gmacs-model-extractor (cdr timed))))
           (should (equal region (gmacs-test-model-region (cdr timed)))))))))
 
+(ert-deftest gmacs-test-procedural-fontify-honours-the-timeout-variable ()
+  "The fontification bound is `gmacs-fontify-timeout', not a constant.
+A forced test extractor isolates the core.  `font-lock-ensure' stalls
+for 30s; at a timeout of 0.2s and again at 0.6s the stall must be cut
+off at about that many seconds.  A bound hard-coded to the 1.0s default,
+or to any one value, fails at least one of the two (API.org 5.7 step 3)."
+  (gmacs-test-require-api 'gmacs-extract 'gmacs-register-extractor
+                          'gmacs-make-id 'gmacs-pos-key 'gmacs-extraction
+                          'gmacs-node-document 'gmacs-node-line 'gmacs-span)
+  (gmacs-test-procedural--with-extractor 'gmacs-test-procedural--lowly
+      (gmacs-test-procedural--lowly-args (vector 0))
+    (gmacs-test-procedural--with-buffer
+      (dotimes (i 300)
+        (insert (format "line %d of some text\n" i)))
+      (goto-char (point-min))
+      (setq-local font-lock-mode t)
+      (setq-local gmacs-buffer-extractor 'gmacs-test-procedural--lowly)
+      (dolist (timeout '(0.2 0.6))
+        (let ((durations (vector nil))
+              (gmacs-fontify-timeout timeout))
+          (cl-letf (((symbol-function 'font-lock-ensure)
+                     (lambda (&optional _beg _end)
+                       (gmacs-test-procedural--timed-stall durations 30))))
+            (gmacs-test-procedural--elapsed
+             (lambda () (gmacs-test-extract (current-buffer)))))
+          (gmacs-test-procedural--check-stalls durations timeout))))))
+
 (ert-deftest gmacs-test-procedural-imenu-timeout-falls-through ()
   "A slow imenu index degrades instead of hanging (DESIGN.org 5).
 With an index function that sleeps 30s and `gmacs-imenu-timeout' at
@@ -1507,6 +1689,33 @@ declines, and the cascade falls through to the outline step at 0.70."
           (should (gmacs-test-procedural--approx=
                    (gmacs-test-model-confidence model) 0.70))
           (should-not (gmacs-test-procedural--model-loss model)))))))
+
+(ert-deftest gmacs-test-procedural-imenu-honours-the-timeout-variable ()
+  "The imenu bound is `gmacs-imenu-timeout', not a constant.
+The index function stalls for 30s; with the cache cleared before each
+call, a timeout of 0.2s and then of 0.6s must each cut the stall off at
+about that many seconds and yield nil.  A bound hard-coded to the 0.5s
+default, or to any one value, fails at least one of the two (API.org
+10.5)."
+  (gmacs-test-require-api 'gmacs-procedural-imenu-index
+                          'gmacs-procedural-clear-cache)
+  (gmacs-test-procedural--quietly
+    (gmacs-test-procedural--with-buffer
+      (gmacs-test-procedural--setup-outline)
+      (let ((durations (vector nil)))
+        (setq-local imenu-create-index-function
+                    (lambda ()
+                      (gmacs-test-procedural--timed-stall durations 30)
+                      (gmacs-test-procedural--heading-index)))
+        (dolist (timeout '(0.2 0.6))
+          (aset durations 0 nil)
+          (let ((gmacs-imenu-timeout timeout))
+            (gmacs-test-call 'gmacs-procedural-clear-cache (current-buffer))
+            (should-not (cdr (gmacs-test-procedural--elapsed
+                              (lambda ()
+                                (gmacs-test-call 'gmacs-procedural-imenu-index
+                                                 (current-buffer))))))
+            (gmacs-test-procedural--check-stalls durations timeout)))))))
 
 (ert-deftest gmacs-test-procedural-imenu-index-is-cached-per-tick ()
   "The imenu index is cached per buffer and modification tick.
@@ -1630,24 +1839,32 @@ An empty corpus fails rather than passing vacuously."
              #'string<)))
 
 (defun gmacs-test-procedural--shape-difference (a b &optional path)
-  "Return (PATH A-PART B-PART) at the first difference of A and B, or nil."
+  "Return (PATH A-PART B-PART) at the first difference of A and B, or nil.
+Plists are compared key by key, so two that differ only in key order,
+as a hand-written golden may, are the same shape; a key present on one
+side only is a difference."
   (cond
    ((equal a b) nil)
    ((and (gmacs-test--keyword-plist-p a) (gmacs-test--keyword-plist-p b))
     (let ((keys (delete-dups
                  (append (cl-loop for (k _) on a by #'cddr collect k)
                          (cl-loop for (k _) on b by #'cddr collect k)))))
-      (or (cl-some (lambda (key)
-                     (gmacs-test-procedural--shape-difference
-                      (plist-get a key) (plist-get b key)
-                      (append path (list key))))
-                   keys)
-          (list path a b))))
+      (cl-some (lambda (key)
+                 (let ((where (append path (list key)))
+                       (print-length 6)
+                       (print-level 3))
+                   (cond
+                    ((not (plist-member a key))
+                     (list where :absent (format "%S" (plist-get b key))))
+                    ((not (plist-member b key))
+                     (list where (format "%S" (plist-get a key)) :absent))
+                    (t (gmacs-test-procedural--shape-difference
+                        (plist-get a key) (plist-get b key) where)))))
+               keys)))
    ((and (vectorp a) (vectorp b) (= (length a) (length b)))
-    (or (cl-loop for i below (length a)
-                 thereis (gmacs-test-procedural--shape-difference
-                          (aref a i) (aref b i) (append path (list i))))
-        (list path a b)))
+    (cl-loop for i below (length a)
+             thereis (gmacs-test-procedural--shape-difference
+                      (aref a i) (aref b i) (append path (list i)))))
    (t (let ((print-length 6) (print-level 3))
         (list path (format "%S" a) (format "%S" b))))))
 
