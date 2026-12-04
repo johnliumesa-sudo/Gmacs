@@ -484,7 +484,10 @@ hiding it."
         :pos (gmacs--req-pos pos)
         :label (gmacs--req-string label "label")
         :command (gmacs--req-string
-                  (if (symbolp command) (symbol-name command) command)
+                  ;; nil is a symbol too; it must not become "nil".
+                  (if (and command (symbolp command) (not (keywordp command)))
+                      (symbol-name command)
+                    command)
                   "command")
         :args (gmacs--vec args)
         :binding (gmacs--opt-string binding)
@@ -636,7 +639,11 @@ BINDING is surfaced in the UI on purpose: a beginner clicks the labelled
 button, sees the key sequence on it, and some weeks later uses the
 keyboard."
   (list :id (gmacs--req-string
-             (if (symbolp id) (symbol-name id) id) "id")
+             ;; nil is a symbol too; it must not become "nil".
+             (if (and id (symbolp id) (not (keywordp id)))
+                 (symbol-name id)
+               id)
+             "id")
         :label (gmacs--req-string label "label")
         :binding (gmacs--opt-string binding)
         :doc (gmacs--opt-string doc)
@@ -1476,7 +1483,7 @@ It exists because one caller is not an error: with no extractor
 registered at all, falling back is the documented behaviour of an empty
 registry, and logging it at `error\=' would call `display-warning' on
 every render tick for as long as the package ships without an extractor
-module.
+module."
   (let* ((buf (if (buffer-live-p buffer) buffer (current-buffer)))
          (reg (or region (gmacs-region-for-buffer buf)))
          (pos (or (plist-get reg :start) 1))

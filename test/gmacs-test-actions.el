@@ -223,9 +223,15 @@ The first line carries command-key and quote markup, which
   "Call FN on every symbol bound in KEYMAP, recursing into prefix maps.
 FN is called with (SYMBOL KIND), KIND being `command', `remap' or
 `prefix'.  With KEYBOARD-ONLY, menu, tool bar, mode line and pointer
-bindings are skipped.  SEEN is a hash table of keymaps already walked."
+bindings are skipped.  SEEN is a hash table of keymaps already walked.
+
+`keymapp' is also t for a symbol whose function cell is still an
+autoload of type `keymap' (`2C-command' until two-column.el loads), and
+`map-keymap' cannot walk an autoload form.  Such a prefix is reported to
+FN as a `prefix' by the caller and not entered: the contract's harvest
+never triggers an autoload either, so nothing behind it can be owed."
   (let ((map (if (symbolp keymap) (indirect-function keymap) keymap)))
-    (unless (gethash map seen)
+    (unless (or (autoloadp map) (gethash map seen))
       (puthash map t seen)
       (map-keymap
        (lambda (event binding)
@@ -1475,6 +1481,326 @@ into one insertion record, and one undo would remove both."
           (gmacs-test-actions--undo-one-step)
           (should (equal "baseX" (buffer-string))))
       (gmacs-test--kill-buffer-quietly buffer))))
+
+;;;; Bindings come from `where-is-internal'
+
+(ert-deftest gmacs-test-actions-bindings-use-where-is-internal ()
+  "Building a buffer's actions asks `where-is-internal' for each binding.
+API.org 10.6 defines :binding as \"the key description string from
+\(where-is-internal COMMAND ... t)\", computed with BUFFER current, and
+DESIGN.org 6 says to resolve bindings with it rather than by reading
+keymaps by hand.  A spy on `where-is-internal' must see a first-only
+lookup of a locally bound command, made in the target buffer, and the
+action must carry exactly what that lookup returned."
+  (gmacs-test-require-api 'gmacs-actions-for-buffer)
+  (let* ((calls nil)
+         (spy (lambda (orig definition &rest rest)
+                (let ((keys (apply orig definition rest)))
+                  (push (list definition (current-buffer) (nth 1 rest) keys)
+                        calls)
+                  keys))))
+    (gmacs-test-actions--with-keymap-buffer buffer
+      (advice-add 'where-is-internal :around spy)
+      (unwind-protect
+          (let* ((actions (with-temp-buffer
+                            (gmacs-test-actions--bar buffer)))
+                 (action (gmacs-test-actions--find
+                          actions 'gmacs-test-actions--deep-command))
+                 (call (assq 'gmacs-test-actions--deep-command calls)))
+            (should action)
+            (ert-info ((format "where-is-internal calls: %d" (length calls)))
+              (should call))
+            (should (eq buffer (nth 1 call)))
+            (ert-info ("FIRSTONLY is non-nil, as API.org 10.6 writes it")
+              (should (nth 2 call)))
+            (should (equal "C-c p r q" (key-description (nth 3 call))))
+            (should (equal (key-description (nth 3 call))
+                           (plist-get action :binding))))
+        (advice-remove 'where-is-internal spy)))))
+
+;;;; Following links
+;;
+;; API.org 8.8: a click on a `.gmacs-span--link' is an `invoke' of
+;; "gmacs-follow-link" with the link as its argument, so by 7.2 the
+;; command receives ARGS = [LINK] and POS = the span's position.  These
+;; tests go through `gmacs-actions-invoke', the path the browser takes.
+
+(defvar org-link-elisp-confirm-function)
+(defvar org-link-shell-confirm-function)
+
+(defun gmacs-test-actions--call-with-link-sandbox (fn)
+  "Call FN with (DIRECTORY BROWSED) in a sandbox for link following.
+DIRECTORY is a fresh temporary directory, removed afterwards with every
+buffer visiting a file in it.  `browse-url' is replaced by a stub that
+only records its argument; BROWSED is a function returning the URLs it
+was given, oldest first.  Window configuration is restored."
+  (let* ((directory (file-name-as-directory
+                     (file-truename
+                      (make-temp-file "gmacs-test-actions-links-" t))))
+         (urls nil)
+         (existing (buffer-list)))
+    (unwind-protect
+        (save-window-excursion
+          (cl-letf (((symbol-function 'browse-url)
+                     (lambda (url &rest _) (push url urls) 'browsed)))
+            (funcall fn directory (lambda () (reverse urls)))))
+      (dolist (buffer (buffer-list))
+        (when (and (not (memq buffer existing))
+                   (buffer-file-name buffer)
+                   (string-prefix-p directory
+                                    (file-truename (buffer-file-name buffer))))
+          (with-current-buffer buffer (set-buffer-modified-p nil))
+          (gmacs-test--kill-buffer-quietly buffer)))
+      (delete-directory directory t))))
+
+(defun gmacs-test-actions--follow (buffer link &optional pos)
+  "Invoke `gmacs-follow-link' on LINK in BUFFER at POS, as the browser does."
+  (gmacs-test-call 'gmacs-actions-invoke buffer "gmacs-follow-link"
+                   (vector link) (or pos 1)))
+
+(defun gmacs-test-actions--error-message (result)
+  "Return the :message of the failed invocation RESULT, as a string."
+  (format "%s" (plist-get (gmacs-test-call 'gmacs-result-error result)
+                          :message)))
+
+(ert-deftest gmacs-test-actions-follow-link-is-a-command ()
+  "`gmacs-follow-link' exists, is interactive and takes the link alone.
+API.org 8.8 names it as the target of every link click."
+  (should (commandp 'gmacs-follow-link))
+  (should (equal '(1 . 1) (func-arity 'gmacs-follow-link)))
+  (should-error (gmacs-test-call 'gmacs-follow-link "") :type 'user-error)
+  (should-error (gmacs-test-call 'gmacs-follow-link nil) :type 'user-error))
+
+(ert-deftest gmacs-test-actions-follow-link-opens-file ()
+  "A file link is visited inside Emacs, at the place it names.
+A file: link with a line, an absolute name and a ./ name relative to the
+invoking buffer's directory all lead to the file's buffer; nothing is
+sent to `browse-url'; a file that does not exist is not created."
+  (gmacs-test-require-api 'gmacs-actions-invoke 'gmacs-result-ok-p
+                          'gmacs-result-value 'gmacs-result-error)
+  (gmacs-test-actions--call-with-link-sandbox
+   (lambda (directory browsed)
+     (let ((file (expand-file-name "target.txt" directory))
+           (missing (expand-file-name "missing.txt" directory)))
+       (with-temp-file file (insert "one\ntwo\nthree needle\nfour\n"))
+       (gmacs-test-actions--with-keymap-buffer buffer
+         (setq default-directory directory)
+         (let ((gmacs-advanced-mode nil))
+           (let* ((result (gmacs-test-actions--follow
+                           buffer (concat "file:" file "::3")))
+                  (visited (and (gmacs-test-call 'gmacs-result-ok-p result)
+                                (gmacs-test-call 'gmacs-result-value result))))
+             (ert-info ((format "result %S" result))
+               (should (bufferp visited)))
+             (should (equal file (file-truename (buffer-file-name visited))))
+             (with-current-buffer visited
+               (should (= 3 (line-number-at-pos)))
+               (goto-char (point-min))))
+           (ert-info ("a text search option")
+             (let ((result (gmacs-test-actions--follow
+                            buffer (concat "[[file:" file "::needle][label]]"))))
+               (should (gmacs-test-call 'gmacs-result-ok-p result))
+               (with-current-buffer (gmacs-test-call 'gmacs-result-value result)
+                 (should (looking-at-p "needle")))))
+           (dolist (link (list file "./target.txt"
+                               (concat "file://" file)))
+             (ert-info ((format "link %S" link))
+               (let ((result (gmacs-test-actions--follow buffer link)))
+                 (should (gmacs-test-call 'gmacs-result-ok-p result))
+                 (should (equal file
+                                (file-truename
+                                 (buffer-file-name
+                                  (gmacs-test-call 'gmacs-result-value
+                                                   result))))))))
+           (ert-info ("a missing file is refused, not created")
+             (let ((result (gmacs-test-actions--follow
+                            buffer (concat "file:" missing))))
+               (should-not (gmacs-test-call 'gmacs-result-ok-p result))
+               (should-not (get-file-buffer missing))
+               (should-not (file-exists-p missing))))
+           (should-not (funcall browsed))
+           (ert-info ("the invoking buffer is untouched")
+             (should (equal "alpha beta gamma\n"
+                            (with-current-buffer buffer (buffer-string)))))))))))
+
+(ert-deftest gmacs-test-actions-follow-link-goes-to-buffer-position ()
+  "In an Org buffer a link with no scheme goes to the heading it names."
+  (gmacs-test-require-api 'gmacs-actions-invoke 'gmacs-result-ok-p)
+  (require 'org)
+  (gmacs-test-actions--call-with-link-sandbox
+   (lambda (_directory browsed)
+     (let ((buffer (generate-new-buffer "*gmacs-test-actions-org-link*")))
+       (unwind-protect
+           (progn
+             (with-current-buffer buffer
+               (insert "* First\nSee [[*Second][there]].\n* Second\nbody\n")
+               (let ((org-mode-hook nil)) (org-mode))
+               (goto-char (point-min)))
+             (let ((result (gmacs-test-actions--follow buffer "*Second" 15)))
+               (ert-info ((format "result %S" result))
+                 (should (gmacs-test-call 'gmacs-result-ok-p result)))
+               (with-current-buffer buffer
+                 (should (looking-at-p "\\* Second"))))
+             (ert-info ("a heading that is not there is an error, not created")
+               (let ((text (with-current-buffer buffer (buffer-string)))
+                     (result (gmacs-test-actions--follow buffer "*Absent" 15)))
+                 (should-not (gmacs-test-call 'gmacs-result-ok-p result))
+                 (should (equal text
+                                (with-current-buffer buffer (buffer-string))))))
+             (should-not (funcall browsed)))
+         (gmacs-test--kill-buffer-quietly buffer))))))
+
+(ert-deftest gmacs-test-actions-follow-link-refuses-elisp ()
+  "An elisp: link is never evaluated, in Beginner or in Advanced mode.
+Bare, in Org brackets, and with point on a real Org link to it in an Org
+buffer whose confirmation is switched off -- so that following it the
+way Org would really does run the form -- the form does not run and the
+invocation fails with a `user-error' message."
+  (gmacs-test-require-api 'gmacs-actions-invoke 'gmacs-result-ok-p
+                          'gmacs-result-error)
+  (require 'org)
+  (gmacs-test-actions--call-with-link-sandbox
+   (lambda (_directory browsed)
+     (let* ((form "(push 'pwned gmacs-test-actions--log)")
+            (link (concat "elisp:" form))
+            (org (generate-new-buffer "*gmacs-test-actions-elisp-link*"))
+            (org-link-elisp-confirm-function nil))
+       (unwind-protect
+           (gmacs-test-actions--with-keymap-buffer buffer
+             (with-current-buffer org
+               (insert "Click [[" link "][here]] now.\n")
+               (let ((org-mode-hook nil)) (org-mode)))
+             (should-error (gmacs-test-call 'gmacs-follow-link link)
+                           :type 'user-error)
+             (dolist (advanced '(nil t))
+               (let ((gmacs-advanced-mode advanced))
+                 (dolist (case (list (list buffer link 1)
+                                     (list buffer (concat "[[" link "][x]]") 1)
+                                     (list buffer (concat " ELISP:" form) 1)
+                                     (list org link 12)))
+                   (ert-info ((format "advanced %S, link %S in %S"
+                                      advanced (nth 1 case) (nth 0 case)))
+                     (let ((result (apply #'gmacs-test-actions--follow case)))
+                       (should-not (gmacs-test-call 'gmacs-result-ok-p result))
+                       (should (string-match-p
+                                "elisp"
+                                (gmacs-test-actions--error-message result)))
+                       (should-not gmacs-test-actions--log))))))
+             (should-not (funcall browsed)))
+         (gmacs-test--kill-buffer-quietly org))))))
+
+(ert-deftest gmacs-test-actions-follow-link-refuses-shell ()
+  "A shell: link never runs a command, and no unknown scheme is opened.
+The command would create a marker file; it must not exist afterwards,
+and no process-starting primitive may be reached.  file+sys:, which
+hands a file to the system opener, mailto:, help: and a made-up scheme
+are refused the same way, in Beginner and in Advanced mode."
+  (gmacs-test-require-api 'gmacs-actions-invoke 'gmacs-result-ok-p
+                          'gmacs-result-error)
+  (require 'org)
+  (gmacs-test-actions--call-with-link-sandbox
+   (lambda (directory browsed)
+     (let* ((marker (expand-file-name "marker" directory))
+            (script (expand-file-name "script.sh" directory))
+            (started nil)
+            (org-link-shell-confirm-function nil)
+            (record (lambda (&rest args) (push args started) 0)))
+       (with-temp-file script (insert "#!/bin/sh\n: > " marker "\n"))
+       (set-file-modes script #o700)
+       (gmacs-test-actions--with-keymap-buffer buffer
+         (cl-letf (((symbol-function 'shell-command) record)
+                   ((symbol-function 'call-process-shell-command) record)
+                   ((symbol-function 'start-process-shell-command) record)
+                   ((symbol-function 'async-shell-command) record))
+           (should-error (gmacs-test-call 'gmacs-follow-link
+                                          (concat "shell:touch " marker))
+                         :type 'user-error)
+           (dolist (advanced '(nil t))
+             (let ((gmacs-advanced-mode advanced))
+               (dolist (link (list (concat "shell:touch " marker)
+                                   (concat "[[shell:touch " marker "]]")
+                                   (concat "eshell:touch " marker)
+                                   (concat "file+sys:" script)
+                                   "help:car"
+                                   "mailto:someone@example.invalid"
+                                   "ftp://example.invalid/file"
+                                   "javascript:alert(1)"
+                                   "gmacs-test-scheme:whatever"))
+                 (ert-info ((format "advanced %S, link %S" advanced link))
+                   (let ((result (gmacs-test-actions--follow buffer link)))
+                     (should-not (gmacs-test-call 'gmacs-result-ok-p result))
+                     (should (gmacs-test-call 'gmacs-result-error result))
+                     (should-not started)
+                     (should-not (file-exists-p marker))))))))
+         (should-not (funcall browsed)))))))
+
+(ert-deftest gmacs-test-actions-follow-link-browses-url ()
+  "An http or https link goes to `browse-url', exactly as written.
+`browse-url' is stubbed, so nothing leaves the machine.  A button under
+point is not pushed: its action can be any code, and the link names
+what is opened.  A web address with a space or a newline in it is
+refused."
+  (gmacs-test-require-api 'gmacs-actions-invoke 'gmacs-result-ok-p
+                          'gmacs-result-value)
+  (gmacs-test-actions--call-with-link-sandbox
+   (lambda (_directory browsed)
+     (gmacs-test-actions--with-keymap-buffer buffer
+       (let ((gmacs-advanced-mode nil)
+             (secure "https://example.invalid/page?x=1&y=two#frag")
+             (plain "http://example.invalid/"))
+         (make-text-button 1 6 'button-data secure
+                           'action (lambda (_)
+                                     (push 'pushed gmacs-test-actions--log)))
+         (let ((result (gmacs-test-actions--follow buffer secure 2)))
+           (ert-info ((format "result %S" result))
+             (should (gmacs-test-call 'gmacs-result-ok-p result)))
+           (should (eq 'browsed (gmacs-test-call 'gmacs-result-value result))))
+         (should (gmacs-test-call
+                  'gmacs-result-ok-p
+                  (gmacs-test-actions--follow
+                   buffer (concat "[[" plain "][home]]") 8)))
+         (should (equal (list secure plain) (funcall browsed)))
+         (ert-info ("the button's own action did not run")
+           (should-not gmacs-test-actions--log))
+         (dolist (bad '("https://example.invalid/a b"
+                        "https://example.invalid/a\nfile:/etc/passwd"
+                        "https:"))
+           (ert-info ((format "bad address %S" bad))
+             (should-not (gmacs-test-call
+                          'gmacs-result-ok-p
+                          (gmacs-test-actions--follow buffer bad)))))
+         (should (equal (list secure plain) (funcall browsed))))))))
+
+(ert-deftest gmacs-test-actions-follow-link-passes-command-filter ()
+  "A link click is filtered like any other invoked command (API.org 6.8).
+The filter sees (gmacs-follow-link (LINK)) with the target buffer
+current; when it refuses, nothing is opened and the code is
+\"command-denied\"."
+  (gmacs-test-require-api 'gmacs-actions-invoke 'gmacs-result-ok-p
+                          'gmacs-result-error)
+  (gmacs-test-actions--call-with-link-sandbox
+   (lambda (_directory browsed)
+     (gmacs-test-actions--with-keymap-buffer buffer
+       (let* ((url "https://example.invalid/filtered")
+              (seen nil)
+              (allow nil)
+              (gmacs-command-filter-functions
+               (list (lambda (command args)
+                       (push (list command args (current-buffer)) seen)
+                       allow))))
+         (let ((denied (with-temp-buffer
+                         (gmacs-test-actions--follow buffer url))))
+           (should-not (gmacs-test-call 'gmacs-result-ok-p denied))
+           (should (equal "command-denied"
+                          (plist-get (gmacs-test-call 'gmacs-result-error denied)
+                                     :code)))
+           (should (equal (list (list 'gmacs-follow-link (list url) buffer))
+                          seen))
+           (should-not (funcall browsed)))
+         (setq allow t)
+         (should (gmacs-test-call 'gmacs-result-ok-p
+                                  (gmacs-test-actions--follow buffer url)))
+         (should (equal (list url) (funcall browsed))))))))
 
 ;;;; Command mapping over the real protocol
 

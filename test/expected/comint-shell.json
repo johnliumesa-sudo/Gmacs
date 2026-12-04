@@ -46,15 +46,7 @@
                     "type": "span",
                     "id": "r/chat/p1/p1/s1",
                     "pos": 1,
-                    "text": "$ ",
-                    "face": "gmacs-face--muted",
-                    "link": null
-                  },
-                  {
-                    "type": "span",
-                    "id": "r/chat/p1/p1/s3",
-                    "pos": 3,
-                    "text": "echo hello from the shell",
+                    "text": "$ echo hello from the shell",
                     "face": null,
                     "link": null
                   }
@@ -66,7 +58,7 @@
             "id": "r/chat/p29",
             "pos": 29,
             "role": "assistant",
-            "author": "shell",
+            "author": "Shell",
             "time": null,
             "children": [
               {
@@ -102,15 +94,7 @@
                     "type": "span",
                     "id": "r/chat/p50/p50/s50",
                     "pos": 50,
-                    "text": "$ ",
-                    "face": "gmacs-face--muted",
-                    "link": null
-                  },
-                  {
-                    "type": "span",
-                    "id": "r/chat/p50/p50/s52",
-                    "pos": 52,
-                    "text": "printf '%s\\n' alpha beta gamma",
+                    "text": "$ printf '%s\\n' alpha beta gamma",
                     "face": null,
                     "link": null
                   }
@@ -122,7 +106,7 @@
             "id": "r/chat/p83",
             "pos": 83,
             "role": "assistant",
-            "author": "shell",
+            "author": "Shell",
             "time": null,
             "children": [
               {
@@ -188,15 +172,7 @@
                     "type": "span",
                     "id": "r/chat/p100/p100/s100",
                     "pos": 100,
-                    "text": "$ ",
-                    "face": "gmacs-face--muted",
-                    "link": null
-                  },
-                  {
-                    "type": "span",
-                    "id": "r/chat/p100/p100/s102",
-                    "pos": 102,
-                    "text": "ls",
+                    "text": "$ ls",
                     "face": null,
                     "link": null
                   }
@@ -208,7 +184,7 @@
             "id": "r/chat/p105",
             "pos": 105,
             "role": "assistant",
-            "author": "shell",
+            "author": "Shell",
             "time": null,
             "children": [
               {
@@ -244,15 +220,7 @@
                     "type": "span",
                     "id": "r/chat/p134/p134/s134",
                     "pos": 134,
-                    "text": "$ ",
-                    "face": "gmacs-face--muted",
-                    "link": null
-                  },
-                  {
-                    "type": "span",
-                    "id": "r/chat/p134/p134/s136",
-                    "pos": 136,
-                    "text": "wc -l < notes.txt",
+                    "text": "$ wc -l < notes.txt",
                     "face": null,
                     "link": null
                   }
@@ -264,7 +232,7 @@
             "id": "r/chat/p154",
             "pos": 154,
             "role": "assistant",
-            "author": "shell",
+            "author": "Shell",
             "time": null,
             "children": [
               {
@@ -300,15 +268,7 @@
                     "type": "span",
                     "id": "r/chat/p163/p163/s163",
                     "pos": 163,
-                    "text": "$ ",
-                    "face": "gmacs-face--muted",
-                    "link": null
-                  },
-                  {
-                    "type": "span",
-                    "id": "r/chat/p163/p163/s165",
-                    "pos": 165,
-                    "text": "head -n 2 notes.txt",
+                    "text": "$ head -n 2 notes.txt",
                     "face": null,
                     "link": null
                   }
@@ -320,7 +280,7 @@
             "id": "r/chat/p185",
             "pos": 185,
             "role": "assistant",
-            "author": "shell",
+            "author": "Shell",
             "time": null,
             "children": [
               {
@@ -371,15 +331,7 @@
                     "type": "span",
                     "id": "r/chat/p211/p211/s211",
                     "pos": 211,
-                    "text": "$ ",
-                    "face": "gmacs-face--muted",
-                    "link": null
-                  },
-                  {
-                    "type": "span",
-                    "id": "r/chat/p211/p211/s213",
-                    "pos": 213,
-                    "text": "ls missing.txt",
+                    "text": "$ ls missing.txt",
                     "face": null,
                     "link": null
                   }
@@ -391,7 +343,7 @@
             "id": "r/chat/p228",
             "pos": 228,
             "role": "assistant",
-            "author": "shell",
+            "author": "Shell",
             "time": null,
             "children": [
               {
@@ -428,7 +380,7 @@
                     "id": "r/chat/p271/p271/s271",
                     "pos": 271,
                     "text": "$ ",
-                    "face": "gmacs-face--muted",
+                    "face": null,
                     "link": null
                   }
                 ]

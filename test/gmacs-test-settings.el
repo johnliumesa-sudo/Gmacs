@@ -1282,6 +1282,269 @@ served page, and a CSS rule hiding `.gmacs-advanced' in Beginner."
                 "[ \t\n]*\\(?:,[^{]*\\)?{[^}]*display[ \t\n]*:[ \t\n]*none")
         css)))))
 
+;;;; Values that fail the schema
+
+(defconst gmacs-test-settings--invalid-values
+  '((gmacs-advanced-mode "yes")
+    (gmacs-advanced-mode 1)
+    (gmacs-theme purple)
+    (gmacs-theme "purple")
+    (gmacs-theme 7)
+    (gmacs-export-directory "")
+    (gmacs-export-directory "relative/folder")
+    (gmacs-export-directory 42)
+    (gmacs-export-directory "/tmp/with\nnewline")
+    (gmacs-confirm-destructive "no")
+    (gmacs-debug 0)
+    (gmacs-render-idle "fast")
+    (gmacs-render-idle -1.0)
+    (gmacs-render-idle 0)
+    (gmacs-render-margin -1)
+    (gmacs-render-margin 1.5)
+    (gmacs-render-margin "4000")
+    (gmacs-render-margin nil)
+    (gmacs-render-span 0)
+    (gmacs-render-span 1.0e+INF)
+    (gmacs-patch-max-ops -5)
+    (gmacs-fontify-timeout 0)
+    (gmacs-imenu-timeout "soon")
+    (gmacs-palette-max-results 0)
+    (gmacs-palette-max-results 1000000000))
+  "Pairs (SETTING VALUE) where VALUE is outside what SETTING accepts.
+Each is outside the `:type' its `defcustom' declares and outside the
+type and choices `gmacs-settings-schema' reports for it.")
+
+(ert-deftest gmacs-test-settings-set-and-save-reject-invalid-values ()
+  "A value that fails a setting's schema is refused and changes nothing.
+`gmacs-settings-set' and `gmacs-settings-save' both signal `gmacs-error'
+\(API.org 9.2) for every pair in the table.  The setting keeps its
+value, its Custom saved state is not touched, `gmacs-custom-file' is not
+created, and the init file is untouched."
+  (gmacs-test-require-api 'gmacs-settings-set 'gmacs-settings-save)
+  (gmacs-test-settings--with-sandbox env
+    (let ((custom (plist-get env :custom)))
+      (pcase-dolist (`(,symbol ,value) gmacs-test-settings--invalid-values)
+        (let ((before (default-value symbol))
+              (saved (get symbol 'saved-value)))
+          (dolist (function '(gmacs-settings-set gmacs-settings-save))
+            (ert-info ((format "%s %s %S" function symbol value))
+              (should-error (gmacs-test-call function symbol value)
+                            :type 'gmacs-error)
+              (should (equal before (default-value symbol)))
+              (should (equal before (gmacs-test-call 'gmacs-settings-get
+                                                     symbol)))
+              (should (equal saved (get symbol 'saved-value)))
+              (should-not (file-exists-p custom))))))
+      (ert-info ("a symbol that is not a Gmacs option is refused too")
+        (dolist (function '(gmacs-settings-set gmacs-settings-save))
+          (should-error (gmacs-test-call function 'fill-column 20)
+                        :type 'gmacs-error)
+          (should-error (gmacs-test-call function 'custom-file "/tmp/x.el")
+                        :type 'gmacs-error)))
+      (should-not (file-exists-p custom))
+      (gmacs-test-settings--should-not-leak-custom-file)
+      (gmacs-test-settings--should-not-touch-init env))))
+
+(ert-deftest gmacs-test-settings-rejected-save-leaves-the-file-alone ()
+  "A refused save does not rewrite an existing `gmacs-custom-file'.
+After one good save, every invalid pair is offered to
+`gmacs-settings-save'; the file keeps its exact bytes and modification
+time, still holds the good value, and no temporary or backup file is
+left beside it."
+  (gmacs-test-settings--with-sandbox env
+    (let ((custom (plist-get env :custom)))
+      (gmacs-test-call 'gmacs-settings-save 'gmacs-render-margin 4321)
+      (let ((bytes (gmacs-test-settings--file-string custom))
+            (mtime (gmacs-test-settings--mtime custom)))
+        (should bytes)
+        (pcase-dolist (`(,symbol ,value) gmacs-test-settings--invalid-values)
+          (ert-info ((format "%s %S" symbol value))
+            (should-error (gmacs-test-call 'gmacs-settings-save symbol value)
+                          :type 'gmacs-error)))
+        (should (equal bytes (gmacs-test-settings--file-string custom)))
+        (should (time-equal-p mtime (gmacs-test-settings--mtime custom)))
+        (should (equal 4321 (gmacs-test-call 'gmacs-settings-get
+                                             'gmacs-render-margin)))
+        (should (equal '("gmacs-settings.el")
+                       (gmacs-test-settings--files-in (plist-get env :conf))))
+        (should-not (gmacs-test-settings--visiting-buffers custom)))
+      (gmacs-test-settings--should-not-touch-init env))))
+
+(ert-deftest gmacs-test-settings-load-discards-invalid-saved-values ()
+  "A hand-edited settings file cannot plant a value the schema refuses.
+`gmacs-custom-file' is a file a person can edit.  Loading one that holds
+two invalid values and one valid value applies the valid one and leaves
+each invalid setting at its default; the next save then writes a file
+without the invalid values, and a reload of that file agrees."
+  (gmacs-test-require-api 'gmacs-settings-load)
+  (gmacs-test-settings--with-sandbox env
+    (let ((custom (plist-get env :custom))
+          (default-theme (eval (car (get 'gmacs-theme 'standard-value)) t))
+          (default-margin (eval (car (get 'gmacs-render-margin
+                                          'standard-value))
+                                t)))
+      (with-temp-file custom
+        (insert "(custom-set-variables\n"
+                " '(gmacs-theme 'purple)\n"
+                " '(gmacs-render-margin -5)\n"
+                " '(gmacs-render-span 23456))\n"))
+      (should (eq t (gmacs-test-call 'gmacs-settings-load)))
+      (should (equal 23456 (gmacs-test-call 'gmacs-settings-get
+                                            'gmacs-render-span)))
+      (should (equal default-theme (gmacs-test-call 'gmacs-settings-get
+                                                    'gmacs-theme)))
+      (should (equal default-margin (gmacs-test-call 'gmacs-settings-get
+                                                     'gmacs-render-margin)))
+      (gmacs-test-call 'gmacs-settings-save 'gmacs-patch-max-ops 321)
+      (ert-info ("the rewritten file keeps the valid, drops the invalid")
+        (should (equal '(t . 23456) (gmacs-test-settings--saved-value
+                                     custom 'gmacs-render-span)))
+        (should (equal '(t . 321) (gmacs-test-settings--saved-value
+                                   custom 'gmacs-patch-max-ops)))
+        (should-not (gmacs-test-settings--saved-value custom 'gmacs-theme))
+        (should-not (gmacs-test-settings--saved-value
+                     custom 'gmacs-render-margin)))
+      (ert-info ("and survives a reload")
+        (set-default 'gmacs-patch-max-ops 17)
+        (set-default 'gmacs-render-span 18)
+        (should (eq t (gmacs-test-call 'gmacs-settings-load)))
+        (should (equal 321 (gmacs-test-call 'gmacs-settings-get
+                                            'gmacs-patch-max-ops)))
+        (should (equal 23456 (gmacs-test-call 'gmacs-settings-get
+                                              'gmacs-render-span))))
+      (gmacs-test-settings--should-not-leak-custom-file)
+      (gmacs-test-settings--should-not-touch-init env))))
+
+(ert-deftest gmacs-test-settings-several-saves-survive-a-reload ()
+  "Every saved setting, of every kind, comes back from the file.
+A boolean, a choice, a string, an integer and a float are saved one
+after the other into the same file, forgotten, and reloaded: each save
+keeps the earlier ones, and the values come back with their types."
+  (gmacs-test-require-api 'gmacs-settings-load)
+  (gmacs-test-settings--with-sandbox env
+    (let* ((custom (plist-get env :custom))
+           (folder (file-name-as-directory
+                    (expand-file-name "exports-é" (plist-get env :root))))
+           (wanted `((gmacs-advanced-mode . t)
+                     (gmacs-theme . dark)
+                     (gmacs-export-directory . ,folder)
+                     (gmacs-render-margin . 4321)
+                     (gmacs-render-idle . 0.25))))
+      (pcase-dolist (`(,symbol . ,value) wanted)
+        (gmacs-test-call 'gmacs-settings-save symbol value))
+      (pcase-dolist (`(,symbol . ,value) wanted)
+        (ert-info ((format "%s in the file" symbol))
+          (should (equal (cons t value)
+                         (gmacs-test-settings--saved-value custom symbol)))))
+      ;; Forget everything, as a new Emacs session would have.
+      (pcase-dolist (`(,symbol . ,_) wanted)
+        (set-default symbol (eval (car (get symbol 'standard-value)) t))
+        (put symbol 'saved-value nil)
+        (put symbol 'customized-value nil))
+      (should-not (eq t (default-value 'gmacs-advanced-mode)))
+      (should (eq t (gmacs-test-call 'gmacs-settings-load)))
+      (pcase-dolist (`(,symbol . ,value) wanted)
+        (ert-info ((format "%s after the reload" symbol))
+          ;; The sandbox let-binds `gmacs-export-directory', and loading
+          ;; a Custom file sets the value outside any `let', which is
+          ;; where a real session keeps it.
+          (should (equal value
+                         (if (eq symbol 'gmacs-export-directory)
+                             (default-toplevel-value symbol)
+                           (gmacs-test-call 'gmacs-settings-get symbol))))))
+      (should (equal '("gmacs-settings.el")
+                     (gmacs-test-settings--files-in (plist-get env :conf))))
+      (should (equal '("init.el")
+                     (gmacs-test-settings--files-in (plist-get env :home))))
+      (gmacs-test-settings--should-not-leak-custom-file)
+      (gmacs-test-settings--should-not-touch-init env))))
+
+(ert-deftest gmacs-test-settings-set-setting-refuses-text-for-a-number ()
+  "`set-setting' with text where a number belongs is refused, not read as 0.
+`gmacs-settings-save' refuses the string \"many\" for an integer
+setting.  The same value arriving in a `set-setting' message must be
+refused as well: turning it into a number first (`string-to-number'
+gives 0 for any text) would save a value the user never chose.  The
+setting keeps its value and nothing is written."
+  (gmacs-test-require-api 'gmacs-settings-schema)
+  (gmacs-test-settings--with-sandbox env
+    (let ((custom (plist-get env :custom))
+          (margin (default-value 'gmacs-render-margin))
+          (idle (default-value 'gmacs-render-idle)))
+      (ert-info ("precondition: the settings layer refuses these values")
+        (should-error (gmacs-test-call 'gmacs-settings-save
+                                       'gmacs-render-margin "many")
+                      :type 'gmacs-error)
+        (should-error (gmacs-test-call 'gmacs-settings-save
+                                       'gmacs-render-idle "soon")
+                      :type 'gmacs-error))
+      (gmacs-test-settings--with-clients (conns 1)
+        (let ((conn (car conns))
+              (seq 60))
+          (pcase-dolist (`(,name ,value)
+                         '(("gmacs-render-margin" "many")
+                           ("gmacs-render-margin" "")
+                           ("gmacs-render-margin" "12 monkeys")
+                           ("gmacs-render-idle" "soon")))
+            (setq seq (1+ seq))
+            (gmacs-test-settings--send
+             conn (list :type "set-setting" :name name :value value :seq seq))
+            (let ((reply (gmacs-test-settings--reply conn seq)))
+              (ert-info ((format "set-setting %s %S" name value))
+                (should (equal "error" (plist-get reply :type)))
+                (should-not (eq t (plist-get reply :fatal)))
+                (should (equal margin (default-value 'gmacs-render-margin)))
+                (should (equal idle (default-value 'gmacs-render-idle)))
+                (should-not (file-exists-p custom)))))))
+      (gmacs-test-settings--should-not-touch-init env))))
+
+(ert-deftest gmacs-test-settings-set-setting-refuses-invalid-values ()
+  "`set-setting' with a value outside the schema is an error, not a save.
+The name is in the schema, so this is not \"unknown-setting\"; the value
+is what fails.  The reply is a non-fatal `error' echoing the seq, the
+setting keeps its value, nothing is written, and the connection still
+works afterwards: a valid `set-setting' on it is accepted and saved."
+  (gmacs-test-require-api 'gmacs-settings-schema)
+  (gmacs-test-settings--with-sandbox env
+    (let ((custom (plist-get env :custom))
+          (theme (default-value 'gmacs-theme))
+          (margin (default-value 'gmacs-render-margin)))
+      (gmacs-test-settings--with-clients (conns 1)
+        (let ((conn (car conns))
+              (seq 40))
+          (pcase-dolist (`(,name ,value)
+                         '(("gmacs-theme" "purple")
+                           ("gmacs-theme" 3)
+                           ("gmacs-render-margin" -1)
+                           ("gmacs-render-margin" 1.5)
+                           ("gmacs-export-directory" "relative/folder")))
+            (setq seq (1+ seq))
+            (gmacs-test-settings--send
+             conn (list :type "set-setting" :name name :value value :seq seq))
+            (let ((reply (gmacs-test-settings--reply conn seq)))
+              (ert-info ((format "set-setting %s %S" name value))
+                (should (equal "error" (plist-get reply :type)))
+                (should (stringp (plist-get reply :code)))
+                (should-not (equal "unknown-setting" (plist-get reply :code)))
+                (should-not (eq t (plist-get reply :fatal)))
+                (should (equal theme (default-value 'gmacs-theme)))
+                (should (equal margin (default-value 'gmacs-render-margin)))
+                (should-not (file-exists-p custom)))))
+          (ert-info ("the connection survives and a valid value is saved")
+            (setq seq (1+ seq))
+            (gmacs-test-settings--send
+             conn (list :type "set-setting" :name "gmacs-render-margin"
+                        :value 4321 :seq seq))
+            (should (equal "settings"
+                           (plist-get (gmacs-test-settings--reply conn seq)
+                                      :type)))
+            (should (equal 4321 (default-value 'gmacs-render-margin)))
+            (should (equal '(t . 4321)
+                           (gmacs-test-settings--saved-value
+                            custom 'gmacs-render-margin))))))
+      (gmacs-test-settings--should-not-leak-custom-file)
+      (gmacs-test-settings--should-not-touch-init env))))
+
 (provide 'gmacs-test-settings)
 
 ;;; gmacs-test-settings.el ends here

@@ -126,9 +126,15 @@ honours the umask (API.org 10.11).  The previous umask is restored."
       (delete-process process))))
 
 (defun gmacs-test-session--call-with-live-process (fn)
-  "Call FN with a running \"sleep\" process, killed afterwards."
+  "Call FN with a running child process, killed afterwards.
+The child is \"cat\" reading a pipe that is never written to or
+closed, so it runs until it is deleted.  It used to be \"sleep 60\",
+which was seen to exit by itself, with status 0, within the first
+second when the suite ran in a daemon that had only just started; every
+liveness test that relied on it then failed through no fault of the
+package.  The process keeps its old name."
   (let ((process (make-process :name "gmacs-test-session-sleep"
-                               :command '("sleep" "60")
+                               :command '("cat")
                                :noquery t
                                :connection-type 'pipe
                                :buffer nil)))
@@ -138,7 +144,7 @@ honours the umask (API.org 10.11).  The previous umask is restored."
         (delete-process process)))))
 
 (defmacro gmacs-test-session--with-live-process (var &rest body)
-  "Run BODY with VAR bound to a running \"sleep\" process."
+  "Run BODY with VAR bound to a running child process."
   (declare (indent 1) (debug (symbolp body)))
   `(gmacs-test-session--call-with-live-process (lambda (,var) ,@body)))
 
@@ -733,6 +739,553 @@ for the duration."
                  (gmacs-test-call 'gmacs-session-list) "peer"))
         (should-not (gmacs-test-session--entry
                      (gmacs-test-call 'gmacs-session-list) "gone"))))))
+
+;;;; EPERM, namesakes and non-ASCII names
+
+(ert-deftest gmacs-test-session-live-p-treats-a-refused-probe-as-alive ()
+  "A signal-0 probe that is refused does not make a running process dead.
+`signal-process' reports -1 both for ESRCH (no such process) and for
+EPERM (it exists but is another user's), and does not say which.  Here
+the probe is made to fail the EPERM way for every pid: a process that is
+running must still be live, also when the OS hides its attributes, and
+one that has exited must still be dead.  API.org 10.11: live-p is t
+\"when the pid exists\"."
+  (gmacs-test-require-api 'gmacs-session-live-p)
+  (gmacs-test-session--with-live-process sleeper
+    (let ((live (process-id sleeper))
+          (dead (gmacs-test-session--dead-pid))
+          (probes 0))
+      (cl-letf (((symbol-function 'signal-process)
+                 (lambda (&rest _) (setq probes (1+ probes)) -1)))
+        (ert-info ("refused probe, process attributes readable")
+          (should (eq t (gmacs-test-call 'gmacs-session-live-p
+                                         (list :daemon "peer" :pid live))))
+          (should-not (gmacs-test-call 'gmacs-session-live-p
+                                       (list :daemon "gone" :pid dead))))
+        (cl-letf (((symbol-function 'process-attributes)
+                   (lambda (&rest _) nil)))
+          (ert-info ("refused probe, process attributes hidden as well")
+            (should (eq t (gmacs-test-call 'gmacs-session-live-p
+                                           (list :daemon "peer" :pid live))))
+            (should-not (gmacs-test-call 'gmacs-session-live-p
+                                         (list :daemon "gone" :pid dead))))))
+      ;; Where liveness goes through /proc, no signal is attempted at all.
+      (unless (eq system-type 'gnu/linux)
+        (should (> probes 0)))
+      (should (process-live-p sleeper)))))
+
+(ert-deftest gmacs-test-session-prune-spares-a-peer-whose-probe-is-refused ()
+  "Prune keeps the entry of a live daemon it is not permitted to signal.
+The EPERM case end to end: with every signal-0 probe refused, the
+running peer's file survives a prune and is listed as live, while the
+entry of a process that really exited is still removed."
+  (gmacs-test-session--with-home dir
+    (gmacs-test-session--with-live-process sleeper
+      (let ((live (gmacs-test-session--write-peer
+                   dir "foreign" (process-id sleeper)))
+            (dead (gmacs-test-session--write-peer
+                   dir "gone" (gmacs-test-session--dead-pid))))
+        (cl-letf (((symbol-function 'signal-process) (lambda (&rest _) -1)))
+          (should (gmacs-test-session--truthy
+                   (plist-get (gmacs-test-session--entry
+                               (gmacs-test-call 'gmacs-session-list)
+                               "foreign")
+                              :live)))
+          (should (eql 1 (gmacs-test-call 'gmacs-session-prune))))
+        (should (file-exists-p live))
+        (should-not (file-exists-p dead))))))
+
+(ert-deftest gmacs-test-session-prune-ignores-the-daemon-field-of-a-dead-file ()
+  "A dead file naming a live daemon costs that daemon nothing.
+Three stale files, each with a dead pid, claim in their \"daemon\" field
+to be someone who is alive: this daemon, a running peer, and a peer
+whose name needs sanitising.  Prune must delete exactly those three
+files, by their own paths, and leave the live daemons' entries
+byte-for-byte as they were (API.org 10.11: \"Deletes only dead
+entries\")."
+  (gmacs-test-session--with-home dir
+    (gmacs-test-session--with-live-process sleeper
+      (let* ((self (gmacs-test-call 'gmacs-session-register 41001 41002
+                                    (gmacs-test-session--random-token)))
+             (peer (gmacs-test-session--write-peer
+                    dir "peer" (process-id sleeper)))
+             (odd-name "/tmp/emacs501/odd peer")
+             (odd (gmacs-test-call 'gmacs-session-file odd-name))
+             (bytes (lambda (file)
+                      (with-temp-buffer
+                        (set-buffer-multibyte nil)
+                        (insert-file-contents-literally file)
+                        (buffer-string))))
+             (impostor
+              (lambda (file-stem claimed)
+                (let* ((file (gmacs-test-session--write-peer
+                              dir file-stem (gmacs-test-session--dead-pid)))
+                       (entry (gmacs-test-session--read-json file)))
+                  (with-temp-file file
+                    (insert (json-serialize
+                             (plist-put entry :daemon claimed))))
+                  (set-file-modes file #o600)
+                  file)))
+             stale before)
+        ;; The oddly named live peer, at the path the package gives it.
+        (with-temp-file odd
+          (insert (json-serialize
+                   (list :daemon odd-name :httpPort 50003 :wsPort 50004
+                         :pid (process-id sleeper)
+                         :token (gmacs-test-session--random-token)
+                         :startedAt (truncate (float-time))))))
+        (set-file-modes odd #o600)
+        (setq stale (list (funcall impostor "stale-self"
+                                   gmacs-test-session--self-name)
+                          (funcall impostor "stale-peer" "peer")
+                          (funcall impostor "stale-odd" odd-name)))
+        (setq before (mapcar bytes (list self peer odd)))
+        (should (eql 3 (gmacs-test-call 'gmacs-session-prune)))
+        (dolist (file stale)
+          (should-not (file-exists-p file)))
+        (dolist (file (list self peer odd))
+          (should (file-exists-p file)))
+        (should (equal before (mapcar bytes (list self peer odd))))
+        (ert-info ("this daemon is still listed as itself, and live")
+          (let ((own (seq-filter
+                      (lambda (e) (equal (plist-get e :daemon)
+                                         gmacs-test-session--self-name))
+                      (gmacs-test-call 'gmacs-session-list))))
+            (should (eql 1 (length own)))
+            (should (gmacs-test-session--truthy (plist-get (car own) :self)))
+            (should (gmacs-test-session--truthy (plist-get (car own) :live)))))
+        (should (eql 0 (gmacs-test-call 'gmacs-session-prune)))))))
+
+(ert-deftest gmacs-test-session-unregister-spares-a-live-namesake ()
+  "Stopping never deletes the entry of a live daemon that reuses our name.
+`gmacs-stop' calls `gmacs-session-unregister' with no argument.  When
+the file under this daemon's name now holds another, running process,
+it is that process's registration and stays; a dead one is cleared."
+  (gmacs-test-session--with-home dir
+    (gmacs-test-session--with-live-process sleeper
+      (let ((file (gmacs-test-session--write-peer
+                   dir gmacs-test-session--self-name (process-id sleeper))))
+        (should (eq t (gmacs-test-call 'gmacs-session-unregister)))
+        (should (file-exists-p file))
+        (gmacs-test-session--write-peer dir gmacs-test-session--self-name
+                                        (gmacs-test-session--dead-pid))
+        (should (eq t (gmacs-test-call 'gmacs-session-unregister)))
+        (should-not (file-exists-p file))))))
+
+(ert-deftest gmacs-test-session-register-non-ascii-name-never-prompts ()
+  "A daemon whose name is not ASCII registers without asking anything.
+The entry is written as UTF-8 whatever the default file coding system
+is; a write that left the choice to Emacs would stop in the daemon to
+ask for a coding system, where nobody can answer.  The file is 0600 in a
+0700 directory, stays inside the registry, and lists under its name."
+  (gmacs-test-session--with-home dir
+    (let* ((server-name "デーモン-café")
+           (token (gmacs-test-session--random-token))
+           (asked nil)
+           (ask (lambda (&rest args)
+                  (setq asked t)
+                  (error "Gmacs prompted the user: %S" args)))
+           path)
+      (cl-letf (((default-value 'buffer-file-coding-system) 'us-ascii)
+                ((symbol-function 'select-safe-coding-system-interactively)
+                 ask)
+                ((symbol-function 'read-coding-system) ask)
+                ((symbol-function 'read-from-minibuffer) ask)
+                ((symbol-function 'yes-or-no-p) ask)
+                ((symbol-function 'y-or-n-p) ask))
+        (let ((coding-system-for-write nil))
+          (gmacs-test-session--call-with-umask-0
+           (lambda ()
+             (setq path (gmacs-test-call 'gmacs-session-register
+                                         41001 41002 token))))))
+      (should-not asked)
+      (should (file-regular-p path))
+      (should (file-in-directory-p path dir))
+      (should (eql #o600 (gmacs-test-session--mode path)))
+      (should (eql #o700 (gmacs-test-session--mode dir)))
+      (ert-info ("the bytes on disk are UTF-8 JSON naming the daemon")
+        (should (equal server-name
+                       (plist-get (gmacs-test-session--read-json path)
+                                  :daemon))))
+      (let ((entry (gmacs-test-session--entry
+                    (gmacs-test-call 'gmacs-session-list) server-name)))
+        (should entry)
+        (should (gmacs-test-session--truthy (plist-get entry :self)))
+        (should (equal token (plist-get entry :token))))
+      (should (eq t (gmacs-test-call 'gmacs-session-unregister)))
+      (should (null (directory-files dir nil "\\.json\\'"))))))
+
+;;;; gmacs-start, gmacs-stop and gmacs-restart leave nothing behind
+
+(defvar gmacs--browse-function)
+
+(defun gmacs-test-session--gmacs-function-p (function)
+  "Return non-nil when FUNCTION is, or closes over, a gmacs function.
+Test functions (gmacs-test-*) do not count."
+  (cond
+   ((and function (symbolp function))
+    (let ((name (symbol-name function)))
+      (and (string-prefix-p "gmacs" name)
+           (not (string-prefix-p "gmacs-test" name)))))
+   ((functionp function)
+    (let* ((print-length nil) (print-level 6)
+           (text (prin1-to-string function))
+           (start 0)
+           (found nil))
+      (while (and (not found)
+                  (string-match "\\_<gmacs-+[a-z]+" text start))
+        (setq start (match-end 0))
+        (unless (equal (match-string 0 text) "gmacs-test")
+          (setq found t)))
+      found))))
+
+(defun gmacs-test-session--gmacs-hooks ()
+  "Return every (HOOK . FUNCTION) where a gmacs function is on a hook.
+Every variable named *-hook or *-functions is examined, global value
+only, so a hook Gmacs forgot to remove is found whatever it is called."
+  (let ((found nil))
+    (mapatoms
+     (lambda (symbol)
+       (when (and (default-boundp symbol)
+                  (string-match-p "-\\(?:hook\\|functions\\)\\'"
+                                  (symbol-name symbol))
+                  (not (string-prefix-p "gmacs" (symbol-name symbol))))
+         (let ((value (default-value symbol)))
+           (when (and (consp value) (proper-list-p value))
+             (dolist (function value)
+               (when (and (symbolp function)
+                          (gmacs-test-session--gmacs-function-p function))
+                 (push (cons symbol function) found))))))))
+    (sort found (lambda (a b) (string< (format "%S" a) (format "%S" b))))))
+
+(defun gmacs-test-session--gmacs-timers ()
+  "Return the function of every pending timer that runs Gmacs code."
+  (let ((found nil))
+    (dolist (timer (append timer-list timer-idle-list))
+      (let ((function (timer--function timer)))
+        (when (gmacs-test-session--gmacs-function-p function)
+          (push (if (symbolp function) function 'anonymous-gmacs-closure)
+                found))))
+    (nreverse found)))
+
+(defun gmacs-test-session--process-names ()
+  "Return the names of the live Gmacs listener and connection processes."
+  (sort (mapcar #'process-name (gmacs-test--listener-processes)) #'string<))
+
+(defun gmacs-test-session--added (before after)
+  "Return the elements of AFTER that are not in BEFORE."
+  (cl-set-difference after before :test #'equal))
+
+(defun gmacs-test-session--tree (directory)
+  "Return every file and directory under DIRECTORY, relative, sorted."
+  (sort (mapcar (lambda (file) (file-relative-name file directory))
+                (directory-files-recursively directory "" t))
+        #'string<))
+
+(defun gmacs-test-session--call-with-entry-point (fn)
+  "Call FN with (HOME OPENED) in a sandbox fit for `gmacs-start'.
+`user-emacs-directory' and `gmacs-custom-file' point into a fresh
+temporary HOME, and the browser is replaced by a recorder: OPENED is a
+function returning the URLs handed to it so far.  Gmacs is always
+stopped and HOME deleted afterwards.  A Gmacs that is already running
+belongs to the user and is refused, not stopped."
+  (gmacs-test-require-api 'gmacs-start 'gmacs-stop 'gmacs-restart
+                          'gmacs-open 'gmacs-running-p 'gmacs-url)
+  (when (gmacs-test--server-running-p)
+    (error "A Gmacs server is already running; refusing to restart it"))
+  (let* ((home (file-name-as-directory
+                (make-temp-file "gmacs-test-session-entry-" t)))
+         (user-emacs-directory home)
+         (gmacs-custom-file (expand-file-name "gmacs-settings.el" home))
+         (gmacs-debug t)
+         (urls nil)
+         (gmacs--browse-function (lambda (url) (push url urls)))
+         (browse-url-browser-function #'ignore)
+         (browse-url-secondary-browser-function #'ignore))
+    (unwind-protect
+        (funcall fn home (lambda () (reverse urls)))
+      (ignore-errors (gmacs-test-call 'gmacs-stop))
+      (delete-directory home t))))
+
+(ert-deftest gmacs-test-session-stop-without-start-is-harmless ()
+  "`gmacs-stop' on a Gmacs that never started returns t and creates nothing.
+API.org 10.1: \"Safe to call when not running.\"  No registry directory,
+no settings file and no listener appears, and no hook or timer is added;
+calling it again changes nothing either."
+  (let ((hooks (gmacs-test-session--gmacs-hooks))
+        (timers (gmacs-test-session--gmacs-timers))
+        (processes (gmacs-test-session--process-names)))
+    (gmacs-test-session--call-with-entry-point
+     (lambda (home _opened)
+       (dotimes (_ 2)
+         (should (eq t (gmacs-test-call 'gmacs-stop)))
+         (should-not (gmacs-test-call 'gmacs-running-p))
+         (should (null (gmacs-test-call 'gmacs-url)))
+         (should (null (gmacs-test-session--tree home))))
+       (should-not (gmacs-test-session--added
+                    hooks (gmacs-test-session--gmacs-hooks)))
+       (should-not (gmacs-test-session--added
+                    timers (gmacs-test-session--gmacs-timers)))
+       (should-not (gmacs-test-session--added
+                    processes (gmacs-test-session--process-names)))))))
+
+(ert-deftest gmacs-test-session-start-is-idempotent ()
+  "A second `gmacs-start' reopens the browser and starts nothing new.
+API.org 10.1: \"Idempotent: when already running, it just reopens the
+browser.\"  The URL, both ports, the token, the listener processes and
+the installed hooks are the same after the second call, there is still
+exactly one registry entry, and `gmacs-open' behaves the same way."
+  (gmacs-test-session--call-with-entry-point
+   (lambda (home opened)
+     (let* ((dir (expand-file-name "gmacs/sessions/" home))
+            (url (gmacs-test-call 'gmacs-start))
+            (ports (list (gmacs-test-call 'gmacs-server-http-port)
+                         (gmacs-test-call 'gmacs-server-ws-port)))
+            (token (gmacs-test-call 'gmacs-server-token))
+            (processes (gmacs-test-session--process-names))
+            (hooks (gmacs-test-session--gmacs-hooks)))
+       (should (stringp url))
+       (should (eq t (gmacs-test-call 'gmacs-running-p)))
+       (should (equal url (gmacs-test-call 'gmacs-url)))
+       (should (string-prefix-p "http://127.0.0.1:" url))
+       (should processes)
+       (should hooks)
+       (should (equal (list url) (funcall opened)))
+       (ert-info ("second gmacs-start")
+         (should (equal url (gmacs-test-call 'gmacs-start))))
+       (ert-info ("gmacs-open while running")
+         (should (equal url (gmacs-test-call 'gmacs-open))))
+       (should (equal (list url url url) (funcall opened)))
+       (should (equal ports
+                      (list (gmacs-test-call 'gmacs-server-http-port)
+                            (gmacs-test-call 'gmacs-server-ws-port))))
+       (should (equal token (gmacs-test-call 'gmacs-server-token)))
+       (should (equal processes (gmacs-test-session--process-names)))
+       (should (equal hooks (gmacs-test-session--gmacs-hooks)))
+       (should (equal (list (concat server-name ".json"))
+                      (directory-files dir nil
+                                       directory-files-no-dot-files-regexp)))
+       (should-not (string-search token (gmacs-test-session--log-text)))))))
+
+(ert-deftest gmacs-test-session-stop-leaves-nothing-behind ()
+  "After `gmacs-stop' no hook, timer, process or session file remains.
+API.org 10.1 and 9.1: stop closes every client, both listeners, the
+render timer and the hooks, and removes this daemon's session file.  The
+state before the start is the baseline, so whatever else lives in this
+Emacs is not blamed on Gmacs.  A second stop is a no-op returning t."
+  (let ((hooks (gmacs-test-session--gmacs-hooks))
+        (processes (gmacs-test-session--process-names)))
+    (gmacs-test-session--call-with-entry-point
+     (lambda (home _opened)
+       (let ((dir (expand-file-name "gmacs/sessions/" home))
+             token)
+         (gmacs-test-call 'gmacs-start)
+         (setq token (gmacs-test-call 'gmacs-server-token))
+         ;; Make the running server do some work: a buffer change marks
+         ;; the render state dirty, which is what schedules the timer.
+         (with-temp-buffer (insert "gmacs-test-session"))
+         (accept-process-output nil 0.05)
+         (ert-info ("while running: the scan sees what start installed")
+           (should (gmacs-test-session--added
+                    hooks (gmacs-test-session--gmacs-hooks)))
+           (should (memq 'gmacs--kill-emacs-cleanup
+                         (default-value 'kill-emacs-hook)))
+           (should (gmacs-test-session--added
+                    processes (gmacs-test-session--process-names)))
+           (should (directory-files dir nil "\\.json\\'")))
+         (dotimes (round 2)
+           (ert-info ((format "after gmacs-stop number %d" (1+ round)))
+             (should (eq t (gmacs-test-call 'gmacs-stop)))
+             (should-not (gmacs-test-call 'gmacs-running-p))
+             (should (null (gmacs-test-call 'gmacs-url)))
+             (should-not (gmacs-test-session--added
+                          hooks (gmacs-test-session--gmacs-hooks)))
+             (should-not (memq 'gmacs--kill-emacs-cleanup
+                               (default-value 'kill-emacs-hook)))
+             (should-not (gmacs-test-session--gmacs-timers))
+             (should-not (gmacs-test-session--added
+                          processes (gmacs-test-session--process-names)))
+             ;; Neither an entry nor a temporary file of an atomic write.
+             (should (null (directory-files
+                            dir nil directory-files-no-dot-files-regexp)))))
+         (should-not (string-search token (gmacs-test-session--log-text))))))))
+
+(ert-deftest gmacs-test-session-restart-replaces-everything-once ()
+  "`gmacs-restart' stops, starts with a fresh token, and can be repeated.
+API.org 10.1: restart is stop then start and returns the new URL.  After
+each restart there is one set of listeners, one registry entry carrying
+the new ports and token, and the hooks of a single start; restarting a
+stopped Gmacs simply starts it.  Stopping afterwards restores the state
+from before the first start."
+  (let ((hooks (gmacs-test-session--gmacs-hooks))
+        (processes (gmacs-test-session--process-names)))
+    (gmacs-test-session--call-with-entry-point
+     (lambda (home opened)
+       (let* ((dir (expand-file-name "gmacs/sessions/" home))
+              (file (expand-file-name (concat server-name ".json") dir))
+              (first (gmacs-test-call 'gmacs-restart))
+              (running-processes (length (gmacs-test-session--process-names)))
+              (running-hooks (gmacs-test-session--gmacs-hooks))
+              (seen (list first))
+              (tokens (list (gmacs-test-call 'gmacs-server-token))))
+         (ert-info ("restart of a stopped Gmacs starts it")
+           (should (stringp first))
+           (should (eq t (gmacs-test-call 'gmacs-running-p))))
+         (dotimes (round 2)
+           (ert-info ((format "restart number %d" (1+ round)))
+             (let ((url (gmacs-test-call 'gmacs-restart))
+                   (token (gmacs-test-call 'gmacs-server-token)))
+               (should (stringp url))
+               (should (equal url (gmacs-test-call 'gmacs-url)))
+               (should-not (member url seen))
+               (should-not (member token tokens))
+               (push url seen)
+               (push token tokens)
+               (should (eq t (gmacs-test-call 'gmacs-running-p)))
+               (should (eql running-processes
+                            (length (gmacs-test-session--process-names))))
+               (should (equal running-hooks
+                              (gmacs-test-session--gmacs-hooks)))
+               (should (equal (list (file-name-nondirectory file))
+                              (directory-files
+                               dir nil directory-files-no-dot-files-regexp)))
+               (should (eql #o600 (gmacs-test-session--mode file)))
+               (let ((entry (gmacs-test-session--read-json file)))
+                 (should (equal token (plist-get entry :token)))
+                 (should (equal url (plist-get entry :url)))
+                 (should (eql (gmacs-test-call 'gmacs-server-http-port)
+                              (plist-get entry :httpPort)))
+                 (should (eql (gmacs-test-call 'gmacs-server-ws-port)
+                              (plist-get entry :wsPort)))))))
+         (should (equal (reverse seen) (funcall opened)))
+         (should (eq t (gmacs-test-call 'gmacs-stop)))
+         (should-not (gmacs-test-session--added
+                      hooks (gmacs-test-session--gmacs-hooks)))
+         (should-not (gmacs-test-session--gmacs-timers))
+         (should-not (gmacs-test-session--added
+                      processes (gmacs-test-session--process-names)))
+         (should (null (directory-files
+                        dir nil directory-files-no-dot-files-regexp)))
+         (let ((logs (gmacs-test-session--log-text)))
+           (dolist (token tokens)
+             (should-not (string-search token logs)))))))))
+
+(ert-deftest gmacs-test-session-open-here-without-xwidgets-starts-nothing ()
+  "`gmacs-open-here' on a frame that cannot show an xwidget only explains.
+API.org 10.14: it signals a `user-error' naming `gmacs-open' as the
+alternative.  It must do so before starting anything: no listener, no
+registry entry and no settings file appear."
+  (gmacs-test-require-api 'gmacs-open-here)
+  (let ((processes (gmacs-test-session--process-names)))
+    (gmacs-test-session--call-with-entry-point
+     (lambda (home opened)
+       (cl-letf (((symbol-function 'display-graphic-p) (lambda (&rest _) nil)))
+         (let ((err (should-error (gmacs-test-call 'gmacs-open-here)
+                                  :type 'user-error)))
+           (should (string-match-p "gmacs-open\\_>" (cadr err)))))
+       (should-not (gmacs-test-call 'gmacs-running-p))
+       (should (null (funcall opened)))
+       (should (null (gmacs-test-session--tree home)))
+       (should-not (gmacs-test-session--added
+                    processes (gmacs-test-session--process-names)))))))
+
+;;;; The real registry
+
+(defun gmacs-test-session--real-state ()
+  "Return a stamp of what this daemon owns under the real configuration.
+Evaluated outside every sandbox, so `user-emacs-directory' and
+`server-name' are the real ones.  Covers the default settings file, this
+daemon's own registry entry, anything in the registry named after a
+test, and the layouts tree.  Other daemons' registry entries are left
+out, because a Gmacs the user starts elsewhere during the run is not a
+leak.  Only names, sizes and modification times are read, never
+contents, and nothing is created."
+  (let* ((root (expand-file-name "gmacs/" user-emacs-directory))
+         (sessions (expand-file-name "sessions/" root))
+         (layouts (expand-file-name "layouts/" root))
+         (name (if (and (boundp 'server-name) (stringp server-name)
+                        (not (string-empty-p server-name)))
+                   server-name
+                 "0"))
+         (stamp (lambda (file)
+                  (let ((attributes (file-attributes file)))
+                    (list (file-relative-name file user-emacs-directory)
+                          (and attributes
+                               (file-attribute-size attributes))
+                          (and attributes
+                               (format-time-string
+                                "%FT%T.%N"
+                                (file-attribute-modification-time
+                                 attributes))))))))
+    (list (funcall stamp (expand-file-name "gmacs-settings.el"
+                                           user-emacs-directory))
+          (and (file-exists-p root) t)
+          (funcall stamp (expand-file-name (concat name ".json") sessions))
+          (and (file-directory-p sessions)
+               (directory-files sessions nil "gmacs-test"))
+          (and (file-directory-p layouts)
+               (mapcar stamp
+                       (directory-files-recursively layouts "" t))))))
+
+(defvar gmacs-test-session--real-state-at-load nil
+  "`gmacs-test-session--real-state' when this file was loaded.")
+(setq gmacs-test-session--real-state-at-load
+      (gmacs-test-session--real-state))
+
+(ert-deftest gmacs-test-session-real-registry-untouched ()
+  "No test wrote a session, layout or settings file in the real home.
+Every test binds `user-emacs-directory' (and `gmacs-custom-file') to a
+temporary directory, and the package computes its directories when
+called, never when loaded.  So the real gmacs/ tree and the real
+gmacs-settings.el must be exactly as they were when the suite was
+loaded: same files, same sizes, same modification times, and in
+particular no entry or directory created, or created and deleted, by a
+test.  Runs after every other test."
+  :tags '(gmacs-test-last)
+  (should gmacs-test-session--real-state-at-load)
+  (should (equal gmacs-test-session--real-state-at-load
+                 (gmacs-test-session--real-state))))
+
+(ert-deftest gmacs-test-session-paths-follow-user-emacs-directory-at-call-time ()
+  "The registry and layout paths are computed when called, not when loaded.
+A path captured at load time would send a sandboxed test, or a daemon
+started with another `user-emacs-directory', to the real ~/.emacs.d.
+Two different homes in a row each get their own paths, and asking for a
+file path creates nothing in either."
+  (gmacs-test-require-api 'gmacs-session-file 'gmacs-session-directory)
+  (let ((homes (list (file-name-as-directory
+                      (make-temp-file "gmacs-test-session-a-" t))
+                     (file-name-as-directory
+                      (make-temp-file "gmacs-test-session-b-" t))))
+        (server-name gmacs-test-session--self-name))
+    (unwind-protect
+        (progn
+          (dolist (home homes)
+            (let ((user-emacs-directory home))
+              (should (equal (expand-file-name
+                              (concat "gmacs/sessions/"
+                                      gmacs-test-session--self-name ".json")
+                              home)
+                             (gmacs-test-call 'gmacs-session-file)))
+              (should (null (gmacs-test-call 'gmacs-session-list)))
+              (should (eql 0 (gmacs-test-call 'gmacs-session-prune)))
+              (should (eq t (gmacs-test-call 'gmacs-session-unregister)))
+              (ert-info ("reading paths and an empty registry creates nothing")
+                (should (null (gmacs-test-session--tree home))))
+              (should (file-in-directory-p
+                       (gmacs-test-call 'gmacs-session-directory) home))
+              (when (fboundp 'gmacs-layout-directory)
+                (should (file-in-directory-p
+                         (gmacs-test-call 'gmacs-layout-directory) home))
+                (should (file-in-directory-p
+                         (gmacs-test-call 'gmacs-layout-file "default")
+                         home)))))
+          (ert-info ("each home got its own directories")
+            (dolist (home homes)
+              (should (file-directory-p
+                       (expand-file-name "gmacs/sessions/" home))))))
+      (dolist (home homes)
+        (delete-directory home t)))))
 
 (provide 'gmacs-test-session)
 

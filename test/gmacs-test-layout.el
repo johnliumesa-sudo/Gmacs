@@ -749,6 +749,182 @@ decoder would instead surface as \"internal\"."
                   "error")))
       (should (equal "no-such-layout" (plist-get reply :code))))))
 
+;;;; Non-ASCII names, the buffer in front, and foreign files
+
+(defun gmacs-test-layout--file-bytes (file)
+  "Return FILE's exact bytes as a unibyte string."
+  (with-temp-buffer
+    (set-buffer-multibyte nil)
+    (insert-file-contents-literally file)
+    (buffer-string)))
+
+(ert-deftest gmacs-test-layout-save-non-ascii-never-prompts ()
+  "Saving a layout with non-ASCII buffer names asks no coding question.
+Real buffer names are not ASCII (\"1:Claude Agent @ ノート\").  With the
+default file coding system unable to encode them, a write that left the
+choice to Emacs would stop in the daemon to ask for a coding system,
+where nobody can answer; every prompt signals here instead.  The file
+must be UTF-8 JSON, mode 0600 even under a umask of 000, and load back
+unchanged.  The layout's own name and the daemon's name are non-ASCII
+too."
+  (gmacs-test-layout--with-home home
+    (let* ((server-name "デーモン-été")
+           (name "日本語 — café")
+           (tabs '("1:Claude Agent @ ノート" "naïve café.org" "Ελληνικά 🙂"))
+           (layout (gmacs-test-layout--sample tabs (car tabs) (cdr tabs)))
+           (saved-modes (default-file-modes))
+           path)
+      (cl-letf (((default-value 'buffer-file-coding-system) 'us-ascii))
+        (let ((coding-system-for-write nil))
+          (unwind-protect
+              (progn
+                (set-default-file-modes #o777)
+                (setq path (gmacs-test-layout--save name layout))
+                ;; Saving over it takes the read-then-replace path.
+                (should (equal path (gmacs-test-layout--save name layout))))
+            (set-default-file-modes saved-modes))))
+      (should (file-regular-p path))
+      (should (file-in-directory-p path (expand-file-name "gmacs/layouts/"
+                                                          home)))
+      (should (equal #o600 (gmacs-test-layout--mode path)))
+      (should (equal #o700 (gmacs-test-layout--mode
+                            (file-name-directory path))))
+      (ert-info ("the file name itself is plain ASCII")
+        (should (string-match-p "\\`[A-Za-z0-9_-]+\\.json\\'"
+                                (file-name-nondirectory path))))
+      (ert-info ("the bytes on disk are UTF-8 JSON holding the names")
+        (let* ((bytes (gmacs-test-layout--file-bytes path))
+               (text (decode-coding-string bytes 'utf-8-unix))
+               (envelope (gmacs-test-layout--parse-json text)))
+          (should (equal bytes (encode-coding-string text 'utf-8-unix)))
+          (should (equal name (plist-get envelope :name)))
+          (should (equal server-name (plist-get envelope :daemon)))
+          (should (equal (vconcat tabs)
+                         (plist-get (plist-get envelope :layout) :tabs)))))
+      (gmacs-test-layout--should-preserve
+       layout (gmacs-test-layout--load name))
+      (should (equal (list name) (gmacs-test-layout--listed-names)))
+      (ert-info ("restore names the non-ASCII buffers, none of them open")
+        (let ((result (gmacs-test-layout--restore
+                       (gmacs-test-layout--load name))))
+          (dolist (tab tabs)
+            (unless (get-buffer tab)
+              (let ((entries (gmacs-test-layout--entries-for result tab)))
+                (should (eql 1 (length entries)))
+                (should (eq t (plist-get (car entries) :missing))))))))
+      (should (eq t (gmacs-test-call 'gmacs-layout-delete name)))
+      (should-not (file-exists-p path)))))
+
+(ert-deftest gmacs-test-layout-restore-reports-tabs-active-primary-and-splits ()
+  "Restore reports every buffer position of a layout, each buffer once.
+API.org 10.12: the report is (:entries [(:buffer S :missing BOOL :reason
+S-or-:null) ...]).  The buffer in front (`active'), the primary view and
+the splits, nested ones included, are reported although none of them is
+a tab here; a buffer named in several positions gets one entry; a live
+buffer has :missing false and a null :reason, a gone one :missing t and
+a readable :reason; tabs come first, in tab order."
+  (gmacs-test-layout--with-home _home
+    (gmacs-test-layout--with-buffers (tab1 tab2 active split)
+      (let* ((gone-primary (gmacs-test-layout--absent-buffer-name "primary"))
+             (gone-split (gmacs-test-layout--absent-buffer-name "split"))
+             (layout (list :tabs (vector tab1 tab2)
+                           :active active
+                           :primary gone-primary
+                           :splits (vector split (vector gone-split tab1))
+                           :sidebar (list :filter tab2 :width 264)
+                           :mode "beginner"))
+             (result (progn
+                       (gmacs-test-layout--save "positions" layout)
+                       (gmacs-test-layout--restore
+                        (gmacs-test-layout--load "positions"))))
+             (entries (gmacs-test-layout--entries result))
+             (names (mapcar (lambda (entry) (plist-get entry :buffer))
+                            entries)))
+        (should (equal '(:entries) (cl-loop for (key _) on result by #'cddr
+                                            collect key)))
+        (should (vectorp (plist-get result :entries)))
+        (ert-info ("every position is reported, each buffer once")
+          (should (equal (sort (list tab1 tab2 active split
+                                     gone-primary gone-split)
+                               #'string<)
+                         (sort (copy-sequence names) #'string<))))
+        (ert-info ("tabs lead the report, in tab order")
+          (should (equal (list tab1 tab2) (seq-take names 2))))
+        (dolist (entry entries)
+          (let ((name (plist-get entry :buffer)))
+            (ert-info ((format "entry for %s" name))
+              (should (equal '(:buffer :missing :reason)
+                             (cl-loop for (key _) on entry by #'cddr
+                                      collect key)))
+              (if (member name (list gone-primary gone-split))
+                  (progn
+                    (should (eq t (plist-get entry :missing)))
+                    (should (stringp (plist-get entry :reason)))
+                    (should (string-search name (plist-get entry :reason))))
+                (should (eq :false (plist-get entry :missing)))
+                (should (eq :null (plist-get entry :reason)))))))
+        (ert-info ("restoring creates no buffer")
+          (should-not (get-buffer gone-primary))
+          (should-not (get-buffer gone-split)))))))
+
+(ert-deftest gmacs-test-layout-other-daemons-file-in-our-directory-is-not-ours ()
+  "A layout file saved by another daemon is never used as this daemon's.
+The per-daemon directory is the first line of scoping; the daemon
+recorded in the file is the second.  A file copied by hand from daemon
+B's directory into daemon A's is not listed, loaded or deleted by A, and
+B's own copy is untouched (DESIGN.org 8: layouts are scoped per daemon)."
+  (gmacs-test-layout--with-home _home
+    (let ((layout (gmacs-test-layout--sample '("1:Claude Agent @ .claude")))
+          theirs ours)
+      (let ((server-name gmacs-test-layout--other-name))
+        (setq theirs (gmacs-test-layout--save "shared" layout)))
+      (setq ours (gmacs-test-call 'gmacs-layout-file "shared"))
+      (should-not (equal (file-name-directory theirs)
+                         (file-name-directory ours)))
+      (copy-file theirs ours)
+      (let ((bytes (gmacs-test-layout--file-bytes theirs)))
+        (should-not (member "shared" (gmacs-test-layout--listed-names)))
+        (should (null (gmacs-test-layout--load "shared")))
+        (should (null (gmacs-test-call 'gmacs-layout-delete "shared")))
+        (should (file-exists-p ours))
+        (should (equal bytes (gmacs-test-layout--file-bytes ours)))
+        (should (equal bytes (gmacs-test-layout--file-bytes theirs))))
+      (let ((server-name gmacs-test-layout--other-name))
+        (should (equal '("shared") (gmacs-test-layout--listed-names)))
+        (gmacs-test-layout--should-preserve
+         layout (gmacs-test-layout--load "shared"))))))
+
+(ert-deftest gmacs-test-layout-reading-creates-nothing-outside-the-home ()
+  "Every layout path follows `user-emacs-directory' at the time of the call.
+A directory captured when the file was loaded would send a sandboxed
+test, or a daemon with another `user-emacs-directory', to the real
+~/.emacs.d.  Two homes in a row each get their own tree, and every file
+either home ends up with lies under its own gmacs/layouts/."
+  (let ((homes (list (file-name-as-directory
+                      (make-temp-file "gmacs-test-layout-a-" t))
+                     (file-name-as-directory
+                      (make-temp-file "gmacs-test-layout-b-" t))))
+        (server-name gmacs-test-layout--self-name)
+        (count 0))
+    (unwind-protect
+        (dolist (home homes)
+          (setq count (1+ count))
+          (let* ((user-emacs-directory home)
+                 (name (format "layout-%d" count))
+                 (root (expand-file-name "gmacs/layouts/" home)))
+            (should (null (gmacs-test-layout--list)))
+            (should (null (gmacs-test-layout--load name)))
+            (should (null (gmacs-test-call 'gmacs-layout-delete name)))
+            (let ((path (gmacs-test-layout--save
+                         name (gmacs-test-layout--sample '("a")))))
+              (should (file-in-directory-p path root)))
+            (should (equal (list name) (gmacs-test-layout--listed-names)))
+            (dolist (file (directory-files-recursively home "" t))
+              (should (file-in-directory-p file (expand-file-name "gmacs/"
+                                                                  home))))))
+      (dolist (home homes)
+        (delete-directory home t)))))
+
 (provide 'gmacs-test-layout)
 
 ;;; gmacs-test-layout.el ends here

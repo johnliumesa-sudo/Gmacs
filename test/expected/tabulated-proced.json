@@ -13,7 +13,7 @@
     "point": 38,
     "category": "table",
     "extractor": "gmacs-extractor-procedural",
-    "confidence": 0.4
+    "confidence": 1.0
   },
   "region": {
     "start": 1,

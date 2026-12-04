@@ -1,0 +1,711 @@
+#+TITLE: Writing a Gmacs Adapter
+#+STARTUP: showall
+#+OPTIONS: toc:2 num:t
+
+This guide is for the author of a major mode or package who wants Gmacs to
+show their buffers well. It uses the words of [[file:../GLOSSARY.md][GLOSSARY.md]] exactly. Every
+function, keyword and shape in it is defined in [[file:../API.org][API.org]] (sections 4, 5 and
+10.6) and exists in the code; where this guide and API.org disagree,
+API.org wins.
+
+The worked example in section 4 was evaluated as written, against a
+temporary buffer, on Emacs 31.1. Its view model was produced by
+=my-notes-gmacs-extractor= (not the error path of =gmacs-extract=), lost no
+content, and survived the JSON round trip through =gmacs-model-to-json= and
+=gmacs-json-decode= unchanged. Both example files byte-compile with no
+warnings.
+
+* 1. What an Adapter is
+
+An *Adapter* is what you ship so that Gmacs understands your buffers: an
+*Extractor* plus its curated *Actions*.
+
+- The *Extractor* turns one buffer into a *view model*: a tree of *Nodes*
+  that describes what the buffer means. It never produces markup.
+- The curated *Actions* are the few commands of your mode that belong on the
+  *Action bar*, each with a plain-English label.
+
+An Adapter is Emacs Lisp only. It contains no browser code. Each *Kind* of
+view (chat, outline, code, table, diff, chart, generic) already has exactly
+one renderer in the browser, and your Extractor picks which Kind its view
+model is. If your content fits none of them, use the *Escape hatch*
+(section 6). A new Kind is a change to Gmacs itself, not to an Adapter.
+
+You do not need an Adapter for Gmacs to show your buffers. The *Procedural
+cascade* describes any buffer, and it prefers structure your mode already
+declares (=tabulated-list-format=, =imenu=, =outline-regexp=) over anything
+it has to guess. Write an Adapter when that result is not good enough.
+
+** A note on one keyword
+
+The API spells the field that holds a Kind =:category=: in
+=gmacs-register-extractor=, in =gmacs-extraction=, and in the =:buffer=
+part of the view model. Its value is always a Kind, one of the seven strings
+="chat"=, ="outline"=, ="code"=, ="table"=, ="diff"=, ="chart"= and
+="generic"= (API.org 5.1). GLOSSARY.md uses *Category* for something else, the
+beginner-facing groups in the sidebar. In this guide, "Kind" is the meaning
+and =:category= is only the keyword you type.
+
+* 2. How Gmacs chooses an Extractor
+
+=gmacs-extract= is the only entry point. For a buffer it calls
+=gmacs-select-extractor=, which decides in this order (API.org 5.5):
+
+1. *Override*, per buffer. If the buffer-local variable
+   =gmacs-buffer-extractor= names a registered Extractor, it wins and no
+   Probe runs.
+2. *Override*, per mode or buffer name. The first matching entry of the user
+   option =gmacs-extractor-overrides= wins, also without any Probe.
+3. *Probes.* Every registered Probe except the Procedural cascade's is run.
+   Among those that claim the buffer, the highest *Priority* wins. Ties are
+   broken by =string<= on the Extractor's name.
+4. The Procedural cascade, at Priority 0, claims whatever is left.
+
+Two numbers are involved and they mean different things.
+
+- *Priority* is an integer you pass at registration. It decides who runs.
+- *Confidence* is the float your Probe returns (or that your extract
+  function returns in =:confidence=). It says how sure the Extractor is
+  that its view model is right. It is shown to the person and it decides
+  nothing.
+
+An Override is a person's explicit choice and beats any Priority. Do not
+try to defeat it.
+
+** Priority bands (API.org 5.4)
+
+| Priority | Who                                                       |
+|----------+-----------------------------------------------------------|
+|        0 | The Procedural cascade. Reserved, as are negative numbers. |
+|    10-49 | Format-level Extractors shipped with Gmacs                |
+|    50-89 | Mode-family Extractors shipped with Gmacs                 |
+|   90-120 | Package-specific Extractors shipped with Gmacs            |
+|     121+ | Adapters from anyone else. *Use 121 or higher.*            |
+
+Gmacs never ships above 120, so any Priority from 121 up outranks every
+Extractor in the package.
+
+* 3. The contract
+
+** 3.1 The Probe
+
+A Probe is your Extractor's claim that it can handle a buffer, made before
+any extraction happens.
+
+#+begin_src elisp
+(lambda (BUFFER) ...)
+#+end_src
+
+- It is called with =BUFFER= current, inside =save-excursion= and
+  =save-restriction=.
+- It returns =nil= (no claim), a float in =[0.0, 1.0]= (a claim with that
+  Confidence), or =t= (a claim with Confidence 1.0). Anything else, or a
+  signal, counts as no claim and is logged.
+- It must not modify the buffer, must not signal, and must take no more
+  than a few milliseconds. It runs every time Gmacs lists buffers, for every
+  buffer.
+- If your mode comes from an optional package, do not =require= that
+  package from the Adapter. Test the mode with =derived-mode-p=, which is
+  nil when the mode is not loaded.
+
+** 3.2 The extract function
+
+#+begin_src elisp
+(lambda (BUFFER REGION) ...)
+#+end_src
+
+=REGION= is the plist =(:start N :end N :bufferEnd N)=. It is the
+*Viewport*: the visible part of the buffer plus a margin, never the whole
+buffer. Describe the text from =:start= to =:end= and nothing else. The
+argument is named REGION in the API; it has nothing to do with the Emacs
+selection.
+
+The function is called with =BUFFER= current, inside =save-excursion= and
+=save-restriction=, after Gmacs has fontified the Viewport. It must not
+write to the buffer or change =major-mode=. It returns the value of:
+
+#+begin_src elisp
+(gmacs-extraction &key view category confidence actions)
+#+end_src
+
+| Key           | Value                                                               |
+|---------------+---------------------------------------------------------------------|
+| =:view=       | The root document Node. Required.                                   |
+| =:category=   | The Kind, a string. Required.                                       |
+| =:confidence= | A float. Defaults to what the Probe returned.                       |
+| =:actions=    | A vector of Actions. When empty, Gmacs fills in the harvested ones. |
+
+If the function signals or returns something else, =gmacs-extract= does not
+fail. It returns a generic view model holding one line with the error text,
+and logs the failure through =gmacs-log=. So when a view
+looks wrong, check =(gmacs-model-extractor MODEL)= before anything else: if
+it does not name your Extractor, your Extractor did not produce that view
+model.
+
+** 3.3 Nodes
+
+Build every Node with a constructor from =gmacs-core.el=. Do not write the
+plists by hand. The constructors fill in defaults, turn =nil= into the
+right JSON value, and strip text properties from every string.
+
+#+begin_src elisp
+(gmacs-node-document  &key id pos children)
+(gmacs-node-section   &key id pos level title collapsed children)
+(gmacs-node-paragraph &key id pos spans)
+(gmacs-node-line      &key id pos spans)
+(gmacs-node-code      &key id pos language spans)
+(gmacs-node-table     &key id pos columns rows sortable)
+(gmacs-node-chat      &key id pos turns)
+(gmacs-node-diff      &key id pos files)
+(gmacs-node-chart     &key id pos kind series source-table-id)
+(gmacs-node-button    &key id pos label command args binding doc)
+(gmacs-node-html      &key id pos html)
+(gmacs-span           &key id pos text face link)
+
+(gmacs-column    &key key label type)
+(gmacs-row       &key id pos cells values)
+(gmacs-turn      &key id pos role author time children)
+(gmacs-diff-file &key id pos path old-path status hunks)
+(gmacs-diff-hunk &key id pos header old-start old-count new-start new-count lines)
+(gmacs-diff-line &key id pos kind old-line new-line text)
+(gmacs-series    &key id label points)
+(gmacs-point     &key x y label)
+(gmacs-action    &key id label binding doc primary destructive)
+#+end_src
+
+Every Node carries =:id= and =:pos=. (A column is the one exception; it is
+metadata.) API.org 4.2 lists the fields of each type and 4.3 the defaults.
+
+- =:pos= is the buffer position the Node came from. A click on the Node
+  becomes a command run at that position.
+- =:id= must be the same for the same logical thing from one render to the
+  next. Build it with =(gmacs-make-id PARENT-ID KEY)=. An id is a path, not
+  a counter.
+
+The root document Node's id is always ="r"=: =(gmacs-make-id nil "r")=.
+=KEY= is fixed per Node type by API.org 4.5. The ones you will use most:
+
+| Node             | =KEY=                                                 |
+|------------------+-------------------------------------------------------|
+| section          | its title; =(gmacs-pos-key POS)= if the title is empty |
+| paragraph, line, code, html | =(gmacs-pos-key POS)=                      |
+| table            | ="tbl"=                                               |
+| chat             | ="chat"=                                              |
+| span             | =(format "s%d" POS)=                                  |
+
+Two sections with the same title get the same id. That is expected.
+=gmacs-extract= runs =gmacs-dedupe-ids= on every view model and renames the
+second one. Do not call it and do not work around it.
+
+Two helpers do most of the leaf work:
+
+#+begin_src elisp
+(gmacs-spans-in-region BEG END PARENT-ID)
+;; => vector of spans covering BEG to END exactly, one per run of the same
+;;    face and link, with correct ids.
+
+(gmacs-lines-in-region BEG END PARENT-ID)
+;; => vector of line Nodes, one per buffer line in the range, each holding
+;;    the spans of `gmacs-spans-in-region'.
+#+end_src
+
+Use them. They are how faces and links reach the browser, and text that
+comes from them cannot be lost.
+
+* 4. A complete minimal Adapter
+
+The mode being adapted is a small notes mode. A line that starts in column 0
+is a topic. The indented lines under it are its entries.
+
+#+begin_example
+Groceries
+  milk
+  eggs
+Work
+  call Ana
+#+end_example
+
+This file stands in for your own package. It defines the mode and three
+commands, one of which deletes text.
+
+#+begin_src elisp
+;;; my-notes.el --- A tiny mode to adapt  -*- lexical-binding: t; -*-
+;;; Code:
+(defun my-notes-next-topic ()
+  "Move to the next topic line."
+  (interactive)
+  (forward-line 1)
+  (unless (re-search-forward "^[^ \t\n]" nil 'move)
+    (goto-char (point-max)))
+  (beginning-of-line))
+
+(defun my-notes-previous-topic ()
+  "Move to the previous topic line."
+  (interactive)
+  (re-search-backward "^[^ \t\n]" nil 'move))
+
+(defun my-notes-delete-entry ()
+  "Delete the line at point."
+  (interactive)
+  (delete-region (line-beginning-position)
+                 (min (point-max) (1+ (line-end-position)))))
+
+(defvar-keymap my-notes-mode-map
+  "C-c C-n" #'my-notes-next-topic
+  "C-c C-p" #'my-notes-previous-topic
+  "C-c C-k" #'my-notes-delete-entry)
+
+(define-derived-mode my-notes-mode text-mode "Notes"
+  "Major mode for notes: topic lines at column 0, indented entries below.")
+
+(provide 'my-notes)
+;;; my-notes.el ends here
+#+end_src
+
+The Adapter is a second file. It has four parts: the Probe, the curated
+Actions, the extract function and the registration.
+
+#+begin_src elisp
+;;; my-notes-gmacs.el --- Gmacs adapter for my-notes-mode  -*- lexical-binding: t; -*-
+;;; Code:
+(require 'gmacs-core)
+(require 'gmacs-actions)
+
+;;;; Probe
+
+(defun my-notes-gmacs-probe (_buffer)
+  "Claim `my-notes-mode' buffers, with confidence 0.9."
+  (and (derived-mode-p 'my-notes-mode) 0.9))
+
+;;;; Curated actions
+
+(defconst my-notes-gmacs-curated
+  '((my-notes-next-topic     "Next Topic")
+    (my-notes-previous-topic "Previous Topic")
+    (my-notes-delete-entry   "Delete Entry" t))
+  "The action bar for `my-notes-mode': (COMMAND LABEL &optional DESTRUCTIVE).")
+
+(defun my-notes-gmacs-actions (buffer)
+  "Return the actions for BUFFER: the curated ones, then every other one."
+  (let ((ids (mapcar (lambda (spec) (symbol-name (car spec)))
+                     my-notes-gmacs-curated)))
+    (vconcat
+     (mapcar (lambda (spec)
+               (let ((command (nth 0 spec)))
+                 (gmacs-action
+                  :id (symbol-name command)
+                  :label (nth 1 spec)
+                  :binding (gmacs-actions-binding command buffer)
+                  :doc (plist-get (gmacs-actions-describe-command command) :doc)
+                  :primary t
+                  :destructive (nth 2 spec))))
+             my-notes-gmacs-curated)
+     (seq-remove (lambda (action) (member (plist-get action :id) ids))
+                 (gmacs-actions-for-buffer buffer)))))
+
+;;;; Extract
+
+(defun my-notes-gmacs--skip-entries (end)
+  "Move point forward over entry lines, stopping at a topic line or END."
+  (while (and (< (point) end) (not (looking-at-p "[^ \t\n]")))
+    (forward-line 1))
+  (goto-char (min end (point))))
+
+(defun my-notes-gmacs-extract (buffer region)
+  "Describe REGION of the `my-notes-mode' BUFFER as an outline.
+Each topic line becomes a section and each entry below it a line node."
+  (let ((end (plist-get region :end))
+        (root (gmacs-make-id nil "r"))
+        (children nil))
+    (goto-char (plist-get region :start))
+    (while (< (point) end)
+      (let ((start (point)))
+        (if (looking-at-p "[^ \t\n]")
+            ;; A topic line.  Its whole text is the title, so nothing is lost.
+            (let* ((title (buffer-substring-no-properties
+                           start (min end (line-end-position))))
+                   (id (gmacs-make-id root title)))
+              (forward-line 1)
+              (goto-char (min end (point)))
+              (let ((body (point)))
+                (my-notes-gmacs--skip-entries end)
+                (push (gmacs-node-section
+                       :id id :pos start :level 1 :title title
+                       :children (gmacs-lines-in-region body (point) id))
+                      children)))
+          ;; Entries above the first topic in the Viewport.
+          (my-notes-gmacs--skip-entries end)
+          (setq children
+                (append (reverse (append (gmacs-lines-in-region
+                                          start (point) root)
+                                         nil))
+                        children)))))
+    (gmacs-extraction
+     :category "outline"
+     :view (gmacs-node-document :id root
+                                :pos (plist-get region :start)
+                                :children (vconcat (nreverse children)))
+     :actions (my-notes-gmacs-actions buffer))))
+
+;;;; Registration
+
+(gmacs-register-extractor 'my-notes-gmacs-extractor
+  :probe    #'my-notes-gmacs-probe
+  :extract  #'my-notes-gmacs-extract
+  :priority 130
+  :category "outline"
+  :label    "My notes")
+
+(provide 'my-notes-gmacs)
+;;; my-notes-gmacs.el ends here
+#+end_src
+
+Things to notice.
+
+- *It only reads the Viewport.* The loop runs from =:start= to =:end= and
+  every position is clipped to =end=. The Viewport can begin in the middle
+  of a topic's entries, so entries with no topic above them go directly
+  under the root.
+- *Nothing is dropped.* A topic line becomes the section's =:title= whole.
+  Every other line goes through =gmacs-lines-in-region=. Section 5 explains
+  why this matters.
+- *Ids are paths.* A section's id is built from its title, and its lines'
+  ids from the section's id and their positions.
+- *Registration is at top level, after the functions.* All six arguments
+  are required. Registering the same name again replaces the earlier
+  registration, so reloading the file is safe. =:category= here is advisory:
+  the view model carries the Kind your extract function returns. The buffer
+  list in the sidebar uses the registered one, because listing buffers runs
+  no extraction. Keep the two the same.
+  =:label= is the name a person sees in the Override picker in Advanced.
+
+Try it:
+
+#+begin_src elisp
+(with-temp-buffer
+  (insert "Groceries\n  milk\n  eggs\nWork\n  call Ana\n")
+  (my-notes-mode)
+  (let ((model (gmacs-extract (current-buffer))))
+    (list (gmacs-model-extractor model)        ; "my-notes-gmacs-extractor"
+          (gmacs-model-category model)         ; "outline"
+          (gmacs-model-confidence model)       ; 0.9
+          (gmacs-model-section-titles model)))) ; ("Groceries" "Work")
+#+end_src
+
+* 5. The no-content-loss rule
+
+Gmacs has three *Invariants*. One of them is that it never loses buffer
+content. An Extractor may describe a buffer badly. It may never leave text
+out.
+
+The rule, precisely (API.org 4.8): take =(gmacs-model-text MODEL)=, take the
+buffer text of the Viewport, pass both through =gmacs-text-normalize=, and
+they must be equal. =gmacs-text-normalize= collapses runs of whitespace, so
+indentation and blank lines do not need care. Every other character does.
+
+=gmacs-model-text= collects, in document order:
+
+| Node                | Text it contributes                         |
+|---------------------+---------------------------------------------|
+| span                | its =:text=                                 |
+| diff-line           | its =:text=                                 |
+| row                 | its =:cells=, joined by a tab               |
+| section             | its =:title=, then its children             |
+| html, chart, button | nothing                                     |
+| anything else       | its children                                |
+
+What this means when you write an Extractor:
+
+- A heading's markers are content. If you title an Org-style section
+  "Introduction" and the buffer says "* Introduction", the "* " must appear
+  somewhere, for instance as a line Node just before the section. The
+  example avoids the question by using the whole line as the title.
+- Text you hide for neatness (prompts, separators, trailing metadata) is
+  still content. Put it in a span.
+- Table cells are content, but column labels are not: a column is metadata.
+  If the header row is real buffer text, it needs a Node.
+- A chart or a button never accounts for any text.
+
+Check it directly while you work:
+
+#+begin_src elisp
+(let* ((model (gmacs-extract (current-buffer)))
+       (region (gmacs-model-region model)))
+  (equal (gmacs-text-normalize (gmacs-model-text model))
+         (gmacs-text-normalize
+          (buffer-substring-no-properties (plist-get region :start)
+                                          (plist-get region :end)))))
+#+end_src
+
+That form is the whole rule for a view model with no Escape hatch in it.
+With one, read on.
+
+* 6. The Escape hatch, and opaque ranges
+
+The *Escape hatch* is the =html= Node. It carries raw markup instead of
+described meaning. Use it only for content that fits no Kind.
+
+It costs you three things.
+
+1. *You own the escaping.* The browser inserts =:html= as markup, unchanged.
+   Any buffer text you interpolate must be escaped by you first. Unescaped
+   text from a buffer is script injection into a page that can run commands
+   in the person's Emacs.
+2. *Nothing external.* Another Invariant is that Gmacs ships no external
+   addresses. Do not emit markup that loads anything from a network.
+3. *You must declare what the Node replaces.* An =html= Node contributes no
+   text to =gmacs-model-text=, so the buffer range it stands for would look
+   like lost content. Declare it during extraction:
+
+#+begin_src elisp
+(gmacs-record-opaque-range START END)
+#+end_src
+
+=gmacs-extract= collects these into =(gmacs-model-opaque-ranges MODEL)=, a
+vector of =(:start N :end N)=, and the content-loss check removes those
+ranges from the buffer text before comparing. An =html= Node without a
+recorded range fails the check. That is deliberate: it cannot be told apart
+from lost text.
+
+An example, for a line such as =  progress: 7/10=. Only numbers reach the
+markup, so there is nothing to escape:
+
+#+begin_src elisp
+(defun my-notes-gmacs--progress-node (parent-id)
+  "Return an html node for the \"progress: N/M\" line at point, or nil."
+  (when (looking-at "[ \t]+progress: \\([0-9]+\\)/\\([0-9]+\\)[ \t]*$")
+    (let ((start (line-beginning-position))
+          (end (line-end-position)))
+      (gmacs-record-opaque-range start end)
+      (gmacs-node-html
+       :id (gmacs-make-id parent-id (gmacs-pos-key start))
+       :pos start
+       :html (format "<progress value=\"%d\" max=\"%d\"></progress>"
+                     (string-to-number (match-string 1))
+                     (string-to-number (match-string 2)))))))
+#+end_src
+
+This function was evaluated too. With the call to
+=gmacs-record-opaque-range= the view model reports the range =(:start 8 :end
+24)= for the sample buffer and passes the content-loss check. With the call
+removed, the same view model fails it.
+
+Record the range of exactly the text the Node replaces, no more. Recording a
+wider range hides real loss from the check.
+
+* 7. Curated Actions
+
+An *Action* is an Emacs command offered in the GUI with a plain-English
+label, its documentation and its keybinding. Gmacs harvests every command
+bound in the buffer's keymaps for the *Command palette*. The *Action bar* is
+the short, hand-picked set. Picking it is your job, and it is judgment, not
+code: choose the handful of commands a person who does not know your mode
+needs first.
+
+Rules for the list:
+
+- *Labels are plain English.* "Delete Entry", not =my-notes-delete-entry=.
+  Beginner never shows a raw command name.
+- *Mark destructive commands.* A command that deletes, discards or cannot be
+  undone gets the destructive flag. The browser asks before running it,
+  unless the person has turned =gmacs-confirm-destructive= off. Gmacs also recognises some destructive
+  commands by name through =gmacs-actions-destructive-p=, but do not rely on
+  that for your own commands. =my-notes-delete-entry= is not caught by name.
+- *Prefer commands that do not prompt.* A minibuffer prompt appears in
+  Emacs, where a person using the browser may not see it.
+- *Keep it short.* An Action bar with thirty Actions is worse than one with
+  five.
+
+There are two ways to supply the list.
+
+** 7.1 In the extraction (what the example does)
+
+Return the Actions yourself in =:actions=. Build each with =gmacs-action=,
+with =:primary t= for the Action bar and =:destructive t= where it applies.
+=gmacs-actions-binding= gives the key and =gmacs-actions-describe-command=
+the first line of the documentation.
+
+When =:actions= is not empty, Gmacs does not add the harvested Actions. So
+append =(gmacs-actions-for-buffer BUFFER)= yourself, minus the ones you
+already listed, or the Command palette will hold only your curated Actions.
+The Action plists that function returns are shared; copy one with
+=copy-sequence= before changing it.
+
+This way affects only your buffers.
+
+** 7.2 Per Kind
+
+#+begin_src elisp
+(gmacs-actions-register-curated CATEGORY SPECS)
+;; SPECS is a list of (COMMAND LABEL &optional DESTRUCTIVE).
+(gmacs-actions-curated CATEGORY) ;; => the list of command symbols
+#+end_src
+
+This sets the curated list for a whole Kind, and it *replaces* the list that
+was there. The lists for the seven Kinds belong to Gmacs and are shared by
+every buffer of that Kind, so replacing the ="outline"= list from an Adapter
+removes the curated Actions of every other outline. A curated command reaches
+an Action bar only where it is bound in the buffer at hand, and a label or
+destructive flag registered this way applies to that command everywhere.
+Use this only if you intend to change a Kind for everyone. For an Adapter,
+7.1 is the right choice.
+
+* 8. Fixtures and Goldens
+
+A *Fixture* is a recorded real buffer, kept so an Extractor can be checked
+without the original mode running. A *Golden* is the hand-reviewed ideal
+view model for a Fixture. It changes only by a deliberate human act.
+
+The tools are in Gmacs's =test/= directory. They are plain ERT helpers, not
+part of the installed package, so you need a checkout of Gmacs. Loading
+=test/run-tests.el= loads the package from that checkout and every helper
+used below. Do it in a throwaway daemon, not the Emacs you work in (see
+"Running the tests" in [[file:../README.org][README.org]]).
+
+Keep your Fixtures and Goldens in your own package. The helpers read two
+variables, =gmacs-test-fixtures-dir= and =gmacs-test-expected-dir=; let-bind
+both to your directories.
+
+** 8.1 Capture a Fixture
+
+Open a buffer in your mode with content that is safe to publish, then:
+
+#+begin_src elisp
+(let ((gmacs-test-fixtures-dir "/path/to/my-notes/test/fixtures/"))
+  (with-current-buffer "groceries.notes"
+    (gmacs-test-capture-fixture "my-notes-basic")))
+;; => "/path/to/my-notes/test/fixtures/my-notes-basic.eld"
+#+end_src
+
+The name must be lowercase letters, digits and hyphens.
+=gmacs-test-capture-fixture= records the buffer's text with its faces, its
+major mode, the buffer-local variables the Procedural cascade reads, an
+=imenu= index, whether a process was attached, and point. It refuses to
+write a Fixture that contains a home directory or volume path, your login
+or full name, your host name, or an e-mail address outside the example
+domains. That scan is a safety net, not a review: capture
+from scratch buffers and public content only, and read the file before you
+commit it.
+
+** 8.2 Write the Golden
+
+A Golden is a JSON view model in =test/expected/NAME.json=. You may write it
+by hand. Usually it is quicker to generate a draft and review it:
+
+#+begin_src elisp
+(let ((gmacs-test-fixtures-dir "/path/to/my-notes/test/fixtures/")
+      (gmacs-test-expected-dir "/path/to/my-notes/test/expected/"))
+  (gmacs-test-regenerate-expected '("my-notes-basic")))
+;; => ("/path/to/my-notes/test/expected/my-notes-basic.json")
+#+end_src
+
+This replays the Fixture, runs =gmacs-extract=, removes the keys that
+change from run to run (=:id=, =:pos=, =:generatedAt=, =:session=) with
+=gmacs-test-model-shape=, and writes the result.
+
+A generated file is a draft. It becomes a Golden when a person has read it
+and agrees that it is the right view model, not merely the current one. A
+Golden regenerated to match a bug is worse than none. So:
+
+- Read the whole =view=. Is every section, line and span what a person
+  should see?
+- Empty the =actions= array. The draft holds every command bound in the
+  Emacs that generated it, your own global keybindings included (798 Actions
+  when this guide was checked). That is not part of what your Extractor
+  decides, and it will differ on every machine.
+- Commit the Golden with the Fixture. Later changes to it go through review
+  as a diff.
+
+=gmacs-test-regenerate-expected= is never called by a test. Do not add a
+call to it to one.
+
+** 8.3 Test against them
+
+#+begin_src elisp
+(ert-deftest my-notes-gmacs-test-basic ()
+  "The my-notes Fixture loses no content and matches its Golden."
+  (let ((gmacs-test-fixtures-dir "/path/to/my-notes/test/fixtures/")
+        (gmacs-test-expected-dir "/path/to/my-notes/test/expected/"))
+    (should-not (gmacs-test-content-loss "my-notes-basic"))
+    (let ((live (gmacs-test-with-fixture "my-notes-basic"
+                  (gmacs-test-extract (current-buffer))))
+          (golden (gmacs-test-expected "my-notes-basic")))
+      (should (equal "my-notes-gmacs-extractor" (gmacs-model-extractor live)))
+      (should (equal "outline" (gmacs-model-category live)))
+      (should (equal '("Groceries" "Work") (gmacs-model-section-titles live)))
+      (should (equal (gmacs-test-model-shape (gmacs-model-view golden))
+                     (gmacs-test-model-shape
+                      (gmacs-model-view
+                       (gmacs-test-schema-model
+                        (gmacs-test-json-encode live)))))))))
+#+end_src
+
+- =gmacs-test-with-fixture= replays the Fixture into a fresh buffer and runs
+  its body there. For a mode derived from =text-mode= or =prog-mode= it
+  calls the mode function, with mode hooks delayed. For any other mode it
+  only sets =major-mode=, so a Probe that uses =derived-mode-p= still
+  works but your mode's setup code does not run.
+- =gmacs-test-content-loss= returns nil when the Fixture passes the rule of
+  section 5, opaque ranges included, and a description of the first
+  difference otherwise.
+- =gmacs-test-expected= reads the Golden. The live view model is passed
+  through JSON first so that both sides have the same representation, and
+  =gmacs-test-model-shape= drops the volatile keys from both.
+- The comparison is on the view only, because the Actions depend on the
+  keymaps of the Emacs running the test. Assert on your curated Actions
+  separately if you want them pinned.
+
+This sequence (capture, generate, test) was run against the example Adapter
+and the test passed.
+
+If you contribute an Extractor to Gmacs itself, the Fixture and Golden go in
+Gmacs's own =test/fixtures/= and =test/expected/=. The suite then checks the
+Fixture for content loss in =gmacs-test-no-content-loss= and compares the
+Golden in =gmacs-test-procedural-matches-regression-goldens= without any
+test of your own.
+
+* 9. Checklist
+
+Probe
+- [ ] Returns nil, a float in =[0.0, 1.0]=, or =t=. Never signals.
+- [ ] Does not modify the buffer and is fast.
+- [ ] Does not =require= an optional package.
+
+Registration
+- [ ] =gmacs-register-extractor= at top level, after the definitions, with
+      all of =:probe=, =:extract=, =:priority=, =:category= and =:label=.
+- [ ] Priority is 121 or higher.
+- [ ] =:category= is one of the seven Kinds.
+
+Extract function
+- [ ] Describes only =:start= to =:end= of the Viewport.
+- [ ] Does not write to the buffer.
+- [ ] Returns =gmacs-extraction= with a root document Node whose id is
+      ="r"=.
+- [ ] Every Node comes from a =gmacs-node-*= constructor (or =gmacs-span=,
+      =gmacs-row= and the rest) and carries =:id= and =:pos=.
+- [ ] Ids come from =gmacs-make-id= with the key recipe of API.org 4.5.
+      No counters. No call to =gmacs-dedupe-ids=.
+- [ ] =(gmacs-model-extractor (gmacs-extract BUFFER))= names your Extractor,
+      for a whole buffer and for a Viewport that starts mid-buffer.
+
+Content
+- [ ] The no-content-loss form of section 5 returns =t=.
+- [ ] Every =html= Node has a matching =gmacs-record-opaque-range=, covering
+      exactly the text it replaces.
+- [ ] Every =html= Node escapes the buffer text it contains and references
+      nothing external.
+
+Actions
+- [ ] A short curated list, each with a plain-English label.
+- [ ] Every destructive command is flagged.
+- [ ] If you return =:actions=, the harvested Actions are appended.
+- [ ] You did not replace a Kind's shared list with
+      =gmacs-actions-register-curated= by accident.
+
+Tests
+- [ ] At least one Fixture, captured from publishable content and read
+      before committing.
+- [ ] A Golden for it that a person has read, with =actions= emptied.
+- [ ] A test that checks content loss and compares the view to the Golden.
+- [ ] Both files byte-compile without warnings.

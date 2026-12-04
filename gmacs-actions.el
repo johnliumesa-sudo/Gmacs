@@ -89,13 +89,11 @@
 
 (declare-function gmacs-server-command-allowed-p "gmacs-server" (command args))
 (declare-function gmacs-settings-advanced-p "gmacs-settings" ())
-(declare-function org-open-at-point "org" (&optional arg))
-(declare-function org-link-open-from-string "ol" (s &optional arg))
-(declare-function org-link-expand-abbrev "ol" (link))
-(declare-function org-element-context "org-element" (&optional element))
-(declare-function org-element-type "org-element" (element &optional anonymous))
-(declare-function org-element-property "org-element"
-                  (property node &optional dflt force-undefer))
+(declare-function org-link-search "ol" (s &optional avoid-pos stealth new-heading-container))
+(declare-function org-id-find "org-id" (id &optional markerp))
+
+;; Owned by Org (ol.el); let-bound by `gmacs--actions-link-search'.
+(defvar org-link-search-must-match-exact-headline)
 
 
 ;;;; Constants and state
@@ -145,15 +143,11 @@ The outer bound for work that never opens a minibuffer prompt, such as a
 long `accept-process-output' loop or a `read-event' wait, which
 `gmacs--actions-input-timeout' cannot see.")
 
-(defconst gmacs--actions-code-link-types
-  '("elisp" "shell" "eshell" "help" "file+sys")
-  "Org link types that run code or programs when followed.
-`gmacs-follow-link' follows them only in Advanced mode.  file+sys hands
-the file to the system's opener, which runs it when it is a program.")
-
 (defconst gmacs--actions-file-link-types
-  '("file" "file+emacs" "file+sys" "docview" "attachment")
-  "Org link types whose target is a file name, checked for remote hosts.")
+  '("file" "file+emacs")
+  "Link types `gmacs-follow-link' opens as a file inside Emacs.
+file+sys is deliberately absent: it hands the file to the system's
+opener, which runs it when it is a program.")
 
 (defconst gmacs--actions-window-commands
   '(recenter recenter-top-bottom recenter-other-window
@@ -1454,8 +1448,9 @@ active keymaps replaces it with another command."
 (defun gmacs--actions-advanced-refusal (command args)
   "Return why COMMAND with ARGS needs Advanced mode here, or nil.
 Called at the invocation's position in the target buffer.  Only
-`gmacs-follow-link' is gated this way: a link that runs code or reaches
-another machine."
+`gmacs-follow-link' is gated this way, for a link to a file on another
+machine; a link that would run code is refused by the command itself in
+every mode."
   (and (eq command 'gmacs-follow-link)
        (= (length args) 1)
        (stringp (car args))
@@ -1551,8 +1546,8 @@ A signal, quit or throw to `top-level' inside COMMAND becomes
 \"command-failed\"; so does a prompt when no Emacs frame is on screen to
 answer it in, a prompt left unanswered for `gmacs--actions-input-timeout'
 seconds, and a run longer than `gmacs--actions-run-timeout' seconds.
-Following a link that runs code or names a remote file outside Advanced
-mode is \"advanced-only\"; malformed ARGS are \"internal\"."
+Following a link to a file on another machine outside Advanced mode is
+\"advanced-only\"; malformed ARGS are \"internal\"."
   (let ((result (gmacs-safely (format "invoking %s" command)
                   (gmacs--actions-invoke buffer command args pos))))
     (if (gmacs-result-ok-p result)
@@ -1561,6 +1556,23 @@ mode is \"advanced-only\"; malformed ARGS are \"internal\"."
 
 
 ;;;; Following links
+;;
+;; A contract gap, filled here.  API.org section 8.8 has the browser turn
+;; a click on a `.gmacs-span--link' into an `invoke' of
+;; "gmacs-follow-link" "with the link as its argument", but section 10
+;; assigns that command to no module.  It lives in this file because it
+;; is reached only through `gmacs-actions-invoke'.  Its argument shape
+;; follows section 7.2's `invoke' message: "args" is the one-element
+;; array [LINK], LINK being the span's :link string, and "pos" is the
+;; span's position, which `gmacs-actions-invoke' moves point to first.
+;;
+;; A link is text the buffer supplied, and a page of fetched HTML or a
+;; chat transcript can put any text there.  So the command opens and
+;; never runs: a file inside Emacs, a place in a buffer, or an http/https
+;; address through `browse-url'.  It does not push buttons or hand the
+;; link to Org's dispatcher, because either can evaluate elisp or start
+;; a program (elisp:, shell:, a button's action); every other scheme is
+;; refused with a `user-error', in Beginner and Advanced mode alike.
 
 (defun gmacs--actions-link-target (link)
   "Return LINK without Org brackets, description or surrounding blanks."
@@ -1572,25 +1584,35 @@ mode is \"advanced-only\"; malformed ARGS are \"internal\"."
 (defun gmacs--actions-link-parts (link)
   "Return (TYPE . PATH) for LINK.
 TYPE is the downcased Org link type or URL scheme, or nil when LINK has
-none, as a plain file name has none; PATH is the rest."
+none, as a plain file name or an Org heading link has none; PATH is the
+rest."
   (let ((target (gmacs--actions-link-target link)))
     (if (string-match "\\`\\([[:alpha:]][[:alnum:]+.-]*\\):\\(\\(?:.\\|\n\\)*\\)\\'"
                       target)
         (cons (downcase (match-string 1 target)) (match-string 2 target))
       (cons nil target))))
 
-(defun gmacs--actions-link-files (type path)
-  "Return the file names a link of TYPE to PATH may visit, or nil.
-Both PATH as written and PATH without an Org search option (::...) are
-returned, since a TRAMP name such as /sudo::/etc contains \"::\" too."
-  (let ((file (cond ((member type gmacs--actions-file-link-types)
-                     (let ((name (if (string-prefix-p "//" path)
-                                     (substring path 2)
-                                   path)))
-                       (if (equal type "file") (url-unhex-string name) name)))
-                    ((and (null type) (file-name-absolute-p path)) path))))
-    (and file
-         (delete-dups (list file (replace-regexp-in-string "::.*\\'" "" file))))))
+(defun gmacs--actions-link-file-name-p (path)
+  "Return non-nil when PATH, a link with no scheme, is written as a file name."
+  (or (file-name-absolute-p path)
+      (string-match-p "\\`\\.\\.?/" path)))
+
+(defun gmacs--actions-link-file (type path)
+  "Return (FILE . SEARCH) when a link of TYPE to PATH names a file, else nil.
+FILE is the file name as written, without a file: URL's slashes; SEARCH
+is the Org search option after \"::\", or nil.  A file: URL naming
+another host yields nil."
+  (when (or (member type gmacs--actions-file-link-types)
+            (and (null type) (gmacs--actions-link-file-name-p path)))
+    (let ((name (cond ((null type) path)
+                      ((string-match "\\`//\\(?:localhost\\)?/" path)
+                       (substring path (1- (match-end 0))))
+                      ((string-prefix-p "//" path) nil)
+                      (t path))))
+      (when (and name (not (string-empty-p name)))
+        (if (string-match "::\\(\\(?:.\\|\n\\)*\\)\\'" name)
+            (cons (substring name 0 (match-beginning 0)) (match-string 1 name))
+          (cons name nil))))))
 
 (defun gmacs--actions-remote-file-p (file)
   "Return non-nil when FILE names a file on another machine.
@@ -1605,122 +1627,141 @@ remote."
         (and remote (not (equal remote (file-remote-p default-directory)))))
     (error t)))
 
-(defun gmacs--actions-link-danger-1 (link)
-  "Return why LINK itself needs Advanced mode, or nil."
-  (pcase-let ((`(,type . ,path) (gmacs--actions-link-parts link)))
-    (cond
-     ((member type gmacs--actions-code-link-types)
-      "Links that run code can only be followed in Advanced mode.")
-     ((seq-some #'gmacs--actions-remote-file-p
-                (gmacs--actions-link-files type path))
-      "Links to files on other machines can only be followed in Advanced mode."))))
-
-(defun gmacs--actions-link-danger (link)
-  "Return why following LINK needs Advanced mode, or nil.
-An Org link abbreviation (`org-link-abbrev-alist') is checked as written
-and as expanded."
-  (or (gmacs--actions-link-danger-1 link)
-      (and (fboundp 'org-link-expand-abbrev)
-           (let ((expanded (condition-case nil
-                               (org-link-expand-abbrev
-                                (gmacs--actions-link-target link))
-                             (error nil))))
-             (cond ((not (stringp expanded))
-                    "That link could not be read.")
-                   ((not (equal expanded (gmacs--actions-link-target link)))
-                    (gmacs--actions-link-danger-1 expanded)))))))
-
-(defun gmacs--actions-button-target (button)
-  "Return the link BUTTON leads to, as a string, or nil when it has none."
-  (let ((url (button-get button 'shr-url))
-        (data (button-get button 'button-data)))
-    (cond ((stringp url) url)
-          ((stringp data) data))))
-
-(defun gmacs--actions-org-link-here ()
-  "Return the raw target of the Org link at point, or nil."
-  (and (derived-mode-p 'org-mode)
-       (fboundp 'org-element-context)
-       (fboundp 'org-element-type)
-       (fboundp 'org-element-property)
-       (let ((context (condition-case nil (org-element-context) (error nil))))
-         (and (eq (org-element-type context) 'link)
-              (let ((raw (org-element-property :raw-link context)))
-                (and (stringp raw) raw))))))
-
-(defun gmacs--actions-link-here (link)
-  "Return what at point following LINK should act on, or nil.
-The value is (button . TARGET) for a button whose target is LINK or
-which has no link target, (org . RAW) for an Org link at point whose
-target is LINK, and nil when LINK should be opened itself.  Whatever is
-at point is used only when it leads where LINK does, so the browser's
-LINK always names what is opened."
-  (let ((key (gmacs--actions-link-target link))
-        (button (button-at (point)))
-        (raw nil))
-    (cond
-     (button
-      (let ((target (gmacs--actions-button-target button)))
-        (and (or (null target)
-                 (equal (gmacs--actions-link-target target) key))
-             (cons 'button target))))
-     ((and (setq raw (gmacs--actions-org-link-here))
-           (fboundp 'org-open-at-point)
-           (equal (gmacs--actions-link-target raw) key))
-      (cons 'org raw)))))
-
 (defun gmacs--actions-link-refusal (link)
-  "Return why following LINK here needs Advanced mode, or nil.
-Checks LINK and whatever at point `gmacs-follow-link' would act on
-instead.  Does not consult the mode itself."
-  (or (gmacs--actions-link-danger link)
-      (let ((here (gmacs--actions-link-here link)))
-        (and (stringp (cdr here))
-             (gmacs--actions-link-danger (cdr here))))))
+  "Return why following LINK needs Advanced mode, or nil.
+Only a link to a file on another machine does: visiting it opens a
+connection.  The name is checked as written and without its search
+option, since a TRAMP name such as /sudo::/etc contains \"::\" too.
+Does not consult the mode itself."
+  (pcase-let* ((`(,type . ,path) (gmacs--actions-link-parts link))
+               (file (gmacs--actions-link-file type path))
+               (whole (and file (if type
+                                    (replace-regexp-in-string "\\`//" "" path)
+                                  path))))
+    (and file
+         (seq-some #'gmacs--actions-remote-file-p
+                   (delete-dups (list whole (car file))))
+         "Links to files on other machines can only be followed in Advanced mode.")))
 
-(defun gmacs--actions-open-file (path)
-  "Visit PATH and show it, returning its buffer."
-  (let ((buffer (find-file-noselect (expand-file-name path))))
+(defun gmacs--actions-link-search (search)
+  "Move point to what SEARCH, an Org search option, names in this buffer.
+A number is a line.  In an Org buffer anything else is searched for as
+Org does (a heading, a custom id, a target, then text) without ever
+offering to create it; elsewhere it is searched for as plain text.
+Signals a `user-error' when nothing matches."
+  (let ((origin (point))
+        (search (string-trim search)))
+    (cond
+     ((string-empty-p search) nil)
+     ((string-match-p "\\`[0-9]+\\'" search)
+      (goto-char (point-min))
+      (forward-line (1- (max 1 (string-to-number search)))))
+     ((and (derived-mode-p 'org-mode) (fboundp 'org-link-search))
+      (let ((org-link-search-must-match-exact-headline nil))
+        (condition-case nil
+            (org-link-search search nil t)
+          (error (goto-char origin)
+                 (user-error "Nothing here matches the link %s" search)))))
+     (t
+      (goto-char (point-min))
+      (unless (search-forward (string-remove-prefix "*" search) nil t)
+        (goto-char origin)
+        (user-error "Nothing here matches the link %s" search))
+      (goto-char (match-beginning 0))))
+    (point)))
+
+(defun gmacs--actions-open-file (file search)
+  "Visit FILE inside Emacs, go to SEARCH in it when non-nil, and show it.
+FILE is taken relative to the current buffer's directory and must
+exist; a file: URL's percent escapes are decoded when the name as
+written names nothing.  File-local variables that are not known safe
+are ignored rather than asked about, and none is evaluated.  Returns
+the file's buffer."
+  (let* ((literal (expand-file-name file))
+         (path (cond ((file-exists-p literal) literal)
+                     ((file-exists-p (expand-file-name (url-unhex-string file)))
+                      (expand-file-name (url-unhex-string file)))
+                     (t (user-error "There is no file called %s" file))))
+         (buffer (let ((enable-local-variables :safe)
+                       (enable-local-eval nil))
+                   (find-file-noselect path))))
+    (unless (bufferp buffer)
+      (user-error "Gmacs could not open %s" file))
+    (when search
+      (with-current-buffer buffer
+        (let ((place (save-excursion (gmacs--actions-link-search search))))
+          (goto-char place)
+          (dolist (window (get-buffer-window-list buffer nil t))
+            (set-window-point window place)))))
     (condition-case nil (display-buffer buffer) (error nil))
     buffer))
+
+(defun gmacs--actions-open-id (id)
+  "Go to the Org entry whose ID property is ID, and return its buffer.
+Only when Org's id support is already available; nothing is created."
+  (let ((place (and (derived-mode-p 'org-mode)
+                    (require 'org-id nil t)
+                    (fboundp 'org-id-find)
+                    (not (string-empty-p (string-trim id)))
+                    (condition-case nil
+                        (org-id-find (string-trim id))
+                      (error nil)))))
+    (unless (and (consp place) (stringp (car place)) (integerp (cdr place)))
+      (user-error "Gmacs cannot find the entry that link points to"))
+    (let ((buffer (gmacs--actions-open-file (car place) nil)))
+      (with-current-buffer buffer
+        (goto-char (max (point-min) (min (point-max) (cdr place)))))
+      buffer)))
 
 (defun gmacs-follow-link (link)
   "Follow LINK, the target of a link clicked in the Gmacs browser.
 The browser's `.gmacs-span--link' gesture invokes this command with the
-span's :link as its argument and its position as the invocation's pos
-\(API.org section 8.8), so point is already on the clicked text.  A
-button there that leads to LINK is pushed and an Org link there to LINK
-is opened by Org; otherwise LINK itself is opened: a web or mail address
-with `browse-url', a file path or file: URL by visiting the file,
-anything else as an Org link when Org is loaded.  Links that run code
-\(elisp:, shell:, eshell:, help: and file+sys:) and links to files on
-another machine are refused unless Gmacs is in Advanced mode."
+span's :link as its one argument and the span's position as the
+invocation's pos (API.org sections 7.2 and 8.8), so point is already on
+the clicked text.
+
+LINK is opened, never run.  An http or https address goes to
+`browse-url'.  A file -- a file: or file+emacs: link, an absolute name,
+or one starting with ./ or ../ -- is visited inside Emacs, at the line
+or place its \"::\" search option names; the file must exist, and one on
+another machine is opened only in Advanced mode.  In an Org buffer an
+id: link and a link with no scheme go to the entry, heading, custom id
+or target they name.  Everything else is refused with a `user-error',
+in every mode: elisp:, shell: and the other Org link types that run
+code, mailto:, and any scheme not listed here.  Buttons are not pushed
+and Org's own link dispatcher is not used, since both can run code.
+
+Returns the buffer the link led to, or what `browse-url' returned."
   (interactive (list (read-string "Link: ")))
   (unless (and (stringp link)
                (not (string-empty-p (string-trim link)))
                (<= (length link) gmacs--actions-link-max))
     (user-error "That link is empty or too long to follow"))
-  (let ((link (string-trim (substring-no-properties link))))
-    (unless (gmacs--actions-advanced-p)
-      (let ((refusal (gmacs--actions-link-refusal link)))
-        (when refusal (user-error "%s" refusal))))
-    (let ((here (gmacs--actions-link-here link)))
-      (cond
-       ((eq (car here) 'button)
-        (push-button (point)))
-       ((eq (car here) 'org)
-        (org-open-at-point))
-       ((string-match-p "\\`\\(?:https?\\|ftp\\)://\\|\\`mailto:" link)
-        (browse-url link))
-       ((string-match "\\`file:\\(?://\\)?\\(.+\\)" link)
-        (gmacs--actions-open-file (url-unhex-string (match-string 1 link))))
-       ((and (file-name-absolute-p link) (file-exists-p link))
-        (gmacs--actions-open-file link))
-       ((fboundp 'org-link-open-from-string)
-        (org-link-open-from-string (if (string-prefix-p "[[" link)
-                                       link
-                                     (concat "[[" link "]]"))))
-       (t (user-error "Gmacs does not know how to open %s" link))))))
+  (pcase-let* ((link (gmacs--actions-link-target (substring-no-properties link)))
+               (`(,type . ,path) (gmacs--actions-link-parts link))
+               (file (gmacs--actions-link-file type path)))
+    (cond
+     ((string-empty-p link)
+      (user-error "That link is empty or too long to follow"))
+     ((member type '("http" "https"))
+      (unless (string-match-p "\\`https?://[^[:space:][:cntrl:]]+\\'" link)
+        (user-error "That web address cannot be opened"))
+      (browse-url link))
+     (file
+      (unless (gmacs--actions-advanced-p)
+        (let ((refusal (gmacs--actions-link-refusal link)))
+          (when refusal (user-error "%s" refusal))))
+      (gmacs--actions-open-file (car file) (cdr file)))
+     ((and type (member type gmacs--actions-file-link-types))
+      (user-error "That file link cannot be opened"))
+     ((equal type "id")
+      (gmacs--actions-open-id path))
+     (type
+      (user-error "Gmacs does not open %s: links" type))
+     ((derived-mode-p 'org-mode)
+      (gmacs--actions-link-search link)
+      (current-buffer))
+     (t (user-error "Gmacs does not know how to open that link")))))
 
 
 ;;;; Registration

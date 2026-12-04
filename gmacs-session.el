@@ -31,8 +31,9 @@
 ;;
 ;; Liveness.  An entry is live when its pid exists, checked through /proc on
 ;; GNU/Linux and through `signal-process' with signal 0 elsewhere (which
-;; never delivers a signal), falling back to `process-attributes' when the
-;; kernel refuses the probe for permission reasons.  Every probe runs with
+;; never delivers a signal), falling back to `process-attributes' and then
+;; `list-system-processes' when the kernel refuses the probe for permission
+;; reasons (EPERM: the process exists but belongs to someone else).  Every probe runs with
 ;; `default-directory' bound to the local root, because `signal-process'
 ;; and `process-attributes' otherwise follow a remote (TRAMP)
 ;; `default-directory' to another host.
@@ -361,11 +362,15 @@ Never sends a signal and never consults a remote host."
      ((and (eq system-type 'gnu/linux) (file-directory-p "/proc/self"))
       (file-exists-p (format "/proc/%d" pid)))
      ;; Signal 0 performs the existence and permission checks and delivers
-     ;; nothing.  It reports failure both for "no such process" and for
-     ;; "not permitted"; the latter means the process exists, which the
-     ;; process-attributes fallback distinguishes where the OS allows it.
+     ;; nothing.  It reports failure both for "no such process" (ESRCH) and
+     ;; for "not permitted" (EPERM), and Emacs does not say which.  EPERM
+     ;; means the process exists, so a failed probe is never taken as
+     ;; death on its own: the process table is consulted next, first for
+     ;; this one pid and then, where the OS hides another user's process
+     ;; attributes, as a whole.
      ((eq 0 (ignore-errors (signal-process pid 0))) t)
-     (t (and (ignore-errors (process-attributes pid)) t)))))
+     ((ignore-errors (process-attributes pid)) t)
+     (t (and (memql pid (ignore-errors (list-system-processes))) t)))))
 
 (defun gmacs--session-linux-start-ticks (pid)
   "Return PID's start time in clock ticks since boot, as a digit string.

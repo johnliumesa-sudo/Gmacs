@@ -176,7 +176,11 @@
     lastInbound: 0,
     lastPing: 0,
     lastResync: 0,
+    resyncTimer: null,
     pingSupported: true,
+    /* Set when the daemon refused the handshake for a reason that retrying
+     * cannot cure (API.org 9.4: bad-token, schema-mismatch). */
+    halted: false,
 
     seq: 0,
     pending: Object.create(null),
@@ -353,6 +357,7 @@
   }
 
   function applyAdvanced(advanced) {
+    var changed = state.advanced !== (advanced === true);
     state.advanced = advanced === true;
     setRootAttr('mode', state.advanced ? 'advanced' : 'beginner');
     var btn = byId('gmacs-mode-toggle');
@@ -365,6 +370,13 @@
     }
     renderInspector();
     renderActionBar();
+    /* Button tooltips name the raw command in Advanced mode only, so the
+     * buttons already drawn in the view must not outlive a mode change. */
+    if (changed && state.model) {
+      var scroll = captureScroll();
+      renderView();
+      restoreScroll(scroll);
+    }
   }
 
   /* ===================================================================
@@ -428,7 +440,10 @@
       state.authenticated = false;
       failAllPending();
       setConnectionState('closed');
-      scheduleReconnect();
+      /* A refused handshake is not retried on a timer: the token and the
+       * schema version of a loaded page never change, so every retry would be
+       * refused the same way. The Reconnect button still tries once. */
+      if (!state.halted) { scheduleReconnect(); }
     });
   }
 
@@ -456,6 +471,7 @@
   function reconnectNow() {
     cancelReconnect();
     state.attempts = 0;
+    state.halted = false;
     if (state.ws) {
       try { state.ws.close(); } catch (err) { logWarn('close failed', err); }
       state.ws = null;
@@ -639,10 +655,21 @@
   function resync(reason) {
     logWarn('resynchronising: ' + reason, null);
     var t = now();
-    if (t - state.lastResync < RESYNC_MIN_INTERVAL_MS) { return; }
+    var wait = RESYNC_MIN_INTERVAL_MS - (t - state.lastResync);
+    if (wait > 0) {
+      /* Rate-limited, not dropped: the patch was discarded, so the tree we
+       * hold is stale until a fresh model replaces it. */
+      if (state.resyncTimer === null) {
+        state.resyncTimer = window.setTimeout(function () {
+          state.resyncTimer = null;
+          resync('deferred: ' + reason);
+        }, wait);
+      }
+      return;
+    }
     state.lastResync = t;
-    if (state.activeBuffer) {
-      send({ type: 'attach', buffer: state.activeBuffer, seq: nextSeq('attach') });
+    if (state.activeBuffer && socketOpen()) {
+      sendRaw({ type: 'attach', buffer: state.activeBuffer, seq: nextSeq('attach') });
     }
   }
 
@@ -755,7 +782,7 @@
       /* An older daemon that does not know one of our message types. Degrade
        * silently, exactly as API.org 7.2 requires of the other direction, and
        * stop the heartbeat rather than toasting once every ten seconds. */
-      state.pingSupported = false;
+      if (!detail || detail === 'ping') { state.pingSupported = false; }
       logWarn('daemon rejected a message type: ' + detail, null);
       return;
     }
@@ -770,8 +797,13 @@
         code === 'not-authenticated') {
       state.authenticated = false;
     }
+    if (code === 'bad-token' || code === 'schema-mismatch') {
+      state.halted = true;
+      cancelReconnect();
+    }
     if (code === 'no-such-buffer') {
-      removeTab(entry && entry.buffer ? entry.buffer : state.activeBuffer);
+      /* The daemon names the buffer it could not find in `detail'. */
+      removeTab(detail || state.activeBuffer);
     }
     toast('error', beginnerMessage(code, message), code + (detail ? ' - ' + detail : ''));
     if (msg.fatal === true) {
@@ -1335,7 +1367,7 @@
       binding: typeof node.binding === 'string' ? node.binding : null,
       doc: typeof node.doc === 'string' ? node.doc : null,
       primary: false,
-      destructive: false
+      destructive: commandIsDestructive(node.command)
     }, arr(node.args), node.pos);
     return registerDom(node, n, 'button', null, 0);
   }
@@ -2206,6 +2238,14 @@
     return state.model ? arr(state.model.actions) : [];
   }
 
+  /* A `button' node (API.org 4.2) carries no :destructive of its own; the
+   * daemon's verdict on its command is in the model's action list. */
+  function commandIsDestructive(command) {
+    return modelActions().some(function (action) {
+      return action && action.id === command && action.destructive === true;
+    });
+  }
+
   function renderActionBar() {
     var host = byId('gmacs-actionbar');
     if (!host) { return; }
@@ -2253,14 +2293,14 @@
     meta.set(layoutButton, { kind: 'open-layouts' });
     overflow.appendChild(layoutButton);
 
-    if (state.advanced) {
-      var evalButton = el('button', 'gmacs-button gmacs-advanced');
-      evalButton.type = 'button';
-      evalButton.appendChild(el('span', 'gmacs-button__label', 'Evaluate elisp'));
-      evalButton.appendChild(el('span', 'gmacs-button__binding', 'M-:'));
-      meta.set(evalButton, { kind: 'open-eval' });
-      overflow.appendChild(evalButton);
-    }
+    /* Always in the DOM: API.org 8.2 has CSS hide .gmacs-advanced in Beginner
+     * mode, and JS never adds or removes a node to express the mode. */
+    var evalButton = el('button', 'gmacs-button gmacs-advanced');
+    evalButton.type = 'button';
+    evalButton.appendChild(el('span', 'gmacs-button__label', 'Evaluate elisp'));
+    evalButton.appendChild(el('span', 'gmacs-button__binding', 'M-:'));
+    meta.set(evalButton, { kind: 'open-eval' });
+    overflow.appendChild(evalButton);
 
     host.appendChild(overflow);
   }
@@ -2715,14 +2755,16 @@
 
   function applyRestoredLayout(restored) {
     var entries = arr(restored.entries);
-    var missing = [];
+    var missing = missingEntries(restored);
     entries.forEach(function (entry) {
-      if (!entry || !entry.buffer) { return; }
-      if (entry.missing === true) { missing.push(entry); return; }
+      if (!entry || !entry.buffer || entry.missing === true) { return; }
       addTab(entry.buffer);
     });
     if (missing.length) {
-      toast('warning', missing.length + ' buffer(s) from that layout are gone.',
+      toast('warning',
+            missing.length === 1
+              ? 'One buffer from that layout is gone: ' + str(missing[0].buffer, 'unnamed') + '.'
+              : missing.length + ' buffers from that layout are gone. Open Layouts to see which.',
             missing.map(function (e) { return str(e.buffer) + ': ' + str(e.reason, 'missing'); }).join('; '));
     }
     if (entries.length) {
@@ -2733,6 +2775,21 @@
       if (first) { requestAttach(first); }
     }
     renderTabs();
+  }
+
+  /* The entries of a restore report that could not be restored, once each.
+   * The report repeats a buffer that was both a tab and the one in front. */
+  function missingEntries(restored) {
+    var seen = Object.create(null);
+    var out = [];
+    arr(restored && restored.entries).forEach(function (entry) {
+      if (!entry || entry.missing !== true) { return; }
+      var key = str(entry.buffer);
+      if (seen[key]) { return; }
+      seen[key] = true;
+      out.push(entry);
+    });
+    return out;
   }
 
   function openLayouts() {
@@ -2746,16 +2803,9 @@
     var host = byId('gmacs-layout-list');
     if (!host) { return; }
     clear(host);
-    var missingNames = Object.create(null);
-    if (state.restored) {
-      arr(state.restored.entries).forEach(function (entry) {
-        if (entry && entry.missing === true) { missingNames[str(entry.buffer)] = true; }
-      });
-    }
 
     if (!state.layouts.length) {
       host.appendChild(el('li', null, 'No layouts saved yet. Name one below and save it.'));
-      return;
     }
     state.layouts.forEach(function (layout) {
       var li = document.createElement('li');
@@ -2771,8 +2821,14 @@
       remove.appendChild(el('span', 'gmacs-button__label', 'Delete'));
       meta.set(remove, { kind: 'layout-delete', name: str(layout.name) });
       li.appendChild(remove);
+      host.appendChild(li);
+    });
 
-      if (missingNames[str(layout.name)]) { li.className = 'gmacs-is-missing'; }
+    /* What the last restore could not bring back stays listed as missing
+     * (API.org 7.3: such entries are never omitted). */
+    missingEntries(state.restored).forEach(function (entry) {
+      var li = el('li', 'gmacs-is-missing', str(entry.buffer, 'An unnamed buffer'));
+      li.setAttribute('title', str(entry.reason, 'This buffer is no longer open in Emacs.'));
       host.appendChild(li);
     });
   }
@@ -3036,7 +3092,8 @@
     case 'open-layouts':
       openLayouts(); return;
     case 'open-eval':
-      openDialog('gmacs-eval'); return;
+      if (state.advanced) { openDialog('gmacs-eval'); }
+      return;
 
     case 'palette-item':
       runPaletteSelection(data.index); return;
@@ -3250,13 +3307,14 @@
     });
 
     document.addEventListener('visibilitychange', function () {
-      if (!document.hidden && !socketOpen() && state.reconnectTimer === null) {
+      if (!document.hidden && !socketOpen() && state.reconnectTimer === null &&
+          !state.halted) {
         reconnectNow();
       }
     });
 
     window.addEventListener('online', function () {
-      if (!socketOpen()) { reconnectNow(); }
+      if (!socketOpen() && !state.halted) { reconnectNow(); }
     });
 
     window.addEventListener('beforeunload', function () {

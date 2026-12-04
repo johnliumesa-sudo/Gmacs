@@ -33,7 +33,7 @@
           {
             "id": "r/chat/p1",
             "pos": 1,
-            "role": "system",
+            "role": "user",
             "author": null,
             "time": null,
             "children": [
@@ -51,15 +51,24 @@
                     "link": null
                   }
                 ]
-              },
+              }
+            ]
+          },
+          {
+            "id": "r/chat/p10",
+            "pos": 10,
+            "role": "system",
+            "author": null,
+            "time": null,
+            "children": [
               {
                 "type": "line",
-                "id": "r/chat/p1/p10",
+                "id": "r/chat/p10/p10",
                 "pos": 10,
                 "spans": [
                   {
                     "type": "span",
-                    "id": "r/chat/p1/p10/s10",
+                    "id": "r/chat/p10/p10/s10",
                     "pos": 10,
                     "text": "╭───────────────────────────────────────────────────────╮",
                     "face": null,
@@ -69,12 +78,12 @@
               },
               {
                 "type": "line",
-                "id": "r/chat/p1/p68",
+                "id": "r/chat/p10/p68",
                 "pos": 68,
                 "spans": [
                   {
                     "type": "span",
-                    "id": "r/chat/p1/p68/s68",
+                    "id": "r/chat/p10/p68/s68",
                     "pos": 68,
                     "text": "│ ✻ Welcome to Claude Code!                             │",
                     "face": null,
@@ -84,12 +93,12 @@
               },
               {
                 "type": "line",
-                "id": "r/chat/p1/p126",
+                "id": "r/chat/p10/p126",
                 "pos": 126,
                 "spans": [
                   {
                     "type": "span",
-                    "id": "r/chat/p1/p126/s126",
+                    "id": "r/chat/p10/p126/s126",
                     "pos": 126,
                     "text": "│                                                       │",
                     "face": null,
@@ -99,12 +108,12 @@
               },
               {
                 "type": "line",
-                "id": "r/chat/p1/p184",
+                "id": "r/chat/p10/p184",
                 "pos": 184,
                 "spans": [
                   {
                     "type": "span",
-                    "id": "r/chat/p1/p184/s184",
+                    "id": "r/chat/p10/p184/s184",
                     "pos": 184,
                     "text": "│   /help for help, /status for your current setup      │",
                     "face": null,
@@ -114,12 +123,12 @@
               },
               {
                 "type": "line",
-                "id": "r/chat/p1/p242",
+                "id": "r/chat/p10/p242",
                 "pos": 242,
                 "spans": [
                   {
                     "type": "span",
-                    "id": "r/chat/p1/p242/s242",
+                    "id": "r/chat/p10/p242/s242",
                     "pos": 242,
                     "text": "│                                                       │",
                     "face": null,
@@ -129,12 +138,12 @@
               },
               {
                 "type": "line",
-                "id": "r/chat/p1/p300",
+                "id": "r/chat/p10/p300",
                 "pos": 300,
                 "spans": [
                   {
                     "type": "span",
-                    "id": "r/chat/p1/p300/s300",
+                    "id": "r/chat/p10/p300/s300",
                     "pos": 300,
                     "text": "│   cwd: /tmp/reverse-demo                              │",
                     "face": null,
@@ -144,12 +153,12 @@
               },
               {
                 "type": "line",
-                "id": "r/chat/p1/p358",
+                "id": "r/chat/p10/p358",
                 "pos": 358,
                 "spans": [
                   {
                     "type": "span",
-                    "id": "r/chat/p1/p358/s358",
+                    "id": "r/chat/p10/p358/s358",
                     "pos": 358,
                     "text": "╰───────────────────────────────────────────────────────╯",
                     "face": null,
@@ -159,14 +168,20 @@
               },
               {
                 "type": "line",
-                "id": "r/chat/p1/p418",
-                "pos": 418,
+                "id": "r/chat/p10/p416",
+                "pos": 416,
+                "spans": []
+              },
+              {
+                "type": "line",
+                "id": "r/chat/p10/p417",
+                "pos": 417,
                 "spans": [
                   {
                     "type": "span",
-                    "id": "r/chat/p1/p418/s418",
-                    "pos": 418,
-                    "text": "Tips for getting started:",
+                    "id": "r/chat/p10/p417/s417",
+                    "pos": 417,
+                    "text": " Tips for getting started:",
                     "face": null,
                     "link": null
                   }
@@ -174,14 +189,20 @@
               },
               {
                 "type": "line",
-                "id": "r/chat/p1/p446",
-                "pos": 446,
+                "id": "r/chat/p10/p444",
+                "pos": 444,
+                "spans": []
+              },
+              {
+                "type": "line",
+                "id": "r/chat/p10/p445",
+                "pos": 445,
                 "spans": [
                   {
                     "type": "span",
-                    "id": "r/chat/p1/p446/s446",
-                    "pos": 446,
-                    "text": "1. Ask a question about your code or the current directory",
+                    "id": "r/chat/p10/p445/s445",
+                    "pos": 445,
+                    "text": " 1. Ask a question about your code or the current directory",
                     "face": null,
                     "link": null
                   }
@@ -189,14 +210,14 @@
               },
               {
                 "type": "line",
-                "id": "r/chat/p1/p506",
-                "pos": 506,
+                "id": "r/chat/p10/p505",
+                "pos": 505,
                 "spans": [
                   {
                     "type": "span",
-                    "id": "r/chat/p1/p506/s506",
-                    "pos": 506,
-                    "text": "2. Be as specific as you would with another engineer",
+                    "id": "r/chat/p10/p505/s505",
+                    "pos": 505,
+                    "text": " 2. Be as specific as you would with another engineer",
                     "face": null,
                     "link": null
                   }
@@ -220,15 +241,7 @@
                     "type": "span",
                     "id": "r/chat/p560/p560/s560",
                     "pos": 560,
-                    "text": "> ",
-                    "face": null,
-                    "link": null
-                  },
-                  {
-                    "type": "span",
-                    "id": "r/chat/p560/p560/s562",
-                    "pos": 562,
-                    "text": "How do I reverse a list in Emacs Lisp?",
+                    "text": "> How do I reverse a list in Emacs Lisp?",
                     "face": null,
                     "link": null
                   }
@@ -244,7 +257,7 @@
             "time": null,
             "children": [
               {
-                "type": "paragraph",
+                "type": "line",
                 "id": "r/chat/p619/p619",
                 "pos": 619,
                 "spans": [
@@ -252,62 +265,97 @@
                     "type": "span",
                     "id": "r/chat/p619/p619/s619",
                     "pos": 619,
-                    "text": "●",
-                    "face": null,
-                    "link": null
-                  },
-                  {
-                    "type": "span",
-                    "id": "r/chat/p619/p619/s620",
-                    "pos": 620,
-                    "text": " Use the built-in ",
-                    "face": null,
-                    "link": null
-                  },
-                  {
-                    "type": "span",
-                    "id": "r/chat/p619/p619/s638",
-                    "pos": 638,
-                    "text": "reverse",
-                    "face": null,
-                    "link": null
-                  },
-                  {
-                    "type": "span",
-                    "id": "r/chat/p619/p619/s645",
-                    "pos": 645,
-                    "text": ". It returns a new list and leaves the original\n  alone:",
+                    "text": "● Use the built-in reverse. It returns a new list and leaves the original",
                     "face": null,
                     "link": null
                   }
                 ]
               },
               {
-                "type": "code",
-                "id": "r/chat/p619/p731",
-                "pos": 731,
-                "language": null,
+                "type": "line",
+                "id": "r/chat/p619/p693",
+                "pos": 693,
                 "spans": [
                   {
                     "type": "span",
-                    "id": "r/chat/p619/p731/s731",
-                    "pos": 731,
-                    "text": "(reverse '(1 2 3))\n  ;; => (3 2 1)",
+                    "id": "r/chat/p619/p693/s693",
+                    "pos": 693,
+                    "text": "  alone:         ",
                     "face": null,
                     "link": null
                   }
                 ]
               },
               {
-                "type": "paragraph",
-                "id": "r/chat/p619/p788",
-                "pos": 788,
+                "type": "line",
+                "id": "r/chat/p619/p711",
+                "pos": 711,
                 "spans": [
                   {
                     "type": "span",
-                    "id": "r/chat/p619/p788/s788",
-                    "pos": 788,
-                    "text": "Let me check that in a batch Emacs.",
+                    "id": "r/chat/p619/p711/s711",
+                    "pos": 711,
+                    "text": "                 ",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              },
+              {
+                "type": "line",
+                "id": "r/chat/p619/p729",
+                "pos": 729,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/chat/p619/p729/s729",
+                    "pos": 729,
+                    "text": "  (reverse '(1 2 3))",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              },
+              {
+                "type": "line",
+                "id": "r/chat/p619/p750",
+                "pos": 750,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/chat/p619/p750/s750",
+                    "pos": 750,
+                    "text": "  ;; => (3 2 1)  ",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              },
+              {
+                "type": "line",
+                "id": "r/chat/p619/p768",
+                "pos": 768,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/chat/p619/p768/s768",
+                    "pos": 768,
+                    "text": "                 ",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              },
+              {
+                "type": "line",
+                "id": "r/chat/p619/p786",
+                "pos": 786,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/chat/p619/p786/s786",
+                    "pos": 786,
+                    "text": "  Let me check that in a batch Emacs.",
                     "face": null,
                     "link": null
                   }
@@ -331,31 +379,7 @@
                     "type": "span",
                     "id": "r/chat/p825/p825/s825",
                     "pos": 825,
-                    "text": "●",
-                    "face": null,
-                    "link": null
-                  },
-                  {
-                    "type": "span",
-                    "id": "r/chat/p825/p825/s826",
-                    "pos": 826,
-                    "text": " ",
-                    "face": null,
-                    "link": null
-                  },
-                  {
-                    "type": "span",
-                    "id": "r/chat/p825/p825/s827",
-                    "pos": 827,
-                    "text": "Bash",
-                    "face": null,
-                    "link": null
-                  },
-                  {
-                    "type": "span",
-                    "id": "r/chat/p825/p825/s831",
-                    "pos": 831,
-                    "text": "(emacs --batch --eval \"(print (reverse '(1 2 3)))\")",
+                    "text": "● Bash(emacs --batch --eval \"(print (reverse '(1 2 3)))\")",
                     "face": null,
                     "link": null
                   }
@@ -363,22 +387,14 @@
               },
               {
                 "type": "line",
-                "id": "r/chat/p825/p885",
-                "pos": 885,
+                "id": "r/chat/p825/p883",
+                "pos": 883,
                 "spans": [
                   {
                     "type": "span",
-                    "id": "r/chat/p825/p885/s885",
-                    "pos": 885,
-                    "text": "⎿",
-                    "face": null,
-                    "link": null
-                  },
-                  {
-                    "type": "span",
-                    "id": "r/chat/p825/p885/s886",
-                    "pos": 886,
-                    "text": "  (3 2 1)",
+                    "id": "r/chat/p825/p883/s883",
+                    "pos": 883,
+                    "text": "  ⎿  (3 2 1)     ",
                     "face": null,
                     "link": null
                   }
@@ -394,7 +410,7 @@
             "time": null,
             "children": [
               {
-                "type": "paragraph",
+                "type": "line",
                 "id": "r/chat/p919/p919",
                 "pos": 919,
                 "spans": [
@@ -402,47 +418,52 @@
                     "type": "span",
                     "id": "r/chat/p919/p919/s919",
                     "pos": 919,
-                    "text": "●",
-                    "face": null,
-                    "link": null
-                  },
-                  {
-                    "type": "span",
-                    "id": "r/chat/p919/p919/s920",
-                    "pos": 920,
-                    "text": " Confirmed. If you no longer need the original, ",
-                    "face": null,
-                    "link": null
-                  },
-                  {
-                    "type": "span",
-                    "id": "r/chat/p919/p919/s968",
-                    "pos": 968,
-                    "text": "nreverse",
-                    "face": null,
-                    "link": null
-                  },
-                  {
-                    "type": "span",
-                    "id": "r/chat/p919/p919/s976",
-                    "pos": 976,
-                    "text": " reverses it\n  in place. Always use its return value:",
+                    "text": "● Confirmed. If you no longer need the original, nreverse reverses it",
                     "face": null,
                     "link": null
                   }
                 ]
               },
               {
-                "type": "code",
-                "id": "r/chat/p919/p1050",
-                "pos": 1050,
-                "language": null,
+                "type": "line",
+                "id": "r/chat/p919/p989",
+                "pos": 989,
                 "spans": [
                   {
                     "type": "span",
-                    "id": "r/chat/p919/p1050/s1050",
-                    "pos": 1050,
-                    "text": "(setq my-list (nreverse my-list))",
+                    "id": "r/chat/p919/p989/s989",
+                    "pos": 989,
+                    "text": "  in place. Always use its return value:",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              },
+              {
+                "type": "line",
+                "id": "r/chat/p919/p1030",
+                "pos": 1030,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/chat/p919/p1030/s1030",
+                    "pos": 1030,
+                    "text": "                 ",
+                    "face": null,
+                    "link": null
+                  }
+                ]
+              },
+              {
+                "type": "line",
+                "id": "r/chat/p919/p1048",
+                "pos": 1048,
+                "spans": [
+                  {
+                    "type": "span",
+                    "id": "r/chat/p919/p1048/s1048",
+                    "pos": 1048,
+                    "text": "  (setq my-list (nreverse my-list))",
                     "face": null,
                     "link": null
                   }
@@ -466,15 +487,7 @@
                     "type": "span",
                     "id": "r/chat/p1102/p1102/s1102",
                     "pos": 1102,
-                    "text": "> ",
-                    "face": null,
-                    "link": null
-                  },
-                  {
-                    "type": "span",
-                    "id": "r/chat/p1102/p1102/s1104",
-                    "pos": 1104,
-                    "text": "Does reverse work on vectors too?",
+                    "text": "> Does reverse work on vectors too?",
                     "face": null,
                     "link": null
                   }
@@ -490,7 +503,7 @@
             "time": null,
             "children": [
               {
-                "type": "paragraph",
+                "type": "line",
                 "id": "r/chat/p1156/p1156",
                 "pos": 1156,
                 "spans": [
@@ -498,95 +511,22 @@
                     "type": "span",
                     "id": "r/chat/p1156/p1156/s1156",
                     "pos": 1156,
-                    "text": "●",
+                    "text": "● Yes. reverse accepts any sequence, so (reverse [1 2 3]) returns",
                     "face": null,
                     "link": null
-                  },
+                  }
+                ]
+              },
+              {
+                "type": "line",
+                "id": "r/chat/p1156/p1222",
+                "pos": 1222,
+                "spans": [
                   {
                     "type": "span",
-                    "id": "r/chat/p1156/p1156/s1157",
-                    "pos": 1157,
-                    "text": " Yes. ",
-                    "face": null,
-                    "link": null
-                  },
-                  {
-                    "type": "span",
-                    "id": "r/chat/p1156/p1156/s1163",
-                    "pos": 1163,
-                    "text": "reverse",
-                    "face": null,
-                    "link": null
-                  },
-                  {
-                    "type": "span",
-                    "id": "r/chat/p1156/p1156/s1170",
-                    "pos": 1170,
-                    "text": " accepts any sequence, so ",
-                    "face": null,
-                    "link": null
-                  },
-                  {
-                    "type": "span",
-                    "id": "r/chat/p1156/p1156/s1196",
-                    "pos": 1196,
-                    "text": "(reverse [1 2 3])",
-                    "face": null,
-                    "link": null
-                  },
-                  {
-                    "type": "span",
-                    "id": "r/chat/p1156/p1156/s1213",
-                    "pos": 1213,
-                    "text": " returns\n  ",
-                    "face": null,
-                    "link": null
-                  },
-                  {
-                    "type": "span",
-                    "id": "r/chat/p1156/p1156/s1224",
-                    "pos": 1224,
-                    "text": "[3 2 1]",
-                    "face": null,
-                    "link": null
-                  },
-                  {
-                    "type": "span",
-                    "id": "r/chat/p1156/p1156/s1231",
-                    "pos": 1231,
-                    "text": ", and ",
-                    "face": null,
-                    "link": null
-                  },
-                  {
-                    "type": "span",
-                    "id": "r/chat/p1156/p1156/s1237",
-                    "pos": 1237,
-                    "text": "(reverse \"abc\")",
-                    "face": null,
-                    "link": null
-                  },
-                  {
-                    "type": "span",
-                    "id": "r/chat/p1156/p1156/s1252",
-                    "pos": 1252,
-                    "text": " returns ",
-                    "face": null,
-                    "link": null
-                  },
-                  {
-                    "type": "span",
-                    "id": "r/chat/p1156/p1156/s1261",
-                    "pos": 1261,
-                    "text": "\"cba\"",
-                    "face": null,
-                    "link": null
-                  },
-                  {
-                    "type": "span",
-                    "id": "r/chat/p1156/p1156/s1266",
-                    "pos": 1266,
-                    "text": ".",
+                    "id": "r/chat/p1156/p1222/s1222",
+                    "pos": 1222,
+                    "text": "  [3 2 1], and (reverse \"abc\") returns \"cba\".",
                     "face": null,
                     "link": null
                   }
@@ -597,7 +537,7 @@
           {
             "id": "r/chat/p1286",
             "pos": 1286,
-            "role": "user",
+            "role": "system",
             "author": null,
             "time": null,
             "children": [
@@ -645,17 +585,26 @@
                     "link": null
                   }
                 ]
-              },
+              }
+            ]
+          },
+          {
+            "id": "r/chat/p1529",
+            "pos": 1529,
+            "role": "system",
+            "author": null,
+            "time": null,
+            "children": [
               {
                 "type": "line",
-                "id": "r/chat/p1286/p1531",
-                "pos": 1531,
+                "id": "r/chat/p1529/p1529",
+                "pos": 1529,
                 "spans": [
                   {
                     "type": "span",
-                    "id": "r/chat/p1286/p1531/s1531",
-                    "pos": 1531,
-                    "text": "? for shortcuts",
+                    "id": "r/chat/p1529/p1529/s1529",
+                    "pos": 1529,
+                    "text": "  ? for shortcuts",
                     "face": null,
                     "link": null
                   }

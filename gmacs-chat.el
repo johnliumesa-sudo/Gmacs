@@ -797,18 +797,46 @@ one of agent-shell's fixed namespaces."
                     (buffer-substring-no-properties start stop))))
         (unless (string-empty-p text) text)))))
 
+;; A tool call's header reads fold indicator, left label, right label.
+;; agent-shell puts the call's status and its kind in the left label
+;; ("✓ Command", "completed execute") and the call's own title, free
+;; text the agent wrote, in the right one ("Reverse a sample list").
+;; The kind names what acted, which is what a turn's author is; a word
+;; of the title names nothing, so the title is only the last resort.
+
+(defun gmacs-chat--label-kind (label)
+  "Return the kind named by the tool-call left LABEL, or nil.
+The last word of LABEL, which follows the status glyph or word."
+  (and (stringp label)
+       (string-match "\\([A-Za-z][A-Za-z0-9_-]*\\)[^A-Za-z0-9]*\\'" label)
+       (match-string 1 label)))
+
 (defun gmacs-chat--agent-shell-tool-author (block-id pos)
   "Return the author for the tool-call fragment BLOCK-ID starting at POS.
 The tool's kind from the session state when it is known, else the
-first word of the fragment's title label, else \"Tool\"."
+kind its header's left label shows after the status, else the first
+word of the header's title, else \"Tool\"."
   (let* ((calls (gmacs-chat--alist-get :tool-calls (gmacs-chat--agent-shell-state)))
          (call (gmacs-chat--alist-get block-id calls))
          (kind (gmacs-chat--alist-get :kind call))
-         (title (and (< pos (point-max))
-                     (gmacs-chat--label-text
-                      pos (min (point-max) (+ pos 2000)) 'label-right))))
+         (limit (min (point-max) (+ pos 2000)))
+         (qid (gmacs-chat--state-qid pos))
+         ;; The header ends where the fragment's body, or the next
+         ;; fragment, begins: labels past that are someone else's.
+         (stop (if (< pos limit)
+                   (min (or (text-property-any pos limit 'agent-shell-ui-section 'body)
+                            limit)
+                        (or (and qid (gmacs-chat--next-fragment pos qid limit))
+                            limit))
+                 pos))
+         (shown (and (< pos stop)
+                     (gmacs-chat--label-kind
+                      (gmacs-chat--label-text pos stop 'label-left))))
+         (title (and (< pos stop)
+                     (gmacs-chat--label-text pos stop 'label-right))))
     (cond
      ((and (stringp kind) (not (string-empty-p kind))) (capitalize kind))
+     (shown (concat (upcase (substring shown 0 1)) (substring shown 1)))
      ((and title (string-match "\\`[^ \t]*?\\([A-Za-z][A-Za-z0-9_-]*\\)" title))
       (match-string 1 title))
      (t "Tool"))))

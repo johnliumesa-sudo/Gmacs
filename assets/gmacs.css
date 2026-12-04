@@ -544,18 +544,27 @@ a:hover {
  * shown. JavaScript never removes a node to hide a mode.
  * =================================================================== */
 
+/* !important because this rule is the structure, not a preference: the
+ * inspector is a layout region styled by id and an open dialog is styled by
+ * .gmacs-dialog[open], and either would otherwise out-rank it and show an
+ * Advanced-only surface in Beginner mode. */
 [data-gmacs-mode="beginner"] .gmacs-advanced {
-  display: none;
+  display: none !important;
 }
 
 [data-gmacs-mode="beginner"] .gmacs-settings__row--advanced {
-  display: none;
+  display: none !important;
 }
 
 /* ===================================================================
  * 7. Layout regions
  * =================================================================== */
 
+/* API.org 8.1: only these six layout regions are styled by id. Everything
+ * inside a region, and every dialog, is reached structurally from its region
+ * id or its 8.5 block class, following the 8.1 skeleton: the closed class
+ * list has no class for, say, the brand or the tab bar, and the stylesheet
+ * must not depend on any other id. */
 #gmacs-root {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -633,7 +642,7 @@ a:hover {
  * 8. Titlebar, daemon switcher, connection status
  * =================================================================== */
 
-#gmacs-brand {
+#gmacs-titlebar > div:first-child {
   font-size: var(--gmacs-text-lg);
   font-weight: var(--gmacs-weight-semibold);
   letter-spacing: .01em;
@@ -641,7 +650,7 @@ a:hover {
   white-space: nowrap;
 }
 
-#gmacs-daemon-switcher {
+#gmacs-titlebar > .gmacs-daemon {
   display: flex;
   align-items: center;
   gap: var(--gmacs-gap-2);
@@ -650,7 +659,7 @@ a:hover {
   scrollbar-width: thin;
 }
 
-#gmacs-connection-status {
+#gmacs-titlebar > .gmacs-status {
   display: flex;
   align-items: center;
   gap: var(--gmacs-gap-2);
@@ -660,9 +669,7 @@ a:hover {
   white-space: nowrap;
 }
 
-#gmacs-mode-toggle,
-#gmacs-theme-toggle,
-#gmacs-settings-button {
+#gmacs-titlebar > button {
   border-radius: var(--gmacs-radius-pill);
   padding: var(--gmacs-gap-2) var(--gmacs-gap-4);
   font-size: var(--gmacs-text-sm);
@@ -804,7 +811,7 @@ a:hover {
   font-size: var(--gmacs-text-md);
 }
 
-#gmacs-sidebar-filter {
+#gmacs-sidebar > input {
   flex: none;
   width: 100%;
   border-radius: var(--gmacs-radius-pill);
@@ -812,7 +819,7 @@ a:hover {
   font-size: var(--gmacs-text-sm);
 }
 
-#gmacs-sidebar-groups {
+#gmacs-sidebar > nav {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
@@ -931,7 +938,7 @@ a:hover {
  * 10. Tabs
  * =================================================================== */
 
-#gmacs-tabbar {
+#gmacs-main > [role="tablist"] {
   display: flex;
   align-items: center;
   gap: var(--gmacs-gap-2);
@@ -944,7 +951,7 @@ a:hover {
   scrollbar-width: thin;
 }
 
-#gmacs-tabbar:empty {
+#gmacs-main > [role="tablist"]:empty {
   display: none;
 }
 
@@ -1024,7 +1031,7 @@ a:hover {
  * 11. Action bar
  * =================================================================== */
 
-#gmacs-actionbar {
+#gmacs-main > .gmacs-actionbar {
   display: flex;
   align-items: center;
   gap: var(--gmacs-gap-3);
@@ -1036,7 +1043,7 @@ a:hover {
   scrollbar-width: thin;
 }
 
-#gmacs-actionbar:empty {
+#gmacs-main > .gmacs-actionbar:empty {
   display: none;
 }
 
@@ -1074,7 +1081,7 @@ a:hover {
  * 12. View and overlay
  * =================================================================== */
 
-#gmacs-view {
+#gmacs-main > [tabindex] {
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
@@ -1082,11 +1089,11 @@ a:hover {
   scroll-padding-top: var(--gmacs-gap-5);
 }
 
-#gmacs-view:focus-visible {
+#gmacs-main > [tabindex]:focus-visible {
   outline-offset: calc(var(--gmacs-focus-ring-width) * -1);
 }
 
-#gmacs-view-overlay {
+#gmacs-main > [tabindex] + div {
   position: absolute;
   inset: 0;
   display: flex;
@@ -1099,7 +1106,7 @@ a:hover {
   z-index: 1;
 }
 
-#gmacs-view-overlay:empty {
+#gmacs-main > [tabindex] + div:empty {
   display: none;
 }
 
@@ -1107,7 +1114,7 @@ a:hover {
  * 13. Inspector (Advanced only)
  * =================================================================== */
 
-#gmacs-inspector-meta {
+#gmacs-inspector > div:first-child {
   display: flex;
   flex-direction: column;
   gap: var(--gmacs-gap-1);
@@ -1136,7 +1143,6 @@ a:hover {
   overflow-wrap: anywhere;
 }
 
-#gmacs-inspector-json,
 .gmacs-inspector__json {
   flex: 1 1 auto;
   min-height: 0;
@@ -1154,7 +1160,7 @@ a:hover {
   tab-size: 2;
 }
 
-#gmacs-extractor-picker {
+#gmacs-inspector > div:last-child {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1167,25 +1173,25 @@ a:hover {
  * 14. Status bar
  * =================================================================== */
 
-#gmacs-status-buffer {
+#gmacs-statusbar > .gmacs-status__item:first-child {
   font-weight: var(--gmacs-weight-medium);
   color: var(--gmacs-color-text);
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-#gmacs-status-position,
-#gmacs-status-confidence {
+#gmacs-statusbar > .gmacs-status__item:nth-child(2),
+#gmacs-statusbar > .gmacs-status__item:nth-child(4) {
   font-family: var(--gmacs-font-mono);
   font-size: var(--gmacs-text-xs);
   font-variant-numeric: tabular-nums;
 }
 
-#gmacs-status-modified {
+#gmacs-statusbar > .gmacs-status__item:nth-child(3) {
   color: var(--gmacs-color-warning);
 }
 
-#gmacs-save-button {
+#gmacs-statusbar > button {
   margin-left: auto;
   padding: var(--gmacs-gap-1) var(--gmacs-gap-4);
   border-radius: var(--gmacs-radius-pill);
@@ -1195,7 +1201,7 @@ a:hover {
   font-size: var(--gmacs-text-sm);
 }
 
-#gmacs-save-button:hover {
+#gmacs-statusbar > button:hover {
   background: var(--gmacs-color-accent-hover);
   border-color: var(--gmacs-color-accent-hover);
 }
@@ -1292,7 +1298,7 @@ a:hover {
  * 16. Command palette
  * =================================================================== */
 
-#gmacs-palette {
+.gmacs-dialog.gmacs-palette {
   width: min(92vw, var(--gmacs-content-max-width));
   max-height: 70vh;
 }
@@ -1305,7 +1311,7 @@ a:hover {
   font-size: var(--gmacs-text-lg);
 }
 
-#gmacs-palette-results {
+.gmacs-palette > .gmacs-dialog__body > ul {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
@@ -1397,7 +1403,7 @@ a:hover {
  * 17. Settings panel
  * =================================================================== */
 
-#gmacs-settings-form {
+.gmacs-settings > .gmacs-dialog__body > form {
   display: flex;
   flex-direction: column;
   gap: var(--gmacs-gap-6);
@@ -1457,35 +1463,42 @@ a:hover {
  * 18. Confirm, eval, export, layout picker
  * =================================================================== */
 
-#gmacs-confirm {
+/* The 8.1 skeleton fixes the dialog order and contents, and that is what
+ * these selectors follow. The confirm dialog is the one right after the
+ * settings panel; the evaluator is the Advanced-only dialog; the export and
+ * layout lists are the only lists in a dialog body outside the palette; the
+ * export result is the paragraph after such a list; the layout name is the
+ * only input in a dialog footer and the save button follows it. */
+
+.gmacs-settings + .gmacs-dialog {
   width: min(92vw, calc(var(--gmacs-content-max-width) / 2));
 }
 
-#gmacs-confirm-message {
+.gmacs-settings + .gmacs-dialog > .gmacs-dialog__body > p {
   font-size: var(--gmacs-text-md);
   line-height: var(--gmacs-leading-relaxed);
   color: var(--gmacs-color-text-muted);
 }
 
-#gmacs-confirm-accept {
+.gmacs-settings + .gmacs-dialog > .gmacs-dialog__footer > button:last-child {
   background: var(--gmacs-color-danger);
   border-color: var(--gmacs-color-danger);
   color: var(--gmacs-color-danger-text);
 }
 
-#gmacs-confirm-accept:hover {
+.gmacs-settings + .gmacs-dialog > .gmacs-dialog__footer > button:last-child:hover {
   background: var(--gmacs-color-danger-hover);
   border-color: var(--gmacs-color-danger-hover);
 }
 
-#gmacs-eval-input {
+.gmacs-dialog.gmacs-advanced > .gmacs-dialog__body > textarea {
   width: 100%;
   min-height: calc(var(--gmacs-space-8) * 2);
   border-radius: var(--gmacs-radius-lg);
   padding: var(--gmacs-gap-4);
 }
 
-#gmacs-eval-output {
+.gmacs-dialog.gmacs-advanced > .gmacs-dialog__body > pre {
   min-height: var(--gmacs-space-8);
   max-height: 40vh;
   overflow: auto;
@@ -1500,26 +1513,24 @@ a:hover {
   overflow-wrap: anywhere;
 }
 
-#gmacs-eval-run {
+.gmacs-dialog.gmacs-advanced > .gmacs-dialog__footer > button {
   background: var(--gmacs-color-accent);
   border-color: var(--gmacs-color-accent);
   color: var(--gmacs-color-accent-text);
 }
 
-#gmacs-eval-run:hover {
+.gmacs-dialog.gmacs-advanced > .gmacs-dialog__footer > button:hover {
   background: var(--gmacs-color-accent-hover);
   border-color: var(--gmacs-color-accent-hover);
 }
 
-#gmacs-export-formats,
-#gmacs-layout-list {
+.gmacs-dialog:not(.gmacs-palette) > .gmacs-dialog__body > ul {
   display: flex;
   flex-direction: column;
   gap: var(--gmacs-gap-2);
 }
 
-#gmacs-export-formats > li,
-#gmacs-layout-list > li {
+.gmacs-dialog:not(.gmacs-palette) > .gmacs-dialog__body > ul > li {
   display: flex;
   align-items: center;
   gap: var(--gmacs-gap-3);
@@ -1531,37 +1542,36 @@ a:hover {
   transition: background var(--gmacs-duration-fast) var(--gmacs-ease-standard);
 }
 
-#gmacs-export-formats > li:hover,
-#gmacs-layout-list > li:hover {
+.gmacs-dialog:not(.gmacs-palette) > .gmacs-dialog__body > ul > li:hover {
   background: var(--gmacs-color-surface-hover);
 }
 
-#gmacs-export-result {
+.gmacs-dialog__body > ul + p {
   font-family: var(--gmacs-font-mono);
   font-size: var(--gmacs-text-sm);
   color: var(--gmacs-color-text-muted);
   overflow-wrap: anywhere;
 }
 
-#gmacs-export-result:empty {
+.gmacs-dialog__body > ul + p:empty {
   display: none;
 }
 
-#gmacs-layout-name {
+.gmacs-dialog__footer > input {
   flex: 1 1 auto;
   min-width: 0;
   border-radius: var(--gmacs-radius-pill);
   padding: var(--gmacs-gap-2) var(--gmacs-gap-4);
 }
 
-#gmacs-layout-save {
+.gmacs-dialog__footer > input + button {
   background: var(--gmacs-color-accent);
   border-color: var(--gmacs-color-accent);
   color: var(--gmacs-color-accent-text);
   border-radius: var(--gmacs-radius-pill);
 }
 
-#gmacs-layout-save:hover {
+.gmacs-dialog__footer > input + button:hover {
   background: var(--gmacs-color-accent-hover);
   border-color: var(--gmacs-color-accent-hover);
 }
@@ -1578,7 +1588,7 @@ a:hover {
  * 19. Toasts, spinner, empty state
  * =================================================================== */
 
-#gmacs-toast-host {
+#gmacs-root ~ div {
   position: fixed;
   right: var(--gmacs-gap-5);
   bottom: var(--gmacs-gap-5);
@@ -1591,7 +1601,7 @@ a:hover {
   pointer-events: none;
 }
 
-#gmacs-toast-host:empty {
+#gmacs-root ~ div:empty {
   display: none;
 }
 
@@ -2803,14 +2813,14 @@ a:hover {
 
 /* While the socket is not open, the shell stays visible but inert-looking so
  * a click that cannot possibly reach Emacs does not look like it did. */
-[data-gmacs-state="connecting"] #gmacs-actionbar,
-[data-gmacs-state="closed"] #gmacs-actionbar,
-[data-gmacs-state="connecting"] #gmacs-save-button,
-[data-gmacs-state="closed"] #gmacs-save-button {
+[data-gmacs-state="connecting"] #gmacs-main > .gmacs-actionbar,
+[data-gmacs-state="closed"] #gmacs-main > .gmacs-actionbar,
+[data-gmacs-state="connecting"] #gmacs-statusbar > button,
+[data-gmacs-state="closed"] #gmacs-statusbar > button {
   opacity: .55;
 }
 
-[data-gmacs-state="busy"] #gmacs-view {
+[data-gmacs-state="busy"] #gmacs-main > [tabindex] {
   cursor: progress;
 }
 
@@ -2852,11 +2862,11 @@ a:hover {
     padding: var(--gmacs-gap-3) var(--gmacs-gap-4);
   }
 
-  #gmacs-connection-status {
+  #gmacs-titlebar > .gmacs-status {
     order: 1;
   }
 
-  #gmacs-daemon-switcher {
+  #gmacs-titlebar > .gmacs-daemon {
     order: 2;
     flex: 1 1 100%;
   }
@@ -2869,11 +2879,11 @@ a:hover {
     padding: var(--gmacs-gap-3) var(--gmacs-gap-4);
   }
 
-  #gmacs-view {
+  #gmacs-main > [tabindex] {
     padding: var(--gmacs-gap-5) var(--gmacs-gap-4) var(--gmacs-gap-7);
   }
 
-  #gmacs-actionbar {
+  #gmacs-main > .gmacs-actionbar {
     padding: var(--gmacs-gap-2) var(--gmacs-gap-4);
   }
 
@@ -2889,7 +2899,7 @@ a:hover {
     padding-right: var(--gmacs-gap-4);
   }
 
-  #gmacs-toast-host {
+  #gmacs-root ~ div {
     right: var(--gmacs-gap-3);
     left: var(--gmacs-gap-3);
     bottom: var(--gmacs-gap-3);
@@ -2898,7 +2908,7 @@ a:hover {
 }
 
 @media (max-width: 520px) {
-  #gmacs-brand {
+  #gmacs-titlebar > div:first-child {
     font-size: var(--gmacs-text-md);
   }
 
@@ -2929,7 +2939,7 @@ a:hover {
     flex-wrap: wrap;
   }
 
-  #gmacs-layout-name {
+  .gmacs-dialog__footer > input {
     flex: 1 1 100%;
   }
 }

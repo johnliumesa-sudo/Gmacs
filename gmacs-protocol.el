@@ -750,25 +750,32 @@ browser plus a log line, so a Gmacs bug can never wedge the daemon."
                             (and (gmacs-result-ok-p parsed)
                                  (gmacs-result-value parsed)))
                         message))
-             (type (plist-get message :type))
-             (gmacs--protocol-seq (gmacs--protocol-message-seq message)))
+             ;; Valid JSON need not be an object: an array decodes to a
+             ;; vector and a scalar to itself.  Neither has a type or a seq,
+             ;; and `plist-get' on one would signal.
+             (object (listp message))
+             (type (and object (plist-get message :type)))
+             (gmacs--protocol-seq (if object
+                                      (gmacs--protocol-message-seq message)
+                                    :null)))
         (cond
          ((null message)
           (gmacs-log 'warn "Discarding an unparseable client message")
           nil)
-         ((not (stringp type))
-          (gmacs-protocol-send-error
-           client "unknown-type" "That message had no type." nil)
-          nil)
          ;; API.org section 6.3: before a successful `hello' the only
-         ;; acceptable message is `hello'.  Anything else is closed with no
-         ;; reply, so an unauthenticated peer learns nothing.
+         ;; acceptable message is `hello'.  Anything else, a message with no
+         ;; type included, is closed with no reply, so an unauthenticated
+         ;; peer learns nothing.
          ((and (not (gmacs--protocol-authenticated-p client))
                (not (equal type "hello")))
           (gmacs-log 'warn "not-authenticated: closing a client that sent %s first"
-                     type)
+                     (if (stringp type) type "a message with no type"))
           (ignore-errors (gmacs-server-close-client client "not-authenticated"))
           (gmacs--protocol-forget client)
+          nil)
+         ((not (stringp type))
+          (gmacs-protocol-send-error
+           client "unknown-type" "That message had no type." nil)
           nil)
          (t
           (let ((handler (cdr (assoc type gmacs--protocol-handlers))))
@@ -1250,6 +1257,28 @@ from an idle timer."
          (gmacs-log 'error "gmacs-protocol-render-dirty failed: %s"
                     (error-message-string err)))))
     count))
+
+(defun gmacs--protocol-cancel-render ()
+  "Cancel the pending render tick and forget what was dirty.  Return nil.
+Run by `gmacs-server-stop' through `gmacs--server-stop-functions': a render
+timer that outlived the server would fire into a transport with no clients,
+and is exactly the leak API.org section 7.5 forbids.  The change hooks are
+left alone; with no client attached they schedule nothing."
+  (ignore-errors
+    (when (timerp gmacs--protocol-render-timer)
+      (cancel-timer gmacs--protocol-render-timer)))
+  ;; Belt and braces: a timer the variable lost track of is still ours.
+  (ignore-errors
+    (dolist (timer (append timer-idle-list timer-list))
+      (when (eq (timer--function timer) #'gmacs-protocol-render-dirty)
+        (cancel-timer timer))))
+  (setq gmacs--protocol-render-timer nil)
+  (setq gmacs--protocol-dirty-buffers nil)
+  (setq gmacs--protocol-buffers-dirty nil)
+  nil)
+
+(defvar gmacs--server-stop-functions)
+(add-hook 'gmacs--server-stop-functions #'gmacs--protocol-cancel-render)
 
 (defun gmacs--protocol-after-change (_beg _end _len)
   "Mark the current buffer dirty.  For `after-change-functions'."

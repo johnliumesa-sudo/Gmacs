@@ -110,6 +110,19 @@ It is replaced at serve time, and only for the \"/\" route, with
 (defconst gmacs--http-linger 5
   "Seconds to wait after replying before forcibly deleting a connection.")
 
+(defconst gmacs--http-asset-routes '("/gmacs.css" "/gmacs.js")
+  "The request paths answered with a file from `assets/', byte for byte.
+Together with \"/\" and \"/favicon.ico\" this is the whole route table of
+API.org section 6.2; every other path is answered 404.")
+
+(defvar gmacs--server-stop-functions nil
+  "Functions `gmacs-server-stop' calls, with no arguments, as it tears down.
+This is how a module layered above the transport releases what it scheduled
+on the server's behalf -- the protocol layer's render timer above all --
+without this file requiring that module, which the load order forbids.  Each
+function is called under its own guard: one that signals is logged and the
+rest still run, and the listeners are closed regardless.")
+
 (defvar gmacs-command-filter-functions nil
   "Abnormal hook consulted before any command requested by the browser runs.
 Each function is called with two arguments, COMMAND (a symbol) and ARGS (a
@@ -297,7 +310,9 @@ already been verified at accept time."
   (let ((port (gmacs-server-http-port)))
     (cond
      ((not (integerp port)) nil)
-     ((or (null origin) (equal origin "") (equal origin "null"))
+     ;; Only a wholly absent Origin or the literal "null" counts as "no
+     ;; origin".  An empty header value is neither, and is refused.
+     ((or (null origin) (equal origin "null"))
       (if process (gmacs-server-loopback-peer-p process) t))
      ((not (stringp origin)) nil)
      ((or (string= origin (format "http://127.0.0.1:%d" port))
@@ -728,7 +743,9 @@ the refusal to read a body; then the route."
      ;; skip over, which would leave bytes in the pipe.
      ((or (assoc "content-length" headers) (assoc "transfer-encoding" headers))
       (gmacs--http-reply-text process 405 "Method Not Allowed"))
-     ((member path '("/" "/index.html"))
+     ;; The route table is closed (API.org 6.2).  "/" is the only door to
+     ;; the bootstrapped page; "/index.html" is not a second one.
+     ((equal path "/")
       (if (not (gmacs-server-token-valid-p (cdr (assoc "token" query))))
           (progn
             (gmacs-log 'warn "Gmacs rejected a page load with a bad token")
@@ -740,7 +757,7 @@ the refusal to read a body; then the route."
                              (plist-get response :body)))))
      ((equal path "/favicon.ico")
       (gmacs--http-reply process 204 nil nil))
-     (t
+     ((member path gmacs--http-asset-routes)
       ;; The static assets carry no secret and are referenced by the page
       ;; without a token, so only the page load itself is token-gated.  There
       ;; is no endpoint here that serves anything outside `assets/'.
@@ -748,7 +765,11 @@ the refusal to read a body; then the route."
         (gmacs--http-reply process
                            (plist-get response :status)
                            (plist-get response :type)
-                           (plist-get response :body)))))))
+                           (plist-get response :body))))
+     (t
+      ;; Anything else is 404, whatever happens to sit in `assets/'.  A file
+      ;; there is not a route until it is listed above.
+      (gmacs--http-reply-text process 404 "Not Found")))))
 
 ;;;; Clients
 
@@ -887,13 +908,15 @@ and `buffers' in that order."
   (let ((token (plist-get message :token))
         (version (plist-get message :schemaVersion)))
     (cond
+     ;; Token first: a peer without it learns nothing else, not even which
+     ;; schema version this daemon speaks (API.org 6.3).
+     ((not (gmacs-server-token-valid-p token))
+      (gmacs-log 'warn "Gmacs refused a websocket with an invalid token")
+      (gmacs--ws-reject ws "bad-token" "Session token rejected."))
      ((not (equal version 1))
       (gmacs-log 'warn "Gmacs refused a client with schemaVersion %S" version)
       (gmacs--ws-reject ws "schema-mismatch"
                         "This browser speaks a different schema version."))
-     ((not (gmacs-server-token-valid-p token))
-      (gmacs-log 'warn "Gmacs refused a websocket with an invalid token")
-      (gmacs--ws-reject ws "bad-token" "Session token rejected."))
      (t
       (gmacs--ws-forget-pending ws)
       (setq gmacs--client-counter (1+ gmacs--client-counter))
@@ -1148,6 +1171,16 @@ without restarting the daemon."
       (gmacs-session-unregister)))
   (setq gmacs--server-token nil)
   (setq gmacs--client-counter 0)
+  ;; Last, because closing a client above can itself kill a buffer and so
+  ;; schedule one more render through the buffer-list hook.  Idle timers
+  ;; cannot fire in the middle of this function, so cancelling here leaves
+  ;; nothing pending.  Each function is guarded on its own.
+  (dolist (function (copy-sequence gmacs--server-stop-functions))
+    (condition-case err
+        (funcall function)
+      (error
+       (ignore-errors
+         (gmacs-log 'warn "Gmacs stop function %S failed: %S" function err)))))
   t)
 
 (provide 'gmacs-server)
