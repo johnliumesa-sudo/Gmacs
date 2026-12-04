@@ -37,25 +37,44 @@
 ;;
 ;; Names.  `gmacs-layout-file' maps every character of a layout name outside
 ;; [A-Za-z0-9_-] to "_", so a name can never escape the directory ("../x",
-;; "/etc/passwd", "a\0b" all stay inside).  Over-long names are truncated
-;; and suffixed with a hash of the original so the result stays a valid,
-;; deterministic file name.  The original, unsanitised name is stored in the
-;; envelope and is what `gmacs-layout-list' reports.  Two names that sanitise
-;; to the same file ("my layout", "my_layout") share that file: the later
-;; save replaces the earlier one, exactly as saving under the same name would.
+;; "/etc/passwd", "a\0b" all stay inside).  Sanitising alone would let two
+;; names share a file ("my layout" and "my_layout", or "日本" and "中国",
+;; or "Work" and "work" on a case-insensitive file system), and saving or
+;; deleting one would silently overwrite or delete the other.  So whenever
+;; sanitising changes a name, or the name has an upper-case letter, the
+;; stem is lower-cased, truncated if need be, and suffixed with a hash of
+;; the original name; a name that is already lower-case [a-z0-9_-] and
+;; short maps to itself ("default" -> default.json).  As a backstop the
+;; original, unsanitised name is stored in the envelope: loading or
+;; deleting a file whose stored name differs from the one asked for
+;; does nothing, and saving over such a file is refused.  The stored name
+;; is also what `gmacs-layout-list' reports.  The daemon directory is
+;; named by the same rule from `server-name'.
 ;;
 ;; Restore is explicitly best-effort.  A daemon restart kills buffers.
-;; `gmacs-layout-restore' reports every buffer the layout refers to, in
+;; `gmacs-layout-restore' reports every buffer reference in the layout, in
 ;; layout order, and an entry whose buffer no longer exists is returned with
 ;; :missing t and a human-readable :reason.  IT IS NEVER OMITTED: silent
 ;; dropping is how a layout is lost without anyone noticing (DESIGN.org
-;; section 8).  Restore does not touch Emacs windows or create buffers; the
-;; browser re-opens the surviving tabs from the report.
+;; section 8).  Only buffer-reference positions are read (see
+;; `gmacs--layout-buffer-keys'); the rest of the layout - sidebar filter
+;; text, collapsed groups, widths, mode, theme - is browser state, not
+;; buffers, and is never reported.  Restore does not touch Emacs windows or
+;; create buffers; the browser re-opens the surviving tabs from the report.
 ;;
-;; Only `gmacs-layout-save' and `gmacs-layout-file' signal, and only
-;; `gmacs-error' for invalid input, which `gmacs-protocol-handle' turns into
-;; an `error' message.  Listing, loading, deleting and restoring never
-;; signal: an unreadable or corrupt file is logged and reported, not raised.
+;; Known limitation: the API.org section 10.12 report is only `:entries',
+;; in tab order, so it cannot say which buffer was in front; the browser
+;; brings the first live entry forward.  Recording the saved `active'
+;; buffer in the report needs a contract amendment first (API.org
+;; section 1, 11.1).
+;;
+;; Only `gmacs-layout-directory', `gmacs-layout-file' and
+;; `gmacs-layout-save' signal, and only `gmacs-error': invalid input, and
+;; file-system failures (an unwritable directory, a full disk), which are
+;; re-signalled as `gmacs-error' with a readable message.
+;; `gmacs-protocol-handle' turns it into an `error' message.  Listing,
+;; loading, deleting and restoring never signal: an unreadable or corrupt
+;; file is logged and reported, not raised.
 
 ;;; Code:
 
@@ -70,34 +89,52 @@
 ;; rather than settings (API.org section 3.1 reserves `defcustom' for
 ;; gmacs-settings.el).
 
-(defconst gmacs--layout-max-bytes (* 1024 1024)
+(defconst gmacs--layout-max-bytes (* 64 1024)
   "Largest layout file, in bytes, that is written or read.
-A layout is a handful of buffer names; anything near this size is either
-a bug or hostile, and reading it would stall the single Emacs thread.")
+A layout is a list of tab names and a little browser state; 64 KiB holds
+hundreds of tabs.  The bound keeps `gmacs-layout-list', which reads every
+layout file on each `layouts' reply, quick on the single Emacs thread.")
 
 (defconst gmacs--layout-max-name-length 200
   "Longest layout name, in characters, that `gmacs-layout-save' accepts.")
 
 (defconst gmacs--layout-max-file-stem 64
   "Longest sanitised file-name stem, in characters.
-Longer stems are truncated and suffixed with a hash of the original name
-so that the file name stays deterministic and below file-system limits.")
+A stem that needs a hash suffix is truncated so that, with the suffix,
+it stays within this length and below file-system limits.")
 
-(defconst gmacs--layout-max-files 1000
-  "Most layout files `gmacs-layout-list' reads for one daemon.
-Bounds the work a single `list-layouts' message can cause.")
+(defconst gmacs--layout-max-files 256
+  "Most layouts one daemon may hold.
+`gmacs-layout-save' refuses a new name beyond it, so no saved layout is
+ever hidden from `gmacs-layout-list', which reads at most this many
+files.  Together with `gmacs--layout-max-bytes' it bounds the work a
+single `list-layouts' message can cause.")
 
 (defconst gmacs--layout-max-depth 4
-  "How deeply `gmacs-layout-restore' looks for buffer names in a layout.")
+  "How deeply nested arrays of buffer references are followed.")
 
-(defconst gmacs--layout-buffer-keys '(:tabs :active :primary :buffers :splits :sidebar)
-  "Layout keys whose values name buffers, in report order.
+(defconst gmacs--layout-buffer-keys
+  '((:tabs . refs) (:active . ref) (:primary . ref)
+    (:buffers . refs) (:splits . refs) (:sidebar . sidebar))
+  "Layout keys holding buffer references, in report order, with their shape.
 The browser's layout (assets/gmacs.js `currentLayout') carries `tabs', an
 array of buffer names, and `active', the name in front.  The remaining
 keys cover the other parts of the DESIGN.org D5 arrangement - primary
-view, splits and sidebar - should the browser start saving them.  A
-value may be a buffer name, an array of values, or an object carrying a
-`buffer' or `name' field.")
+view, splits and sidebar - should the browser start saving them.
+
+A buffer reference is a buffer name, or an object carrying a `buffer' or
+`name' string.  The shapes are:
+
+  ref      a single reference.
+  refs     a reference, or an array of references; arrays may nest
+           (splits), up to `gmacs--layout-max-depth' levels.
+  sidebar  an array of references, or an object whose `buffers' field
+           is one.  Any other sidebar content (filter text, collapsed
+           groups, widths) is browser state and is not read.
+
+A value at a reference position that is not a usable reference is
+reported as missing, never skipped.  Nothing outside these positions is
+ever treated as a buffer.")
 
 (defconst gmacs--layout-file-regexp "\\`[A-Za-z0-9_-]+\\.json\\'"
   "Regexp matching the non-directory part of a layout file name.")
@@ -116,29 +153,44 @@ value may be a buffer name, an array of values, or an object carrying a
   (substring (secure-hash 'sha1 (encode-coding-string string 'utf-8 t)) 0 16))
 
 (defun gmacs--layout-sanitize (string)
-  "Return STRING with every character outside [A-Za-z0-9_-] replaced by \"_\".
-A result longer than `gmacs--layout-max-file-stem' is truncated and
-suffixed with a hash of STRING.  Returns nil when STRING is not a string
-or is empty."
+  "Return the file-name stem for STRING, or nil when it is not usable.
+A STRING that is non-empty, at most `gmacs--layout-max-file-stem'
+characters and made only of [a-z0-9_-] is its own stem.  Any other
+STRING - one with a character outside [A-Za-z0-9_-], an upper-case
+letter, or too many characters - is lower-cased, has every character
+outside [a-z0-9_-] replaced by \"_\", is truncated, and is suffixed with
+\"-\" and a hash of STRING itself.  So two different names never share a
+stem, even on a case-insensitive file system, and the stem is always
+deterministic, short and confined to [a-z0-9_-].  Returns nil when
+STRING is not a string or is empty."
   (when (and (stringp string) (not (string-empty-p string)))
-    (let ((clean (replace-regexp-in-string
-                  "[^A-Za-z0-9_-]" "_" (substring-no-properties string) t t)))
-      (if (<= (length clean) gmacs--layout-max-file-stem)
-          clean
-        (concat (substring clean 0 (- gmacs--layout-max-file-stem 17))
-                "-" (gmacs--layout-hash string))))))
+    (let ((string (substring-no-properties string))
+          (case-fold-search nil))
+      (if (and (<= (length string) gmacs--layout-max-file-stem)
+               (string-match-p "\\`[a-z0-9_-]+\\'" string))
+          string
+        (let* ((clean (replace-regexp-in-string
+                       "[^a-z0-9_-]" "_" (downcase string) t t))
+               (keep (- gmacs--layout-max-file-stem 17)))
+          (concat (substring clean 0 (min (length clean) keep))
+                  "-" (gmacs--layout-hash string)))))))
 
 (defun gmacs--layout-daemon-key ()
   "Return the directory name scoping layouts to this daemon.
-It is `server-name' sanitised to [A-Za-z0-9_-]; when sanitising changed
-anything a hash of the real name is appended, so two daemons whose names
-differ only in punctuation never share a directory."
-  (let* ((daemon (gmacs--layout-daemon-name))
-         (clean (gmacs--layout-sanitize daemon)))
-    (if (equal clean daemon)
-        clean
-      (concat (substring clean 0 (min (length clean) 40))
-              "-" (gmacs--layout-hash daemon)))))
+It is `server-name' turned into a stem by `gmacs--layout-sanitize', so
+two daemons whose names differ only in punctuation or case never share
+a directory."
+  (gmacs--layout-sanitize (gmacs--layout-daemon-name)))
+
+(defmacro gmacs--layout-with-file-errors (what &rest body)
+  "Run BODY, re-signalling a `file-error' as `gmacs-error'.
+WHAT completes the sentence \"Could not ...\" in the message, for
+example \"write the layout file\"."
+  (declare (indent 1) (debug t))
+  `(condition-case err
+       (progn ,@body)
+     (file-error
+      (gmacs-error "Could not %s: %s" ,what (error-message-string err)))))
 
 (defun gmacs--layout-ensure-directory (dir)
   "Create DIR, with parents, using mode #o700, and tighten it if looser.
@@ -216,13 +268,38 @@ already scopes it."
     (or (not (stringp daemon))
         (equal daemon (gmacs--layout-daemon-name)))))
 
+(defun gmacs--layout-stored-name (envelope path)
+  "Return the layout name ENVELOPE, read from PATH, is addressed by.
+That is the name stored in ENVELOPE when it maps to PATH's file name.
+Otherwise - no stored name, a blank one, or one that maps to another
+file, as with a hand-copied file - it is PATH's file-name stem, which
+`gmacs--layout-sanitize' maps back to PATH, so the layout stays
+loadable and deletable under the name it is listed as."
+  (let ((stored (plist-get envelope :name))
+        (base (file-name-base path)))
+    (if (and (stringp stored)
+             (not (string-blank-p stored))
+             (equal (gmacs--layout-sanitize stored) base))
+        stored
+      base)))
+
+(defun gmacs--layout-envelope-for-p (envelope path name)
+  "Return non-nil when ENVELOPE, read from PATH, is this daemon's layout NAME.
+This is the backstop against two names ever sharing a file: a file
+holding a layout addressed by another name (see
+`gmacs--layout-stored-name') is never loaded, deleted or overwritten
+under NAME."
+  (and (gmacs--layout-envelope-ours-p envelope)
+       (equal (gmacs--layout-stored-name envelope path) name)))
+
 (defun gmacs--layout-write (path content)
   "Write the string CONTENT to PATH atomically with mode #o600.
 CONTENT is written to a temporary file in the same directory, which is
 then renamed over PATH, so readers never see a partial file."
-  (let ((temp (make-temp-file
-               (expand-file-name ".gmacs-layout-" (file-name-directory path))
-               nil ".tmp"))
+  (let ((temp (with-file-modes #o600
+                (make-temp-file
+                 (expand-file-name ".gmacs-layout-" (file-name-directory path))
+                 nil ".tmp")))
         (done nil))
     (unwind-protect
         (progn
@@ -263,25 +340,45 @@ VALUE is a string, or an object carrying a `buffer' or `name' string."
     (substring-no-properties
      (if (> (length text) 80) (concat (substring text 0 77) "...") text))))
 
-(defun gmacs--layout-collect (value depth push)
-  "Call PUSH on every buffer reference in VALUE, in order.
-PUSH receives either (:name STRING) or (:invalid VALUE).  DEPTH bounds
-the recursion into arrays and lists."
+(defun gmacs--layout-collect-ref (value push)
+  "Call PUSH on the single buffer reference VALUE.
+PUSH receives (:name STRING) for a buffer name, or (:invalid VALUE) for
+anything else that is present, so an unusable reference is reported
+rather than dropped.  An absent VALUE (nil, :null, :false) is skipped."
   (cond
    ((gmacs--layout-absent-p value))
    ((gmacs--layout-buffer-name value)
     (funcall push (list :name (gmacs--layout-buffer-name value))))
-   ((and (> depth 0) (vectorp value))
-    (mapc (lambda (item) (gmacs--layout-collect item (1- depth) push)) value))
-   ((and (> depth 0) (consp value) (proper-list-p value)
-         (not (keywordp (car value))))
-    (mapc (lambda (item) (gmacs--layout-collect item (1- depth) push)) value))
-   ((and (> depth 0) (gmacs--layout-keyword-plist-p value))
-    ;; A nested object without its own buffer field, e.g. a split
-    ;; {"left": "a", "right": "b"}.  Report every value it holds.
-    (cl-loop for (_key item) on value by #'cddr
-             do (gmacs--layout-collect item (1- depth) push)))
    (t (funcall push (list :invalid value)))))
+
+(defun gmacs--layout-collect-refs (value depth push)
+  "Call PUSH on every buffer reference in VALUE, in order.
+VALUE is a reference or an array of them; arrays nest up to DEPTH
+levels.  See `gmacs--layout-collect-ref' for what PUSH receives."
+  (cond
+   ((gmacs--layout-absent-p value))
+   ((or (vectorp value)
+        (and (consp value) (proper-list-p value)
+             (not (keywordp (car value)))))
+    (if (> depth 0)
+        (mapc (lambda (item) (gmacs--layout-collect-refs item (1- depth) push))
+              value)
+      (funcall push (list :invalid value))))
+   (t (gmacs--layout-collect-ref value push))))
+
+(defun gmacs--layout-collect (shape value push)
+  "Call PUSH on every buffer reference in VALUE, read as SHAPE.
+SHAPE is one of the shapes of `gmacs--layout-buffer-keys'."
+  (pcase shape
+    ('ref (gmacs--layout-collect-ref value push))
+    ('refs (gmacs--layout-collect-refs value gmacs--layout-max-depth push))
+    ('sidebar
+     (cond
+      ((vectorp value)
+       (gmacs--layout-collect-refs value gmacs--layout-max-depth push))
+      ((gmacs--layout-keyword-plist-p value)
+       (gmacs--layout-collect-refs (plist-get value :buffers)
+                                   gmacs--layout-max-depth push))))))
 
 (defun gmacs--layout-entry (reference)
   "Return the restore entry for REFERENCE, as built by `gmacs--layout-collect'."
@@ -313,35 +410,60 @@ the recursion into arrays and lists."
 The directory is (expand-file-name \"gmacs/layouts/\"
 `user-emacs-directory'), created with mode #o700 and tightened to #o700
 if it exists with looser permissions.  Layouts for each daemon live in a
-subdirectory of it named after that daemon's `server-name'."
-  (gmacs--layout-ensure-directory
-   (expand-file-name "gmacs/layouts/" user-emacs-directory)))
+subdirectory of it named after that daemon's `server-name'.  Signals
+`gmacs-error' when the directory cannot be created."
+  (gmacs--layout-with-file-errors "create the layouts directory"
+    (gmacs--layout-ensure-directory
+     (expand-file-name "gmacs/layouts/" user-emacs-directory))))
 
 (defun gmacs-layout-file (name)
   "Return the absolute path of the layout file for NAME.
-NAME is sanitised to [A-Za-z0-9_-], so the file always lies inside this
-daemon's layout directory under `gmacs-layout-directory', whatever NAME
-contains.  Signals `gmacs-error' when NAME is not a non-blank string."
-  (or (gmacs--layout-path name)
+The file is <`gmacs-layout-directory'>/<server-name stem>/<NAME stem>.json.
+NAME is sanitised to [A-Za-z0-9_-] (see `gmacs--layout-sanitize'), so
+the file always lies inside this daemon's layout directory, whatever
+NAME contains, and two different names never share a file.  Signals
+`gmacs-error' when NAME is not a non-blank string or the directory
+cannot be created."
+  (or (gmacs--layout-with-file-errors "create the layouts directory"
+        (gmacs--layout-path name))
       (gmacs-error "A layout name must be a non-blank string, not %s"
                    (gmacs--layout-describe name))))
+
+(defun gmacs--layout-files (dir)
+  "Return the absolute paths of the layout files in DIR, sorted.
+Only files a layout name can address are included, that is files whose
+stem `gmacs--layout-sanitize' maps to itself; anything else in DIR was
+not written by this file and is ignored."
+  (sort (seq-filter
+         (lambda (path)
+           (let ((base (file-name-base path)))
+             (and (equal (gmacs--layout-sanitize base) base)
+                  (file-regular-p path))))
+         (directory-files dir t gmacs--layout-file-regexp t))
+        #'string<))
 
 (defun gmacs-layout-save (name layout)
   "Save LAYOUT under NAME for this daemon and return the file's path.
 LAYOUT is an opaque, non-empty keyword plist, as the browser sent it; it
 is stored unchanged together with NAME, this daemon's `server-name' and
 the time.  Saving under an existing name replaces that layout.  The
-file is written atomically with mode #o600.  Signals `gmacs-error' when
-NAME is blank or longer than `gmacs--layout-max-name-length' characters,
-when LAYOUT is not a keyword plist that encodes as JSON, or when the
-encoded layout exceeds `gmacs--layout-max-bytes'."
+file is written atomically with mode #o600.
+
+Signals `gmacs-error' when NAME is blank or longer than
+`gmacs--layout-max-name-length' characters; when LAYOUT is empty, is not
+a keyword plist or does not encode as JSON; when the encoded layout
+exceeds `gmacs--layout-max-bytes'; when NAME is new and this daemon
+already holds `gmacs--layout-max-files' layouts; when the file belongs
+to a different name; or when the file cannot be written."
   (unless (and (stringp name) (not (string-blank-p name)))
     (gmacs-error "A layout needs a name"))
   (when (> (length name) gmacs--layout-max-name-length)
     (gmacs-error "A layout name may be at most %d characters long"
                  gmacs--layout-max-name-length))
-  (unless (gmacs--layout-keyword-plist-p layout)
-    (gmacs-error "The layout to save must be a JSON object"))
+  (cond
+   ((null layout) (gmacs-error "A layout cannot be empty"))
+   ((not (gmacs--layout-keyword-plist-p layout))
+    (gmacs-error "The layout to save must be a JSON object")))
   (let* ((name (substring-no-properties name))
          (envelope (list :schemaVersion 1
                          :name name
@@ -356,7 +478,19 @@ encoded layout exceeds `gmacs--layout-max-bytes'."
     (when (> (string-bytes json) gmacs--layout-max-bytes)
       (gmacs-error "The layout is too large to save (%d bytes; the limit is %d)"
                    (string-bytes json) gmacs--layout-max-bytes))
-    (gmacs--layout-write path json)
+    (gmacs--layout-with-file-errors "write the layout file"
+      (if (file-exists-p path)
+          (let ((existing (gmacs--layout-read-file path)))
+            ;; A corrupt file has no envelope and may be replaced.
+            (when (and existing
+                       (not (gmacs--layout-envelope-for-p existing path name)))
+              (gmacs-error "The layout file for %s already holds another layout; choose a different name"
+                           name)))
+        (when (>= (length (gmacs--layout-files (file-name-directory path)))
+                  gmacs--layout-max-files)
+          (gmacs-error "There are already %d saved layouts; delete one before saving another"
+                       gmacs--layout-max-files)))
+      (gmacs--layout-write path json))
     (gmacs-log 'info "Saved layout %s to %s" name path)
     path))
 
@@ -365,14 +499,15 @@ encoded layout exceeds `gmacs--layout-max-bytes'."
 The value is the opaque layout exactly as `gmacs-layout-save' received
 it, decoded with `gmacs-json-decode'.  Returns nil, without signalling,
 when NAME is not a usable name, when no such layout exists, or when its
-file is unreadable, corrupt or belongs to another daemon."
+file is unreadable, corrupt, belongs to another daemon or was saved
+under another name."
   (let ((result
          (gmacs-safely "loading a layout"
            (let* ((path (gmacs--layout-path name))
                   (envelope (and path (file-exists-p path)
                                  (gmacs--layout-read-file path)))
                   (layout (and envelope
-                               (gmacs--layout-envelope-ours-p envelope)
+                               (gmacs--layout-envelope-for-p envelope path name)
                                (plist-get envelope :layout))))
              (and (gmacs--layout-keyword-plist-p layout) layout)))))
     (gmacs-result-value result)))
@@ -388,30 +523,27 @@ so that it stays visible and can be deleted.  Never signals."
          (gmacs-safely "listing layouts"
            (let* ((dir (gmacs--layout-daemon-directory))
                   (daemon (gmacs--layout-daemon-name))
-                  (files (directory-files dir t gmacs--layout-file-regexp t))
+                  (files (gmacs--layout-files dir))
                   (entries nil))
+             ;; `gmacs-layout-save' never exceeds the limit; only files
+             ;; copied in by hand can.
              (when (> (length files) gmacs--layout-max-files)
                (gmacs-log 'warn "Listing only %d of %d layout files in %s"
                           gmacs--layout-max-files (length files) dir)
-               (setq files (seq-take (sort files #'string<) gmacs--layout-max-files)))
+               (setq files (seq-take files gmacs--layout-max-files)))
              (dolist (path files)
-               (when (file-regular-p path)
-                 (let* ((envelope (gmacs--layout-read-file path 'info))
-                        (stored-name (plist-get envelope :name))
-                        (saved-at (plist-get envelope :savedAt))
-                        (mtime (file-attribute-modification-time
-                                (file-attributes path))))
-                   (when (or (null envelope)
-                             (gmacs--layout-envelope-ours-p envelope))
-                     (push (list :name (if (and (stringp stored-name)
-                                                (not (string-blank-p stored-name)))
-                                           stored-name
-                                         (file-name-base path))
-                                 :savedAt (if (natnump saved-at)
-                                              saved-at
-                                            (if mtime (floor (float-time mtime)) 0))
-                                 :daemon daemon)
-                           entries)))))
+               (let* ((envelope (gmacs--layout-read-file path 'info))
+                      (saved-at (plist-get envelope :savedAt))
+                      (mtime (file-attribute-modification-time
+                              (file-attributes path))))
+                 (when (or (null envelope)
+                           (gmacs--layout-envelope-ours-p envelope))
+                   (push (list :name (gmacs--layout-stored-name envelope path)
+                               :savedAt (if (natnump saved-at)
+                                            saved-at
+                                          (if mtime (floor (float-time mtime)) 0))
+                               :daemon daemon)
+                         entries))))
              (sort entries
                    (lambda (a b)
                      (let ((x (plist-get a :name)) (y (plist-get b :name)))
@@ -422,35 +554,45 @@ so that it stays visible and can be deleted.  Never signals."
 
 (defun gmacs-layout-delete (name)
   "Delete the layout saved under NAME for this daemon.
-Return t when a layout file was deleted, nil when there was none or NAME
-is not a usable name.  Never signals; a failed deletion is logged and
+Return t when a layout file was deleted, nil when there was none, NAME
+is not a usable name, or the file holds a layout saved under another
+name or by another daemon.  A corrupt file is deleted, so that it can be
+cleared from the list.  Never signals; a failed deletion is logged and
 returns nil."
   (let ((result
          (gmacs-safely "deleting a layout"
            (let ((path (gmacs--layout-path name)))
              (when (and path (file-exists-p path))
-               (let ((delete-by-moving-to-trash nil))
-                 (delete-file path))
-               (gmacs-log 'info "Deleted layout %s" path)
-               t)))))
+               (let ((envelope (gmacs--layout-read-file path 'info)))
+                 (when (or (null envelope)
+                           (gmacs--layout-envelope-for-p envelope path name))
+                   (let ((delete-by-moving-to-trash nil))
+                     (delete-file path))
+                   (gmacs-log 'info "Deleted layout %s" path)
+                   t)))))))
     (and (gmacs-result-value result) t)))
 
 (defun gmacs-layout-restore (layout)
   "Restore LAYOUT on a best-effort basis and report what happened.
-LAYOUT is a plist as returned by `gmacs-layout-load'.  Every buffer it
-refers to - its `tabs', its `active' buffer, and any `primary',
-`buffers', `splits' or `sidebar' entries - is checked in that order,
-each buffer once.  The value is
+LAYOUT is a plist as returned by `gmacs-layout-load'.  Every buffer
+reference it holds - its `tabs', its `active' buffer, and any `primary',
+`buffers', `splits' or sidebar `buffers' entries, as described in
+`gmacs--layout-buffer-keys' - is checked in that order, each buffer
+once.  The value is
 
   (:entries [(:buffer S :missing BOOL :reason S-or-:null) ...])
 
 An entry whose buffer no longer exists has :missing t and a
 human-readable :reason.  It is never omitted: silent dropping is how a
-layout is lost without anyone noticing (DESIGN.org section 8).  A part
-of the layout that does not name a buffer is likewise reported as
-missing rather than skipped.  Restoring creates no buffer and changes no
-Emacs window; the GUI owns its own layout (DESIGN.org D5) and re-opens
-the surviving entries itself.  Never signals."
+layout is lost without anyone noticing (DESIGN.org section 8).  A value
+at a buffer-reference position that does not name a buffer is likewise
+reported as missing rather than skipped.  Nothing else in the layout -
+sidebar filter text, collapsed groups, widths, mode or theme - is read
+as a buffer.  Entries follow tab order, so the report does not record
+which buffer was in front (see the Commentary).  Restoring creates no
+buffer and changes no Emacs window; the GUI owns its own layout
+\(DESIGN.org D5) and re-opens the surviving entries itself.  Never
+signals."
   (let ((result
          (gmacs-safely "restoring a layout"
            (let* ((layout (if (and (gmacs--layout-keyword-plist-p layout)
@@ -470,9 +612,8 @@ the surviving entries itself.  Never signals."
                               (puthash key t seen)
                               (push (gmacs--layout-entry reference) entries))))))
              (when (gmacs--layout-keyword-plist-p layout)
-               (dolist (key gmacs--layout-buffer-keys)
-                 (gmacs--layout-collect (plist-get layout key)
-                                        gmacs--layout-max-depth add)))
+               (pcase-dolist (`(,key . ,shape) gmacs--layout-buffer-keys)
+                 (gmacs--layout-collect shape (plist-get layout key) add)))
              (list :entries (vconcat (nreverse entries)))))))
     (if (gmacs-result-ok-p result)
         (gmacs-result-value result)
