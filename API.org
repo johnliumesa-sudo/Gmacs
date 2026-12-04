@@ -1,0 +1,2379 @@
+#+TITLE: Gmacs — Internal API Contract
+#+AUTHOR: John Liu
+#+DATE: 2026-12-03
+#+STARTUP: overview
+#+OPTIONS: toc:4 num:t
+
+* Status
+
+Draft 1. Companion to DESIGN.org, TESTING.org and VERIFICATION.org.
+
+DESIGN.org is authoritative on *what* Gmacs is and *why*. This document is
+authoritative on *what the symbols are called and what shape the data has*.
+Where this document appears to contradict DESIGN.org, DESIGN.org wins and this
+document is the bug.
+
+*This document exists so that parallel implementers never talk to each other.*
+Every signature below is a commitment. An implementer may add =gmacs--=
+internals freely; an implementer may *not* change a name, an argument list, a
+return shape, a JSON field, a CSS class or an element id that appears here.
+If one is wrong, it is fixed here first, in one place, and then everywhere.
+
+"The implementer may choose" does not appear in this document. Where
+DESIGN.org left something underspecified, a binding call was made and is
+flagged with *[BINDING CALL]* and its reasoning, so a later reader can see it
+was decided rather than assumed.
+
+* 1. Module map and file ownership
+
+Exactly one agent owns each file. Touching a file you do not own corrupts a
+parallel build. =API.org= is owned by the contract agent and is read-only to
+everyone else.
+
+| File                    | Owner worktree       | Owns                                                                 |
+|-------------------------+----------------------+----------------------------------------------------------------------|
+| =gmacs.el=              | =feat/server=        | Entry point, =defgroup=, autoloads, =gmacs-start/stop/open/restart=  |
+| =gmacs-core.el=         | =feat/protocol=      | View model, node constructors, ids, registry, faces, JSON, errors    |
+| =gmacs-server.el=       | =feat/server=        | HTTP listener, WS listener, token, Host/Origin, command filter       |
+| =gmacs-protocol.el=     | =feat/protocol=      | Message dispatch, patch ops, model/patch/buffers/settings/error      |
+| =gmacs-procedural.el=   | =feat/procedural=    | The seven-step cascade, imenu cache, priority-0 extractor            |
+| =gmacs-actions.el=      | =feat/actions=       | Keymap harvest, curated bars, palette, command invocation            |
+| =gmacs-settings.el=     | =feat/settings=      | All =defcustom=, =gmacs-custom-file= discipline, Beginner/Advanced   |
+| =gmacs-chat.el=         | =feat/chat=          | =agent-shell=, =eat=, =comint= extractors; turn segmentation         |
+| =gmacs-code.el=         | =feat/code=          | Code extractor, face-to-span mapping, Save                           |
+| =gmacs-vcs.el=          | =feat/vcs=           | magit extractor, diff parser, =git log= charts, table-to-chart       |
+| =gmacs-session.el=      | =feat/daemons=       | =~/.emacs.d/gmacs/sessions= registry, liveness, pruning              |
+| =gmacs-layout.el=       | =feat/layouts=       | Layout save, list, best-effort restore                               |
+| =gmacs-export.el=       | =feat/export=        | chat-to-Markdown, =org-export= bridge, reveal                        |
+| =gmacs-xwidget.el=      | =feat/xwidget=       | =gmacs-open-here= and nothing else                                   |
+| =assets/index.html=     | =feat/shell= (HTML)  | Structural DOM, element ids, bootstrap script tag                    |
+| =assets/gmacs.css=      | =feat/shell= (CSS)   | Design tokens, all styling. Adds no ids, invents no class names      |
+| =assets/gmacs.js=       | =feat/shell= (JS)    | WS client, renderers, patch application, event dispatch              |
+
+** Load order
+
+=gmacs.el= requires everything. Within the package the dependency graph is
+acyclic and strictly layered:
+
+#+begin_example
+gmacs-core
+  ├── gmacs-settings      (core only)
+  ├── gmacs-server        (core, settings, session)
+  ├── gmacs-protocol      (core, server, actions, settings, layout, export)
+  ├── gmacs-actions       (core, settings)
+  ├── gmacs-procedural    (core, actions)
+  ├── gmacs-chat          (core, actions)
+  ├── gmacs-code          (core, actions)
+  ├── gmacs-vcs           (core, actions)
+  ├── gmacs-session       (core)
+  ├── gmacs-layout        (core)
+  ├── gmacs-export        (core)
+  └── gmacs-xwidget       (server only, for the URL)
+#+end_example
+
+No module =require='s a module below it in that list. =gmacs-core.el=
+=require='s nothing from Gmacs. Extractor modules register themselves at load
+time via =gmacs-register-extractor= and are never called directly by
+=gmacs-protocol.el=.
+
+** [BINDING CALL] Optional dependencies are soft
+
+=gmacs-chat.el= and =gmacs-vcs.el= target packages (=eat=, =agent-shell=,
+=magit=) that a user installing Gmacs may not have. They must *not*
+=require= them. Each probe begins with a feature guard:
+
+#+begin_src elisp
+(and (featurep 'agent-shell) (derived-mode-p 'agent-shell-mode) 0.95)
+#+end_src
+
+and each extractor accesses foreign symbols through =bound-and-true-p= or
+=fboundp=. Loading Gmacs on a machine without magit must byte-compile with no
+errors and run the full suite green, with those extractors simply never
+claiming. DESIGN.org does not say this; a publishable package (DESIGN.org §1)
+requires it.
+
+* 2. Package headers
+
+Every file begins exactly like this, with its own name and summary:
+
+#+begin_src elisp
+;;; gmacs-core.el --- View model and extractor registry for Gmacs  -*- lexical-binding: t; -*-
+#+end_src
+
+=gmacs.el= alone carries the full package header:
+
+#+begin_src elisp
+;;; gmacs.el --- A friendly graphical interface for a running Emacs daemon  -*- lexical-binding: t; -*-
+
+;; Copyright (C) 2026 John Liu
+
+;; Author: John Liu <John.Liu@mesaaz.gov>
+;; Maintainer: John Liu <John.Liu@mesaaz.gov>
+;; URL: https://github.com/johnliumesa-sudo/Gmacs
+;; Version: 0.1.0
+;; Package-Requires: ((emacs "29.1") (websocket "1.12"))
+;; Keywords: convenience, tools, hypermedia
+#+end_src
+
+** Package-Requires — the exact list
+
+#+begin_src elisp
+((emacs "29.1") (websocket "1.12"))
+#+end_src
+
+- =emacs "29.1"= is the floor because =json-serialize= / =json-parse-string=
+  must be native and present. Development and the only tested target is 31.1
+  (TESTING.org §6), and =README.org= must say so honestly.
+- =websocket "1.12"= is the version actually installed on the target machine
+  (=websocket-version= is ="1.12"=, MELPA build =20260301.157=).
+- =cl-lib=, =subr-x=, =seq=, =json=, =url-util= are built in and are *not*
+  listed. They are =require='d normally.
+- *=simple-httpd= must never appear in =Package-Requires=.* No Gmacs file may
+  =require 'simple-httpd=, reference =httpd-host=, =httpd-port=,
+  =httpd-start=, =httpd-stop= or =httpd-running-p=, or define a
+  =defservlet=. =gmacs-test-listener-binds-loopback-only= greps the package
+  sources for these names and fails the build on a hit. DESIGN.org §9 is the
+  reason: the user's =init.el= sets =httpd-host= to ="0.0.0.0"= globally, so
+  a =simple-httpd=-based Gmacs would silently bind to Tailscale.
+
+* 3. Shared conventions
+
+** 3.1 Naming
+
+- Public: =gmacs-= prefix, docstring mandatory, listed in this document.
+- Internal: =gmacs--= prefix, may change freely, never referenced across
+  module boundaries.
+- Predicates end in =-p=. Hooks end in =-hook= or =-functions=.
+- Customization variables are =defcustom= in =gmacs-settings.el= *only*.
+  No other module defines a =defcustom=. Other modules read them.
+
+** 3.2 Data representation: plists, keyword keys
+
+*[BINDING CALL] Every structured value in Gmacs is a plist with keyword keys.*
+Not alists, not =cl-defstruct=, not hash tables.
+
+DESIGN.org §4 gives JSON but does not name an elisp representation. Plists
+with keyword keys are mandated because =json-serialize= consumes them
+directly with no conversion layer, which removes an entire class of
+"the serialiser and the constructor disagree" bug across five parallel
+agents. The cost — O(n) field access — is irrelevant at these sizes.
+
+Rules:
+
+1. Keys are keywords in =camelCase= where the JSON field is camelCase:
+   =:schemaVersion=, =:sourceTableId=, =:bufferEnd=, =:majorMode=,
+   =:readOnly=. The keyword name *is* the JSON name. No translation table
+   exists, and none may be written.
+2. Arrays are elisp *vectors*, never lists. =:children=, =:spans=, =:turns=,
+   =:rows=, =:columns=, =:files=, =:series=, =:actions=, =:args= are all
+   vectors. A list in an array position serialises to a JSON object and is a
+   bug.
+3. Order within a plist is the order in this document, for diff legibility.
+
+** 3.3 JSON encoding — the nil trap
+
+*[BINDING CALL]* =json-serialize= renders elisp =nil= as ={}=, because =nil=
+is the empty plist. Verified on Emacs 31.1:
+
+#+begin_src elisp
+(json-serialize '(:a nil))     ;; => "{\"a\":{}}"   <-- WRONG, silently
+(json-serialize '(:a :null))   ;; => "{\"a\":null}"
+(json-serialize '(:a :false))  ;; => "{\"a\":false}"
+(json-serialize '(:a t))       ;; => "{\"a\":true}"
+(json-serialize '(:a []))      ;; => "{\"a\":[]}"
+#+end_src
+
+Therefore, in any value position in a view model or protocol message:
+
+| Intent       | Write        | Never write |
+|--------------+--------------+-------------|
+| JSON =null=  | =:null=      | =nil=       |
+| JSON =false= | =:false=     | =nil=       |
+| JSON =true=  | =t=          | ='true=     |
+| empty array  | =(vector)=   | =nil=       |
+| empty object | =(list)=     | — (only here is a bare empty list correct) |
+
+Every module encodes through these two functions and *never* calls
+=json-serialize= or =json-parse-string= directly:
+
+#+begin_src elisp
+(gmacs-json-encode VALUE)   ;; => string.  Binds :null-object :null, :false-object :false
+(gmacs-json-decode STRING)  ;; => plist.   :object-type 'plist :array-type 'array
+                            ;;             :null-object :null  :false-object :false
+#+end_src
+
+=gmacs-json-decode= therefore yields exactly the same conventions on the way
+in: a decoded JSON =null= is =:null=, a decoded =false= is =:false=, a
+decoded array is a vector, a decoded object is a keyword plist. Verified:
+
+#+begin_src elisp
+(gmacs-json-decode "{\"type\":\"invoke\",\"args\":[1,null,false]}")
+;; => (:type "invoke" :args [1 :null :false])
+#+end_src
+
+** 3.4 Positions
+
+=pos= is a 1-based Emacs buffer position (=point= semantics), an integer. It
+is never a marker, never a character offset from the region start, never
+=:null= on a node that has one. =document= is the only node type whose =pos=
+may be the region start rather than a meaningful origin.
+
+** 3.5 Strings crossing the wire
+
+All text in a view model is a *plain, unpropertized* string. Text properties
+do not survive =json-serialize= and must be stripped by the extractor, not
+discovered later. Use =substring-no-properties=. Faces travel as the =face=
+field of a span, not as properties.
+
+* 4. The view model in elisp
+
+** 4.1 The model envelope
+
+=gmacs-extract= returns a *model*: the plist that serialises to the JSON in
+DESIGN.org §4.
+
+#+begin_src elisp
+(:schemaVersion 1
+ :session (:daemon "0" :generatedAt 1764800000)
+ :buffer  (:name       "1:Claude Agent @ .claude"
+           :file       :null
+           :majorMode  "agent-shell-mode"
+           :modified   :false
+           :readOnly   :false
+           :point      1234
+           :category   "chat"
+           :extractor  "gmacs-extractor-agent-shell"
+           :confidence 0.95)
+ :region  (:start 1 :end 4096 :bufferEnd 90210)
+ :view    (:type "document" :id "r" :pos 1 :children [...])
+ :actions [...])
+#+end_src
+
+- =:daemon= is =server-name=, a string, default ="0"=.
+- =:generatedAt= is =(floor (float-time))=, seconds, integer.
+- =:file= is the absolute =buffer-file-name= or =:null=.
+- =:confidence= is a float in =[0.0, 1.0]=.
+- =:extractor= is the registered extractor name as a *string*.
+
+** 4.2 Node types — the complete table
+
+Every node, without exception, carries =:type= (string), =:id= (string) and
+=:pos= (integer). Spans too — DESIGN.org §4 invariant 2 says *every node*, and
+a span is a node.
+
+| =:type=       | Required fields beyond =:type :id :pos=                                        |
+|---------------+---------------------------------------------------------------------------------|
+| ="document"=  | =:children= vector of nodes                                                      |
+| ="section"=   | =:level= int ≥1, =:title= string, =:collapsed= =t=/=:false=, =:children= vector  |
+| ="paragraph"= | =:spans= vector of spans                                                         |
+| ="line"=      | =:spans= vector of spans                                                         |
+| ="code"=      | =:language= string or =:null=, =:spans= vector of spans                          |
+| ="table"=     | =:columns= vector of columns, =:rows= vector of rows, =:sortable= =t=/=:false=   |
+| ="chat"=      | =:turns= vector of turns                                                         |
+| ="diff"=      | =:files= vector of diff-files                                                    |
+| ="chart"=     | =:kind= ="bar"=/="line"=, =:series= vector of series, =:sourceTableId= string or =:null= |
+| ="button"=    | =:label= string, =:command= string, =:args= vector, =:binding= string or =:null=, =:doc= string or =:null= |
+| ="html"=      | =:html= string                                                                   |
+| ="span"=      | =:text= string, =:face= string or =:null=, =:link= string or =:null=             |
+
+Sub-structures, which are also nodes and also carry =:id= and =:pos=:
+
+| Structure   | Fields                                                                                          |
+|-------------+-------------------------------------------------------------------------------------------------|
+| column      | =:key= string, =:label= string, =:type= ="text"=/="number"=/="date"=  (no =:id=/=:pos=; see note) |
+| row         | =:id= string, =:pos= int, =:cells= vector of strings, =:values= vector of numbers-or-=:null=      |
+| turn        | =:id=, =:pos=, =:role= ="user"=/="assistant"=/="system"=/="tool"=, =:author= string or =:null=, =:time= int or =:null=, =:children= vector |
+| diff-file   | =:id=, =:pos=, =:path= string, =:oldPath= string or =:null=, =:status= ="added"=/="removed"=/="modified"=/="renamed"=, =:hunks= vector |
+| diff-hunk   | =:id=, =:pos=, =:header= string, =:oldStart= int, =:oldCount= int, =:newStart= int, =:newCount= int, =:lines= vector |
+| diff-line   | =:id=, =:pos=, =:kind= ="added"=/="removed"=/="context"=, =:oldLine= int or =:null=, =:newLine= int or =:null=, =:text= string |
+| series      | =:id=, =:label= string, =:points= vector of ~(:x VALUE :y NUMBER :label STRING)~                 |
+| action      | =:id= string, =:label= string, =:binding= string or =:null=, =:doc= string or =:null=, =:primary= =t=/=:false=, =:destructive= =t=/=:false= |
+
+*Note on columns.* A column is metadata, not content; it is the only
+structure without =:id= and =:pos=, because it does not originate at a buffer
+position and is never individually patched. A table is patched as a unit or by
+row.
+
+*Note on rows.* =:cells= is the display text, always strings. =:values= is
+the parallel numeric projection used by charts: index =i= of =:values=
+corresponds to index =i= of =:cells=, and is a number when that column's
+=:type= is ="number"= or ="date"= (dates as Unix seconds), =:null= otherwise.
+=:values= has the same length as =:cells=. This is what makes DESIGN.org §12's
+generic chart toggle possible without reparsing display text in the browser.
+
+** 4.3 Constructors
+
+All live in =gmacs-core.el=. All are =cl-defun= with keyword arguments, so
+argument order never matters and a missing field is a compile-time-visible
+omission rather than a positional mistake. All return a plist in the field
+order of §4.2. =:id= and =:pos= are required on every one of them.
+
+#+begin_src elisp
+(gmacs-node-document &key id pos children)
+(gmacs-node-section  &key id pos level title collapsed children)
+(gmacs-node-paragraph &key id pos spans)
+(gmacs-node-line     &key id pos spans)
+(gmacs-node-code     &key id pos language spans)
+(gmacs-node-table    &key id pos columns rows sortable)
+(gmacs-node-chat     &key id pos turns)
+(gmacs-node-diff     &key id pos files)
+(gmacs-node-chart    &key id pos kind series source-table-id)
+(gmacs-node-button   &key id pos label command args binding doc)
+(gmacs-node-html     &key id pos html)
+(gmacs-span          &key id pos text face link)
+
+(gmacs-column        &key key label type)
+(gmacs-row           &key id pos cells values)
+(gmacs-turn          &key id pos role author time children)
+(gmacs-diff-file     &key id pos path old-path status hunks)
+(gmacs-diff-hunk     &key id pos header old-start old-count new-start new-count lines)
+(gmacs-diff-line     &key id pos kind old-line new-line text)
+(gmacs-series        &key id label points)
+(gmacs-point         &key x y label)
+(gmacs-action        &key id label binding doc primary destructive)
+#+end_src
+
+Defaults applied by the constructors, so callers may omit them:
+
+- =children=, =spans=, =turns=, =rows=, =columns=, =files=, =hunks=,
+  =lines=, =series=, =points=, =args=, =cells=, =values= default to
+  =(vector)=.
+- =collapsed=, =sortable=, =primary=, =destructive= default to =:false=.
+  Passing elisp =nil= is coerced to =:false=; passing non-nil non-=:false= is
+  coerced to =t=. This is the one place where =nil= is tolerated, precisely so
+  the §3.3 trap cannot reach the wire.
+- =face=, =link=, =language=, =author=, =time=, =binding=, =doc=,
+  =old-path=, =old-line=, =new-line=, =source-table-id= default to =:null=,
+  and an explicit =nil= is coerced to =:null=.
+- =level= defaults to 1. =kind= on a chart defaults to ="bar"=.
+- =text=, =title=, =label=, =path=, =header=, =html=, =command= have no
+  default; omitting them signals =gmacs-error=.
+
+Every constructor runs =substring-no-properties= over every string argument.
+Extractors therefore cannot leak text properties by forgetting, which §3.5
+otherwise relies on discipline for.
+
+** 4.4 Accessors
+
+#+begin_src elisp
+(gmacs-node-type NODE)      ;; => string
+(gmacs-node-id NODE)        ;; => string
+(gmacs-node-pos NODE)       ;; => integer
+(gmacs-node-get NODE PROP)  ;; => value; PROP is a keyword
+(gmacs-node-put NODE PROP VALUE) ;; => NODE, destructively updated
+
+(gmacs-node-children NODE)
+;; => vector of the node's child nodes, whatever the type calls them:
+;;    document/section -> :children, paragraph/line/code -> :spans,
+;;    chat -> :turns, table -> :rows, diff -> :files, chart -> :series,
+;;    turn -> :children, diff-file -> :hunks, diff-hunk -> :lines,
+;;    span/button/html -> (vector).
+;; This is the one function that knows the container-field-per-type mapping.
+;; Nothing else may hardcode it.
+
+(gmacs-node-set-children NODE VECTOR) ;; => NODE, writes to the right field
+
+(gmacs-node-walk NODE FN)
+;; Depth-first pre-order. Calls (FN NODE DEPTH) on NODE and every descendant
+;; reachable through `gmacs-node-children'. Returns nil. Used by the id
+;; deduper, the content-loss invariant and the inspector.
+
+(gmacs-node-find NODE ID)   ;; => the node whose :id is ID, or nil
+(gmacs-node-parent NODE ID) ;; => the parent node of the node whose :id is ID, or nil
+#+end_src
+
+** 4.5 Ids — the stability rule
+
+DESIGN.org §4 invariant 2 requires ids stable across re-renders for the same
+logical element. *[BINDING CALL]* DESIGN.org does not say how, so:
+
+*An id is a path, not a counter.* A counter is unstable by construction: one
+inserted line above renumbers everything below it, which is exactly the
+re-render case the invariant exists to survive.
+
+#+begin_src elisp
+(gmacs-make-id PARENT-ID KEY)
+;; => string.
+;; PARENT-ID is the parent node's :id, or nil for the root.
+;; KEY is a short string identifying this node among its siblings.
+;;
+;; With PARENT-ID nil, returns (gmacs--id-sanitize KEY).
+;; Otherwise returns (concat PARENT-ID "/" (gmacs--id-sanitize KEY)).
+;;
+;; If the result exceeds `gmacs-id-max-length' (96), it is replaced by
+;;   (concat "h" (substring (secure-hash 'sha1 RESULT) 0 16))
+;; which is deterministic, so the id is still stable.
+
+(gmacs-pos-key POS)   ;; => (format "p%d" POS)
+(gmacs-id-sanitize S) ;; => S downcased, every char outside [a-z0-9_-] replaced
+                      ;;    by "_", runs of "_" collapsed, truncated to 24 chars,
+                      ;;    "x" if the result is empty.
+#+end_src
+
+*The root document node's id is always the literal string ="r"=.*
+
+*Mandated key recipe, by node type.* An extractor does not invent keys.
+
+| Node          | =KEY=                                                                        |
+|---------------+-------------------------------------------------------------------------------|
+| document      | ="r"= with =PARENT-ID= nil                                                    |
+| section       | the title; =(gmacs-pos-key POS)= if the title is empty                        |
+| paragraph     | =(gmacs-pos-key POS)=                                                         |
+| line          | =(gmacs-pos-key POS)=                                                         |
+| code          | =(gmacs-pos-key POS)=                                                         |
+| table         | ="tbl"=                                                                       |
+| row           | the first column of =:type "text"='s cell value; =(format "r%d" INDEX)= if none |
+| chat          | ="chat"=                                                                      |
+| turn          | the source package's own turn identifier if one exists, else =(gmacs-pos-key POS)= |
+| diff          | ="diff"=                                                                      |
+| diff-file     | the =:path=                                                                   |
+| diff-hunk     | =(format "h%d-%d" OLD-START NEW-START)=                                       |
+| diff-line     | =(gmacs-pos-key POS)=                                                         |
+| chart         | =(format "chart-%s" KIND)=                                                    |
+| series        | the series =:label=                                                           |
+| button        | the =:command= name                                                           |
+| html          | =(gmacs-pos-key POS)=                                                         |
+| span          | =(format "s%d" POS)=                                                          |
+
+Because =pos= is unique within a buffer, every =p*=/=s*= key is unique among
+siblings by construction. Only title-, path- and label-derived keys can
+collide.
+
+*Collision is resolved in exactly one place.*
+
+#+begin_src elisp
+(gmacs-dedupe-ids ROOT)
+;; => ROOT, destructively modified.
+;; Walks ROOT in document order. The first node to claim an id keeps it.
+;; The Nth subsequent claimant (N >= 2) gets (format "%s~%d" ID N).
+;; Deterministic: the same tree always dedupes identically.
+#+end_src
+
+=gmacs-extract= calls =gmacs-dedupe-ids= on every model before returning.
+*No extractor calls it; no extractor works around it.*
+
+** 4.6 Serialisation — exactly one function
+
+#+begin_src elisp
+(gmacs-model-to-json MODEL)
+;; => a JSON string. The single serialisation point for a model.
+;; Implemented as (gmacs-json-encode MODEL). It exists as a named function
+;; so that a future schemaVersion 2 has one place to branch.
+#+end_src
+
+Nothing else in the package serialises a model. Protocol messages serialise
+through =gmacs-server-send=, which also uses =gmacs-json-encode=.
+
+** 4.7 Model accessors
+
+Used by the protocol layer, the inspector and the test suite. TESTING.org §1
+calls =gmacs-model-category= and =gmacs-model-section-titles= by name, so both
+are public API and live in =gmacs-core.el=, not in the test helper.
+
+#+begin_src elisp
+(gmacs-make-model &key buffer category extractor confidence region view actions)
+;; => the envelope plist of §4.1. Fills :schemaVersion, :session and the
+;; :buffer sub-plist from BUFFER itself.
+
+(gmacs-model-category MODEL)       ;; => string, e.g. "outline"
+(gmacs-model-extractor MODEL)      ;; => string
+(gmacs-model-confidence MODEL)     ;; => float
+(gmacs-model-buffer-name MODEL)    ;; => string
+(gmacs-model-view MODEL)           ;; => the root document node
+(gmacs-model-actions MODEL)        ;; => vector of actions
+(gmacs-model-region MODEL)         ;; => (:start N :end N :bufferEnd N)
+(gmacs-model-section-titles MODEL) ;; => list of strings, the :title of every
+                                   ;;    "section" node in document order
+(gmacs-model-text MODEL)           ;; => see below
+#+end_src
+
+** 4.8 Content-loss accounting (invariant I2)
+
+#+begin_src elisp
+(gmacs-node-text NODE)
+;; => string. The concatenation, in document order, of:
+;;      span      -> its :text
+;;      diff-line -> its :text
+;;      row       -> its :cells joined by "\t"
+;;      section   -> its :title, then the text of its children
+;;      html      -> "" (the escape hatch opts out; see below)
+;;      chart     -> "" (derived, not source text)
+;;      button    -> "" (synthetic, not source text)
+;;    and, for every other type, the concatenation of
+;;    (gmacs-node-text CHILD) over `gmacs-node-children'.
+;; Separated by "\n" between siblings of document, section, chat, turn,
+;; diff, diff-file and diff-hunk; by "" between spans.
+
+(gmacs-model-text MODEL) ;; => (gmacs-node-text (gmacs-model-view MODEL))
+
+(gmacs-text-normalize STRING)
+;; => STRING with CRLF -> LF, runs of whitespace collapsed to one space,
+;;    leading and trailing whitespace of the whole string removed.
+;;    This is the "modulo whitespace" of DESIGN.org §4 invariant 3, defined
+;;    once so the invariant test and the extractors cannot disagree.
+#+end_src
+
+*[BINDING CALL] =html= and =chart= nodes are exempt from I2 accounting, and
+an extractor that emits one must account for the source text another way.*
+DESIGN.org §4 says concatenating all text reproduces the region, and also
+offers =html= as an escape hatch whose content is markup, not text. Those two
+cannot both hold. The resolution: =gmacs-node-text= returns ="" for =html=,
+and =gmacs-extract= records the character ranges covered by =html= nodes in
+
+#+begin_src elisp
+(gmacs-model-opaque-ranges MODEL) ;; => vector of (:start N :end N)
+#+end_src
+
+which =gmacs-test-no-content-loss= subtracts from the region before
+comparing. An extractor emitting an =html= node *must* register its range via
+
+#+begin_src elisp
+(gmacs-record-opaque-range START END)
+#+end_src
+
+during extraction. Failing to do so makes I2 red, which is the correct
+outcome: an unaccounted-for =html= node is indistinguishable from lost text.
+
+* 5. The extractor registry
+
+** 5.1 Registration
+
+#+begin_src elisp
+(gmacs-register-extractor NAME &key probe extract priority category label)
+;; NAME      symbol, e.g. 'gmacs-extractor-agent-shell. Required.
+;; :probe    function of one argument (BUFFER). Required. See §5.2.
+;; :extract  function of two arguments (BUFFER REGION). Required. See §5.3.
+;; :priority integer. Required. See §5.4.
+;; :category string, the view-model category this extractor normally yields.
+;;           Required. One of "chat" "outline" "code" "table" "diff" "chart"
+;;           "generic". Advisory only; the extraction result's own :category
+;;           is what reaches the wire.
+;; :label    string, human-readable, shown in the Advanced-mode extractor
+;;           override picker. Required.
+;; Re-registering an existing NAME replaces it. Returns NAME.
+
+(gmacs-unregister-extractor NAME) ;; => t if it was registered, nil otherwise
+(gmacs-extractors)                ;; => list of registration plists, sorted by
+                                  ;;    :priority descending then :name ascending
+(gmacs-extractor-get NAME)        ;; => the registration plist, or nil
+#+end_src
+
+A registration plist is
+~(:name SYMBOL :probe FN :extract FN :priority INT :category STRING :label STRING)~.
+
+Every extractor module calls =gmacs-register-extractor= at load time, at top
+level, after its function definitions. Registration is idempotent, so
+reloading a file during development does not duplicate entries.
+
+** 5.2 The probe predicate
+
+#+begin_src elisp
+(lambda (BUFFER) ...)
+;; Called with BUFFER current. Must not modify the buffer, must not move
+;; point, must not signal, must not take longer than a few milliseconds.
+;; Returns:
+;;   nil   -- this extractor does not claim this buffer
+;;   FLOAT -- it claims, with this confidence in [0.0, 1.0]
+;;   t     -- it claims, with confidence 1.0
+;; Any other return value, or a signal, is treated as nil and logged.
+#+end_src
+
+Probes are run inside =save-excursion= + =save-restriction= by
+=gmacs-select-extractor=; a probe does not need its own.
+
+*Confidence is not priority.* Priority decides who gets to run. Confidence is
+the number the GUI shows and the coverage metric asserts on (TESTING.org §4).
+
+** 5.3 The extract function
+
+#+begin_src elisp
+(lambda (BUFFER REGION) ...)
+;; REGION is (:start N :end N :bufferEnd N).
+;; Called with BUFFER current, inside save-excursion and save-restriction.
+;; Returns an *extraction result*:
+(gmacs-extraction &key view category confidence actions)
+;; => (:view NODE :category STRING :confidence FLOAT :actions VECTOR)
+;; :view       the root "document" node, id "r". Required.
+;; :category   string. Required.
+;; :confidence float. Defaults to the value the probe returned.
+;; :actions    vector of actions. Defaults to (vector); gmacs-extract fills
+;;             in the keymap-harvested actions when this is empty.
+#+end_src
+
+An extract function must not write to the buffer, must not change
+=major-mode=, and must leave point and the restriction as it found them
+(guaranteed by the wrapper, but relied on by nothing).
+
+** 5.4 Priority convention
+
+| Priority | Who                                                                  |
+|----------+----------------------------------------------------------------------|
+|        0 | =gmacs-procedural=. Reserved. Nothing else may use 0 or a negative.   |
+|    10–49 | Broad, format-level extractors: diff, markdown, JSON                 |
+|    50–89 | Mode-family extractors: =prog-mode=, =comint-mode=, =org-mode=       |
+|   90–120 | Specific package extractors: =agent-shell=, =eat=, =magit-status=    |
+|     121+ | Reserved for third-party adapters. Gmacs itself never ships above 120. |
+
+v1 assignments, fixed here so two agents cannot pick the same number:
+
+| Extractor                      | Module             | Priority | Category   |
+|--------------------------------+--------------------+----------+------------|
+| =gmacs-extractor-procedural=   | gmacs-procedural.el |        0 | varies     |
+| =gmacs-extractor-diff=         | gmacs-vcs.el        |       20 | ="diff"=   |
+| =gmacs-extractor-code=         | gmacs-code.el       |       60 | ="code"=   |
+| =gmacs-extractor-comint-chat=  | gmacs-chat.el       |       70 | ="chat"=   |
+| =gmacs-extractor-magit-status= | gmacs-vcs.el        |      100 | ="outline"= |
+| =gmacs-extractor-eat=          | gmacs-chat.el       |      105 | ="chat"=   |
+| =gmacs-extractor-agent-shell=  | gmacs-chat.el       |      110 | ="chat"=   |
+
+=eat= outranks =magit-status= and =comint-chat= deliberately: DESIGN.org §D4
+names the =eat=-running-=claude= buffer as the canonical "legitimately two
+things" case, and chat is the better UI for it.
+
+** 5.5 Selection and override
+
+#+begin_src elisp
+(gmacs-select-extractor BUFFER)
+;; => the registration plist that will handle BUFFER. Never nil, because
+;;    gmacs-extractor-procedural always claims.
+#+end_src
+
+Consulted in this order. The first step that yields a registered extractor
+wins and *the remaining steps are not evaluated*.
+
+1. *Buffer-local override.* The buffer-local variable
+
+   #+begin_src elisp
+   (defvar-local gmacs-buffer-extractor nil
+     "Force a specific Gmacs extractor for this buffer, or nil for automatic.")
+   #+end_src
+
+   If it names a registered extractor, that extractor wins unconditionally and
+   *no probe is run at all* — including its own. Its confidence is taken as
+   1.0. If it names an unregistered extractor, the value is ignored and a
+   warning is logged; it is not an error, because a user may have set it for a
+   package they later uninstalled.
+
+2. *Customize override.* =gmacs-extractor-overrides=, a =defcustom= alist in
+   =gmacs-settings.el=:
+
+   #+begin_src elisp
+   '((org-mode         . gmacs-extractor-procedural)
+     ("\\*scratch\\*"  . gmacs-extractor-code))
+   #+end_src
+
+   The car is either a *symbol*, matched with =(derived-mode-p SYMBOL)=, or a
+   *string*, matched as a regexp against =(buffer-name BUFFER)=. First match in
+   list order wins. Same confidence and same unregistered-name handling as
+   step 1.
+
+3. *Probe registry.* Run every registered probe except
+   =gmacs-extractor-procedural='s. Among those returning non-nil, the highest
+   =:priority= wins. Ties are broken by =string<= on the extractor name, so
+   selection is deterministic and does not depend on load order.
+
+4. *The procedural floor.* =gmacs-extractor-procedural='s probe returns 0.10
+   unconditionally and it is registered at priority 0, so if step 3 produced
+   nothing it claims. *Every buffer resolves to exactly one extractor.*
+
+** 5.6 The region
+
+#+begin_src elisp
+(gmacs-region-for-buffer BUFFER &optional WINDOW)
+;; => (:start N :end N :bufferEnd N)
+;; If BUFFER is displayed in WINDOW (or any window), the region is
+;; (window-start) minus `gmacs-render-margin' characters, to (window-end)
+;; plus the same, clamped to (point-min)/(point-max).
+;; If it is displayed nowhere, the region is point-min to
+;; (min (point-max) (+ (point-min) gmacs-render-span)).
+;; :bufferEnd is always (point-max), so the browser can show how much of the
+;; buffer it is looking at.
+#+end_src
+
+=gmacs-render-margin= (default 4000) and =gmacs-render-span= (default 40000)
+are =defcustom= in =gmacs-settings.el=. DESIGN.org §5 mandates "only ever the
+visible window plus a margin" because =font-lock-ensure= on a whole buffer
+costs real time on D2's single thread.
+
+** 5.7 The one entry point
+
+#+begin_src elisp
+(gmacs-extract BUFFER &optional REGION)
+;; => a model (§4.1). Never signals; on failure returns a model whose
+;;    :category is "generic" and whose view holds a single "line" node with
+;;    the error text, and logs via `gmacs-log'.
+;;
+;; Steps, in order:
+;;   1. REGION defaults to (gmacs-region-for-buffer BUFFER).
+;;   2. (gmacs-select-extractor BUFFER)
+;;   3. font-lock-ensure over the region, inside `with-timeout'
+;;      (`gmacs-fontify-timeout', default 1.0 seconds)
+;;   4. call the extractor's :extract inside `gmacs-safely'
+;;   5. if :actions is empty, fill from (gmacs-actions-for-buffer BUFFER)
+;;   6. (gmacs-dedupe-ids VIEW)
+;;   7. (gmacs-make-model ...)
+#+end_src
+
+This is the function TESTING.org §1 calls. It is the only extraction entry
+point; =gmacs-protocol.el= never calls an extractor directly.
+
+* 6. Transport
+
+*This section records a decision. It is not reopened.*
+
+Gmacs runs *two loopback listeners on two ports*:
+
+1. An *HTTP listener Gmacs implements itself* with =make-network-process=,
+   serving only the files inside the package's =assets/= directory.
+2. A *WebSocket listener* created with =websocket-server= from the installed
+   =websocket= package, passed =:host "127.0.0.1"=.
+
+This mirrors the proven org-roam-ui pattern — static assets over HTTP, live
+channel over WebSocket — but replaces =simple-httpd= with our own listener,
+for the reason in DESIGN.org §9: =simple-httpd= keeps =httpd-host= as a single
+global variable that the user's =init.el= has already set to ="0.0.0.0"=.
+
+** 6.1 Ports
+
+Both ports are *OS-assigned*. =make-network-process= is called with
+=:service t=, and =websocket-server= with port =0=. The actual port is read
+back afterwards:
+
+#+begin_src elisp
+(process-contact PROC :service)  ;; => integer, the bound port
+(process-contact PROC :local)    ;; => [127 0 0 1 PORT]   <- what I1 asserts on
+#+end_src
+
+Verified on Emacs 31.1. The two ports are unrelated integers; nothing may
+assume =ws-port = http-port + 1=.
+
+#+begin_src elisp
+(gmacs-server-http-port) ;; => integer or nil
+(gmacs-server-ws-port)   ;; => integer or nil
+#+end_src
+
+** 6.2 The HTTP listener
+
+#+begin_src elisp
+(make-network-process
+ :name     "gmacs-http"
+ :server   t
+ :host     "127.0.0.1"       ; literal string, never a variable, never nil
+ :service  t
+ :family   'ipv4
+ :coding   'binary
+ :noquery  t
+ :log      #'gmacs--http-accept
+ :filter   #'gmacs--http-filter
+ :sentinel #'gmacs--http-sentinel)
+#+end_src
+
+- =:host "127.0.0.1"= is written literally at the call site. It is never read
+  from a variable, a =defcustom=, or an argument, so no configuration change
+  anywhere can move it. =gmacs-test-listener-binds-loopback-only= greps for
+  exactly this literal.
+- =:coding 'binary= is mandatory. HTTP is bytes; UTF-8 decoding on the socket
+  corrupts =Content-Length= arithmetic.
+- =:log= is the accept-time hook. It rejects non-loopback peers
+  *independently of the bind* (DESIGN.org §9 control 3). Verified: for an
+  accepted client, =(process-contact CLIENT :remote)= is =[127 0 0 1 PORT]=.
+
+#+begin_src elisp
+(gmacs-server-loopback-peer-p PROCESS)
+;; => t when (process-contact PROCESS :remote) is a vector whose first four
+;;    elements are 127 0 0 1, or an IPv6 vector equal to ::1. nil otherwise,
+;;    including when :remote is nil or unreadable. Fails closed.
+#+end_src
+
+*** Request parsing
+
+v1 serves only =GET=, one request per connection, =Connection: close=. The
+parser accumulates into a per-process buffer until =\r\n\r\n=, rejects any
+request whose header block exceeds =gmacs-http-max-header-bytes= (8192) with
+=431=, and never reads a body — a request with a =Content-Length= header is
+answered =405=.
+
+#+begin_src elisp
+(gmacs-server-parse-request STRING)
+;; => (:method "GET" :path "/" :query (("token" . "ab12")) :headers ALIST)
+;;    or nil if STRING is not a complete, well-formed request.
+;; Header names in ALIST are downcased strings; values are strings.
+;; :path is the percent-decoded path with the query string removed.
+#+end_src
+
+*** Routes
+
+| Path            | Response                                                  |
+|-----------------+-----------------------------------------------------------|
+| =/=             | =assets/index.html=, *after substitution* (§6.4)          |
+| =/gmacs.css=    | =assets/gmacs.css=, byte for byte                         |
+| =/gmacs.js=     | =assets/gmacs.js=, byte for byte                          |
+| =/favicon.ico=  | =204 No Content=, empty body                              |
+| anything else   | =404 Not Found=                                           |
+
+*[BINDING CALL] Only =index.html= is ever substituted; =.css= and =.js= are
+served byte-identically.* DESIGN.org does not say. Byte-identical serving is
+mandated because TESTING.org I3 scans the files on disk; if the server could
+rewrite them, a green I3 would not prove anything about what the browser
+received.
+
+*** Path safety
+
+#+begin_src elisp
+(gmacs-server-serve-asset PATH)
+;; => (:status 200 :type "text/css; charset=utf-8" :body STRING)
+;;    or (:status 404 ...) if PATH is not servable.
+;;
+;; PATH is servable only when it matches "\\`/[A-Za-z0-9._-]*\\'" AND the
+;; result of (expand-file-name (substring PATH 1) (gmacs-server-asset-directory))
+;; has (gmacs-server-asset-directory) as its directory component AND that file
+;; exists and is a regular file. Any "..", any "/" past the first, any "~",
+;; any symlink escaping the directory => 404.
+#+end_src
+
+#+begin_src elisp
+(gmacs-server-asset-directory)
+;; => absolute directory name, with trailing slash:
+;;    (expand-file-name "assets/" (file-name-directory (locate-library "gmacs")))
+#+end_src
+
+*** Response headers, always
+
+#+begin_example
+HTTP/1.1 200 OK
+Content-Type: <mime>
+Content-Length: <bytes, of the UTF-8 encoded body>
+Cache-Control: no-store
+X-Content-Type-Options: nosniff
+Referrer-Policy: no-referrer
+Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src ws://127.0.0.1:<WS-PORT>; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+Connection: close
+#+end_example
+
+The CSP is a second, runtime enforcement of DESIGN.org §7's fully-local rule,
+alongside TESTING.org I3's static scan. Note it contains *no* ='unsafe-inline'=
+for scripts — which is why the bootstrap (§6.4) must be a non-executing
+=application/json= script tag rather than inline JavaScript.
+
+MIME types: =.html= → =text/html; charset=utf-8=, =.css= →
+=text/css; charset=utf-8=, =.js= → =text/javascript; charset=utf-8=, =.svg=
+→ =image/svg+xml=, anything else → =application/octet-stream=.
+
+** 6.3 The WebSocket listener
+
+#+begin_src elisp
+(websocket-server
+ 0
+ :host       "127.0.0.1"      ; literal string. Never `local', never nil.
+ :on-open    #'gmacs--ws-open
+ :on-message #'gmacs--ws-message
+ :on-close   #'gmacs--ws-close
+ :on-error   #'gmacs--ws-error)
+#+end_src
+
+=websocket-server= documents that a nil or absent =:host= listens on *all
+addresses*. Passing the literal ="127.0.0.1"= is therefore load-bearing, not
+stylistic, and is grepped for by I1 exactly as the HTTP bind is.
+
+=websocket-server-close= tears it down. =gmacs-server-stop= must call it, and
+must also =delete-process= the HTTP listener and every live client, or
+=gmacs-test-no-leaked-listeners= goes red.
+
+*** [BINDING CALL] What the WebSocket layer can and cannot validate
+
+Inspection of the installed =websocket.el= 1.12 establishes the following, and
+the security design must be built on it rather than on a wish:
+
+- =websocket-server-accept= sets the websocket's =url= slot to the *client
+  process*, not to the requested path. *The token cannot be read from the
+  WebSocket URL.*
+- =websocket-verify-client-headers= extracts only =:key=, =:protocols=,
+  =:extensions= and =:origin=. *The =Host= header of the upgrade request is
+  checked for presence but its value is discarded and is unreachable.*
+- =websocket-origin= *is* populated on server-side connections, from the
+  client's =Origin= header.
+
+Therefore DESIGN.org §9 control 4 ("required on the WebSocket upgrade as well
+as the initial load") and control 5 ("strict Host and Origin validation") are
+satisfied as follows:
+
+| Control         | HTTP listener                       | WebSocket listener                            |
+|-----------------+-------------------------------------+-----------------------------------------------|
+| Peer is loopback | =:log= hook, before any byte is read | =:on-open=, via =(websocket-conn WS)=        |
+| =Origin=        | header, when present                | =(websocket-origin WS)= in =:on-open=         |
+| =Host=          | header, mandatory                   | *not reachable* — compensated by peer + Origin + token |
+| Token           | =?token== query parameter           | the =hello= message, within a deadline        |
+
+The token on the WebSocket channel rides in the first message rather than the
+upgrade. DESIGN.org §4 already names =hello (token)= as a protocol message, so
+this is the design as written, not a weakening of it. The deadline makes it
+equivalent to upgrade-time rejection:
+
+#+begin_src elisp
+(defcustom gmacs-hello-timeout 5.0 ...)
+#+end_src
+
+A connection that has not sent a valid =hello= within =gmacs-hello-timeout=
+seconds of =:on-open= is closed with no reply. A connection that sends a
+=hello= with a wrong token receives one =error= message with code
+="bad-token"= and is closed immediately. A connection that sends any message
+type other than =hello= before a successful =hello= is closed with no reply.
+
+*** Validation predicates
+
+#+begin_src elisp
+(gmacs-server-valid-host-p HOST)
+;; HOST is the raw Host header value.
+;; => t only when HOST is exactly "127.0.0.1:<http-port>" or
+;;    "localhost:<http-port>". Everything else, including a bare
+;;    "127.0.0.1" with no port, a different port, "[::1]:PORT", any
+;;    other hostname, nil, or the empty string => nil. Fails closed.
+
+(gmacs-server-valid-origin-p ORIGIN)
+;; ORIGIN is the raw Origin header value, or nil.
+;; => t when ORIGIN is exactly "http://127.0.0.1:<http-port>" or
+;;    "http://localhost:<http-port>".
+;; => t when ORIGIN is nil or "null" AND the peer is loopback -- a
+;;    non-browser client such as the ERT websocket client sends no Origin,
+;;    and TESTING.org §5 requires the integration tests to connect.
+;; => nil otherwise. In particular "https://" of either host is rejected:
+;;    there is no TLS, so an https origin is forged.
+#+end_src
+
+** 6.4 The bootstrap substitution
+
+*[BINDING CALL] The exact placeholder token is the literal eight-plus-eleven
+character string*
+
+#+begin_example
+__GMACS_BOOTSTRAP__
+#+end_example
+
+=assets/index.html= contains it *exactly once*, in exactly this element,
+which is the last element inside =<head>=:
+
+#+begin_src html
+<script id="gmacs-bootstrap" type="application/json">__GMACS_BOOTSTRAP__</script>
+#+end_src
+
+At serve time, and only for =/=, =gmacs-server.el= does one
+=replace-regexp-in-string= of that literal with
+=(gmacs-server-bootstrap-json)=. Nothing else in the file is touched. If the
+token is absent from =index.html=, =gmacs-server-start= signals =gmacs-error=
+at startup rather than serving a page that can never connect.
+
+#+begin_src elisp
+(gmacs-server-bootstrap-plist)
+;; => (:schemaVersion 1
+;;     :daemon    "0"              ; server-name
+;;     :httpPort  57330
+;;     :wsPort    57331
+;;     :token     "3f9a...64 hex chars..."
+;;     :advanced  :false           ; from gmacs-advanced-mode
+;;     :theme     "auto")          ; from gmacs-theme
+
+(gmacs-server-bootstrap-json)
+;; => (gmacs--html-escape-script (gmacs-json-encode (gmacs-server-bootstrap-plist)))
+
+(gmacs--html-escape-script STRING)
+;; => STRING with every "<" replaced by "\\u003C" and every ">" by "\\u003E".
+;; Mandatory: an unescaped "</script" inside the JSON would end the element
+;; early. "\\u003C" is valid JSON and parses back to "<".
+#+end_src
+
+The browser reads it with:
+
+#+begin_src js
+const boot = JSON.parse(document.getElementById('gmacs-bootstrap').textContent);
+const ws = new WebSocket(`ws://127.0.0.1:${boot.wsPort}/`);
+#+end_src
+
+Rationale for this mechanism over the alternatives, recorded so it is not
+relitigated: the token must not be executed, so it is JSON in a
+non-executing script tag rather than an inline assignment, which lets the CSP
+in §6.2 forbid inline script entirely. One placeholder rather than three means
+the HTML agent has exactly one thing to get right. And an un-substituted
+=index.html= opened directly from disk is still a parseable HTML document, so
+the CSS agent can open the raw file while working.
+
+** 6.5 The URL
+
+#+begin_src elisp
+(gmacs-server-url)
+;; => "http://127.0.0.1:<http-port>/?token=<token>"
+;; nil when the server is not running.
+
+(gmacs-url) ;; gmacs.el, a thin public alias of the above
+#+end_src
+
+The user never sees or types the token (DESIGN.org §9). =gmacs-start= calls
+=browse-url= on this string itself.
+
+** 6.6 The token
+
+#+begin_src elisp
+(gmacs-server-generate-token)
+;; => a 64-character lowercase hex string, 256 bits.
+;; Sourced from /dev/urandom via `insert-file-contents-literally' when it is
+;; readable; otherwise from (secure-hash 'sha256 (format "%s%s%s%s"
+;; (emacs-pid) (float-time) (random most-positive-fixnum) (recent-keys))).
+;; Regenerated on every `gmacs-start'. Never logged, never put in a message,
+;; never written anywhere but the 0600 session file.
+
+(gmacs-server-token) ;; => the current token string, or nil
+(gmacs-server-token-valid-p STRING)
+;; => t only when STRING is non-nil and equal to the current token.
+;; Comparison is length-first then `string=' on the whole string, so it does
+;; not early-exit on the first differing character.
+#+end_src
+
+** 6.7 Clients and sending
+
+#+begin_src elisp
+(gmacs-server-clients)
+;; => list of client plists, one per *authenticated* websocket:
+;;    (:ws WEBSOCKET :id "c3" :buffer BUFFER-OR-NIL :model MODEL-OR-NIL
+;;     :advanced BOOL :opened FLOAT)
+;; :model is the last model sent to this client, kept so the next render can
+;; be diffed into patch ops.
+
+(gmacs-server-client-for-websocket WS) ;; => client plist or nil
+(gmacs-server-send CLIENT PLIST)
+;; Serialises PLIST with `gmacs-json-encode' and sends it as one text frame
+;; via `websocket-send-text'. Wrapped in condition-case: a dead socket logs
+;; and drops the client, it never signals to the caller.
+
+(gmacs-server-broadcast PLIST)        ;; to every authenticated client
+(gmacs-server-broadcast-attached BUFFER PLIST) ;; to clients attached to BUFFER
+(gmacs-server-close-client CLIENT &optional REASON) ;; closes and deregisters
+#+end_src
+
+** 6.8 The command filter
+
+#+begin_src elisp
+(defvar gmacs-command-filter-functions nil
+  "Abnormal hook consulted before any command requested by the browser runs.
+Each function is called with two arguments, COMMAND (a symbol) and ARGS (a
+list).  Returning nil denies the command; any other value permits it.  The
+default value is nil, which permits everything -- this is the user's own
+editor, not a sandbox.")
+
+(gmacs-server-command-allowed-p COMMAND ARGS)
+;; => t when every function in `gmacs-command-filter-functions' returns
+;;    non-nil, or when the hook is empty. nil as soon as one returns nil.
+;; A function that signals is treated as a denial and logged. Fails closed.
+#+end_src
+
+Every path from the browser to elisp goes through this: =invoke=, =key= and
+the Advanced-mode evaluator. The evaluator additionally requires
+=(gmacs-settings-advanced-p)= to be non-nil (DESIGN.org §9).
+
+* 7. The protocol
+
+** 7.1 Envelope
+
+Every message in either direction is a JSON object with a string =type=.
+Every client-to-server message *may* carry an integer =seq=; when it does,
+the server echoes the same =seq= on every message sent in direct response, so
+the browser can correlate. Messages the server sends unprompted carry no
+=seq=.
+
+#+begin_src elisp
+(gmacs-protocol-handle CLIENT MESSAGE)
+;; CLIENT  a client plist from `gmacs-server-clients'
+;; MESSAGE a decoded plist from `gmacs-json-decode'
+;; => nil. All effects are sends. Never signals: the whole body is inside
+;;    `gmacs-safely', and a failure is reported to the browser as an `error'
+;;    message (§9) and logged.
+
+(gmacs-protocol-register-handler TYPE FN)
+;; TYPE a string, FN a function of (CLIENT MESSAGE).
+;; Replaces any existing handler for TYPE. Returns TYPE.
+;; This is how gmacs-layout.el, gmacs-export.el and gmacs-session.el add
+;; their message types without gmacs-protocol.el requiring them.
+
+(gmacs-protocol-handlers) ;; => alist of (TYPE . FN)
+#+end_src
+
+An unknown =type= produces one =error= with code ="unknown-type"= and is
+otherwise ignored. It never closes the connection: a newer browser talking to
+an older daemon must degrade, not disconnect.
+
+** 7.2 Client to server
+
+The nine types named in DESIGN.org §4.
+
+*** =hello=
+#+begin_src json
+{ "type": "hello", "token": "3f9a...", "schemaVersion": 1, "client": "browser", "seq": 1 }
+#+end_src
+=client= is free-form and informational. A =schemaVersion= other than 1 gets
+an =error= with code ="schema-mismatch"= and the connection is closed.
+Success produces =ready=, then =settings=, then =buffers=, in that order.
+
+*** =attach=
+#+begin_src json
+{ "type": "attach", "buffer": "1:Claude Agent @ .claude", "seq": 2 }
+#+end_src
+Reply: one =model=. A client is attached to at most one buffer; attaching
+replaces the previous attachment with no explicit =detach=.
+
+*** =detach=
+#+begin_src json
+{ "type": "detach", "seq": 3 }
+#+end_src
+No reply. Idempotent.
+
+*** =list-buffers=
+#+begin_src json
+{ "type": "list-buffers", "seq": 4 }
+#+end_src
+Reply: one =buffers=.
+
+*** =invoke=
+#+begin_src json
+{ "type": "invoke", "command": "org-move-subtree-down",
+  "args": [], "pos": 1234, "buffer": "notes.org", "seq": 5 }
+#+end_src
+=command= is a string naming an interactive command. =args= is an array; an
+empty array means "call it interactively, as the keybinding would". =pos= is
+where the gesture happened and is moved to before the call; =null= means
+"leave point alone". Reply: a =patch= (or a =model= if the diff is larger
+than =gmacs-patch-max-ops=), after the command returns.
+
+*** =key=
+#+begin_src json
+{ "type": "key", "keys": "C-c C-n", "buffer": "notes.org", "pos": 1234, "seq": 6 }
+#+end_src
+=keys= is in =kbd= syntax. Resolved with =key-binding= *in the target
+buffer*, then put through the same filter and the same invocation path as
+=invoke=. An unbound sequence gets an =error= with code ="unbound-key"=.
+
+*** =set-setting=
+#+begin_src json
+{ "type": "set-setting", "name": "gmacs-advanced-mode", "value": true, "seq": 7 }
+#+end_src
+=name= must be a member of =(gmacs-settings-schema)=; anything else gets
+="unknown-setting"=. Reply: one =settings= broadcast to *every* client, not
+just the requester, because two browsers must agree (DESIGN.org §D1).
+
+*** =save-layout=
+#+begin_src json
+{ "type": "save-layout", "name": "default", "layout": { "...": "..." }, "seq": 8 }
+#+end_src
+=layout= is opaque to the protocol layer and is handed to
+=gmacs-layout-save= as-is. Reply: one =layouts=.
+
+*** =export=
+#+begin_src json
+{ "type": "export", "buffer": "chat", "format": "markdown", "seq": 9 }
+#+end_src
+Reply: one =exported=.
+
+*** Reserved additional types
+
+*[BINDING CALL]* DESIGN.org §4's list predates §8 (layouts), §10 (xwidget) and
+§11 (daemons), which cannot function without more message types. They are
+specified here rather than left to the implementing agent, so =feat/layouts=
+and =feat/daemons= do not invent colliding names in parallel:
+
+| Type            | Shape                                                | Reply      |
+|-----------------+------------------------------------------------------+------------|
+| =list-layouts=  | ={"type":"list-layouts"}=                             | =layouts=  |
+| =load-layout=   | ={"type":"load-layout","name":"default"}=             | =layouts=  |
+| =delete-layout= | ={"type":"delete-layout","name":"default"}=           | =layouts=  |
+| =list-sessions= | ={"type":"list-sessions"}=                            | =sessions= |
+| =set-extractor= | ={"type":"set-extractor","buffer":"x","extractor":"gmacs-extractor-code"}= | =model=    |
+| =eval=          | ={"type":"eval","form":"(+ 1 2)"}=                    | =eval-result= |
+| =ping=          | ={"type":"ping"}=                                     | =pong=     |
+
+=set-extractor= sets the buffer-local =gmacs-buffer-extractor= (§5.5 step 1)
+and re-extracts. An =extractor= of =null= clears it. =eval= requires
+=(gmacs-settings-advanced-p)= and passes through
+=gmacs-server-command-allowed-p= with the symbol ='eval= and the form as its
+single argument; in Beginner mode it is answered ="advanced-only"= and the
+form is never read, let alone evaluated.
+
+** 7.3 Server to client
+
+The five types named in DESIGN.org §4, plus the ones the reserved
+client types above require.
+
+*** =model=
+#+begin_src json
+{ "type": "model", "seq": 2, "model": { "schemaVersion": 1, "session": {}, "buffer": {}, "region": {}, "view": {}, "actions": [] } }
+#+end_src
+=model= is the complete §4.1 envelope; the sub-objects are elided above only
+for brevity. The serialised string is exactly =(gmacs-model-to-json MODEL)=.
+
+*** =patch=
+#+begin_src json
+{ "type": "patch", "seq": 5, "buffer": "notes.org",
+  "generatedAt": 1764800042, "ops": [ "...op..." ] }
+#+end_src
+
+*** =buffers=
+#+begin_src json
+{ "type": "buffers", "seq": 4, "buffers": [
+  { "name": "notes.org", "file": "/Users/x/notes.org", "majorMode": "org-mode",
+    "category": "outline", "modified": false, "readOnly": false,
+    "size": 90210, "current": true } ] }
+#+end_src
+=category= here is the *probe's* answer, obtained without extracting, so
+listing a hundred buffers does not run a hundred extractions. =current= marks
+the daemon's own =current-buffer=.
+
+*** =settings=
+#+begin_src json
+{ "type": "settings", "seq": 7, "settings": [
+  { "name": "gmacs-advanced-mode", "label": "Advanced mode",
+    "type": "boolean", "value": false, "doc": "Reveal...",
+    "choices": null, "advanced": false } ] }
+#+end_src
+
+*** =error=
+#+begin_src json
+{ "type": "error", "seq": 5, "code": "command-failed",
+  "message": "Wrong type argument: stringp, nil",
+  "detail": "org-move-subtree-down", "fatal": false }
+#+end_src
+=fatal: true= means the server is about to close the connection.
+
+*** =ready=
+#+begin_src json
+{ "type": "ready", "seq": 1, "schemaVersion": 1, "daemon": "0",
+  "version": "0.1.0", "advanced": false }
+#+end_src
+
+*[BINDING CALL]* DESIGN.org §4 lists five server-to-client types and none of
+them is a handshake acknowledgement. =ready= is added because without it the
+browser cannot distinguish "token accepted" from "message silently dropped",
+and would have to infer success from the arrival of unrelated traffic. It is
+strictly additive and does not change any other message.
+
+*** =layouts=, =sessions=, =exported=, =eval-result=, =pong=
+#+begin_src json
+{ "type": "layouts", "layouts": [ { "name": "default", "savedAt": 1764800000 } ],
+  "restored": { "entries": [ { "buffer": "notes.org", "missing": false } ] } }
+{ "type": "sessions", "sessions": [
+  { "daemon": "0", "httpPort": 57330, "wsPort": 57331, "pid": 4211,
+    "url": "http://127.0.0.1:57330/?token=...", "live": true, "self": true } ] }
+{ "type": "exported", "seq": 9, "path": "/Users/x/Downloads/chat.md",
+  "format": "markdown", "bytes": 4096 }
+{ "type": "eval-result", "value": "3", "output": "" }
+{ "type": "pong", "generatedAt": 1764800000 }
+#+end_src
+
+=restored= in =layouts= is present only in reply to =load-layout=. Entries
+that could not be restored carry ="missing": true= and are *never omitted*
+(DESIGN.org §8).
+
+*[BINDING CALL] =sessions= carries each peer daemon's full URL, token
+included.* DESIGN.org §11 requires clicking an entry to navigate to that
+daemon's own URL, which is impossible without its token, and §11 already
+accepts that tokens live in =0700/0600= files whose trust model equals the
+Emacs server socket's. The GUI never displays the token; it is href material
+only, and Advanced mode's copy-link button is the only place it becomes
+visible.
+
+** 7.4 Patch ops
+
+#+begin_src json
+{ "op": "replace", "id": "r/method",   "node": { "...": "..." } }
+{ "op": "insert",  "id": "r/results",  "parent": "r", "index": 3, "node": { "...": "..." } }
+{ "op": "remove",  "id": "r/appendix" }
+#+end_src
+
+- =op= is one of ="replace"=, ="insert"=, ="remove"=. No others exist.
+- =id= is always the id of the node the op is *about*: the node being
+  replaced, the node being inserted, or the node being removed.
+- =replace= requires =node=, whose =id= must equal =id=. The browser swaps the
+  subtree in place, preserving the parent's child order.
+- =insert= requires =parent= and =index=, a 0-based position among the
+  parent's children *after* all =remove= ops in the same patch have been
+  applied. The browser applies every =remove= first, then every =insert= in
+  ascending =index=, then every =replace=. This order is mandated so that the
+  browser and =gmacs-protocol-apply-ops= cannot disagree.
+- =remove= requires only =id=.
+- An op whose =id= or =parent= is not present in the browser's current tree is
+  *not* an error: the browser discards the whole patch and sends
+  ={"type":"attach","buffer":...}= to resynchronise. Keyed-by-id patching
+  exists so sibling insertions do not invalidate unrelated subtrees
+  (DESIGN.org §4), not so the browser can guess.
+
+#+begin_src elisp
+(gmacs-protocol-diff-models OLD NEW)
+;; => vector of op plists, possibly empty.
+;; OLD and NEW are models. Diffs (gmacs-model-view OLD) against
+;; (gmacs-model-view NEW) by id:
+;;   - an id in OLD and not in NEW, whose parent is in both  -> remove
+;;   - an id in NEW and not in OLD, whose parent is in both  -> insert
+;;   - an id in both whose node is not `equal'               -> replace,
+;;     EXCEPT that a node is not replaced when the only difference lies
+;;     inside a descendant that is itself being replaced; the deepest
+;;     differing node wins, so a one-character edit yields one op and not a
+;;     chain of ancestors.
+;; When the op count would exceed `gmacs-patch-max-ops' (default 200),
+;; returns nil, and the caller sends a full `model' instead.
+
+(gmacs-protocol-apply-ops MODEL OPS)
+;; => a new model with OPS applied, in the mandated order above.
+;; This is the elisp mirror of the browser's patch application, and exists
+;; so TESTING.org's "patch application order (elisp-side model only)" row is
+;; testable with no browser.
+#+end_src
+
+** 7.5 Render triggers
+
+#+begin_src elisp
+(gmacs-protocol-notify-change BUFFER)
+;; Called from after-change-functions, post-command-hook and the buffer-list
+;; hooks. Marks BUFFER dirty and schedules one coalesced render.
+
+(gmacs-protocol-render-dirty)
+;; Runs on an idle timer of `gmacs-render-idle' (default 0.08s). For each
+;; dirty buffer with attached clients: extract once, diff against each
+;; client's stored :model, send `patch' or `model'. Clears the dirty set.
+#+end_src
+
+One extraction per dirty buffer per tick, however many clients are attached.
+The timer is created in =gmacs-server-start= and cancelled in
+=gmacs-server-stop=; a surviving timer fails
+=gmacs-test-no-leaked-listeners=.
+
+* 8. The DOM contract
+
+The HTML agent, the CSS agent and the JS agent work in parallel and never see
+each other's code. This section is their entire shared surface. *Every name
+here is mandatory and exhaustive.* A name not listed here does not exist; an
+agent needing one adds it to this document first.
+
+** 8.1 Document skeleton and element ids
+
+=assets/index.html= is the only file that may define an =id=. The CSS file
+styles by class, not by id, except for the seven layout regions marked below.
+The JS file looks up these ids and no others.
+
+#+begin_src html
+<!DOCTYPE html>
+<html lang="en" data-gmacs-theme="auto" data-gmacs-mode="beginner">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Gmacs</title>
+    <link rel="stylesheet" href="gmacs.css">
+    <script src="gmacs.js" defer></script>
+    <script id="gmacs-bootstrap" type="application/json">__GMACS_BOOTSTRAP__</script>
+  </head>
+  <body>
+    <div id="gmacs-root">            <!-- layout region -->
+      <header id="gmacs-titlebar">   <!-- layout region -->
+        <div id="gmacs-brand"></div>
+        <div id="gmacs-daemon-switcher"></div>
+        <div id="gmacs-connection-status"></div>
+        <button id="gmacs-mode-toggle"></button>
+        <button id="gmacs-theme-toggle"></button>
+        <button id="gmacs-settings-button"></button>
+      </header>
+      <aside id="gmacs-sidebar">     <!-- layout region -->
+        <input id="gmacs-sidebar-filter" type="search">
+        <nav id="gmacs-sidebar-groups"></nav>
+      </aside>
+      <main id="gmacs-main">         <!-- layout region -->
+        <div id="gmacs-tabbar" role="tablist"></div>
+        <div id="gmacs-actionbar" role="toolbar"></div>
+        <div id="gmacs-view" tabindex="0"></div>
+        <div id="gmacs-view-overlay"></div>
+      </main>
+      <aside id="gmacs-inspector">   <!-- layout region, Advanced only -->
+        <div id="gmacs-inspector-meta"></div>
+        <pre id="gmacs-inspector-json"></pre>
+        <div id="gmacs-extractor-picker"></div>
+      </aside>
+      <footer id="gmacs-statusbar">  <!-- layout region -->
+        <span id="gmacs-status-buffer"></span>
+        <span id="gmacs-status-position"></span>
+        <span id="gmacs-status-modified"></span>
+        <span id="gmacs-status-confidence"></span>
+        <button id="gmacs-save-button"></button>
+      </footer>
+    </div>
+
+    <dialog id="gmacs-palette">
+      <input id="gmacs-palette-input" type="text">
+      <ul id="gmacs-palette-results"></ul>
+    </dialog>
+    <dialog id="gmacs-settings-panel">
+      <form id="gmacs-settings-form"></form>
+      <button id="gmacs-settings-close"></button>
+    </dialog>
+    <dialog id="gmacs-confirm">
+      <p id="gmacs-confirm-message"></p>
+      <button id="gmacs-confirm-cancel"></button>
+      <button id="gmacs-confirm-accept"></button>
+    </dialog>
+    <dialog id="gmacs-eval">         <!-- Advanced only -->
+      <textarea id="gmacs-eval-input"></textarea>
+      <pre id="gmacs-eval-output"></pre>
+      <button id="gmacs-eval-run"></button>
+    </dialog>
+    <dialog id="gmacs-export-panel">
+      <ul id="gmacs-export-formats"></ul>
+      <p id="gmacs-export-result"></p>
+      <button id="gmacs-export-reveal"></button>
+    </dialog>
+    <dialog id="gmacs-layout-picker">
+      <ul id="gmacs-layout-list"></ul>
+      <input id="gmacs-layout-name" type="text">
+      <button id="gmacs-layout-save"></button>
+    </dialog>
+    <div id="gmacs-toast-host" aria-live="polite"></div>
+  </body>
+</html>
+#+end_src
+
+*The complete id list*, and nothing else is an id:
+
+=gmacs-bootstrap=, =gmacs-root=, =gmacs-titlebar=, =gmacs-brand=,
+=gmacs-daemon-switcher=, =gmacs-connection-status=, =gmacs-mode-toggle=,
+=gmacs-theme-toggle=, =gmacs-settings-button=, =gmacs-sidebar=,
+=gmacs-sidebar-filter=, =gmacs-sidebar-groups=, =gmacs-main=, =gmacs-tabbar=,
+=gmacs-actionbar=, =gmacs-view=, =gmacs-view-overlay=, =gmacs-inspector=,
+=gmacs-inspector-meta=, =gmacs-inspector-json=, =gmacs-extractor-picker=,
+=gmacs-statusbar=, =gmacs-status-buffer=, =gmacs-status-position=,
+=gmacs-status-modified=, =gmacs-status-confidence=, =gmacs-save-button=,
+=gmacs-palette=, =gmacs-palette-input=, =gmacs-palette-results=,
+=gmacs-settings-panel=, =gmacs-settings-form=, =gmacs-settings-close=,
+=gmacs-confirm=, =gmacs-confirm-message=, =gmacs-confirm-cancel=,
+=gmacs-confirm-accept=, =gmacs-eval=, =gmacs-eval-input=,
+=gmacs-eval-output=, =gmacs-eval-run=, =gmacs-export-panel=,
+=gmacs-export-formats=, =gmacs-export-result=, =gmacs-export-reveal=,
+=gmacs-layout-picker=, =gmacs-layout-list=, =gmacs-layout-name=,
+=gmacs-layout-save=, =gmacs-toast-host=.
+
+** 8.2 Root state attributes
+
+State that affects the whole document lives in =data-= attributes on
+=<html>=, set by JS, read by CSS. *The CSS agent may rely on exactly these
+four and no others.*
+
+| Attribute           | Values                                    | Set when                       |
+|---------------------+-------------------------------------------+--------------------------------|
+| =data-gmacs-theme=  | ="light"=, ="dark"=, ="auto"=              | theme toggle, or bootstrap     |
+| =data-gmacs-mode=   | ="beginner"=, ="advanced"=                 | =settings= message arrives     |
+| =data-gmacs-state=  | ="connecting"=, ="open"=, ="busy"=, ="closed"= | WebSocket lifecycle        |
+| =data-gmacs-category= | the attached buffer's category, or ="none"= | =model= message arrives     |
+
+="auto"= means "follow =prefers-color-scheme="; the CSS file must therefore
+define its dark values twice, once under ~[data-gmacs-theme="dark"]~ and once
+under ~@media (prefers-color-scheme: dark)~ scoped to
+~[data-gmacs-theme="auto"]~.
+
+*Advanced-mode surfaces are hidden by CSS, revealed by CSS, never by JS
+removing nodes.* The rule is ~[data-gmacs-mode="beginner"] .gmacs-advanced
+{ display: none; }~. Elements that exist only in Advanced mode carry the
+class =gmacs-advanced= in addition to their own. This is what makes
+DESIGN.org §7's "Advanced is strictly additive" structurally true rather than
+a promise, and it is what VERIFICATION.org's Beginner-mode checklist verifies.
+
+** 8.3 Class naming scheme
+
+BEM, lowercase kebab, always =gmacs-= prefixed:
+
+#+begin_example
+block:    gmacs-<block>
+element:  gmacs-<block>__<element>
+modifier: gmacs-<block>--<modifier>   or   gmacs-<block>__<element>--<modifier>
+#+end_example
+
+A modifier is always applied *alongside* its block or element class, never
+instead of it. Exactly one level of element nesting: there is no
+=gmacs-a__b__c=. Utility classes do not exist; there is no =.gmacs-mt-2=.
+
+** 8.4 Node type to class — the complete map
+
+The JS renderer for each view-model node type produces exactly this markup
+skeleton. Every element carries =data-gmacs-id= (the node's =:id=) and, where
+the node has a meaningful one, =data-gmacs-pos= (the node's =:pos=). The JS
+agent emits these; the CSS agent may style on them but must not depend on
+their values.
+
+| Node type   | Root element and class            | Child element classes                                                                 |
+|-------------+-----------------------------------+---------------------------------------------------------------------------------------|
+| =document=  | =div.gmacs-doc=                   | —                                                                                     |
+| =section=   | =section.gmacs-section=           | =.gmacs-section__header=, =.gmacs-section__toggle=, =.gmacs-section__title=, =.gmacs-section__body= |
+| =paragraph= | =p.gmacs-paragraph=               | —                                                                                     |
+| =line=      | =div.gmacs-line=                  | —                                                                                     |
+| =code=      | =pre.gmacs-code=                  | =.gmacs-code__gutter=, =.gmacs-code__lineno=, =.gmacs-code__content=, =.gmacs-code__row= |
+| =table=     | =div.gmacs-table=                 | =.gmacs-table__toolbar=, =.gmacs-table__chart-toggle=, =.gmacs-table__scroll=, =.gmacs-table__grid=, =.gmacs-table__head=, =.gmacs-table__header-cell=, =.gmacs-table__sort-indicator=, =.gmacs-table__body=, =.gmacs-table__row=, =.gmacs-table__cell= |
+| =chat=      | =div.gmacs-chat=                  | =.gmacs-chat__turn=, =.gmacs-chat__turn-header=, =.gmacs-chat__avatar=, =.gmacs-chat__author=, =.gmacs-chat__time=, =.gmacs-chat__body=, =.gmacs-chat__composer= |
+| =diff=      | =div.gmacs-diff=                  | =.gmacs-diff__file=, =.gmacs-diff__file-header=, =.gmacs-diff__file-path=, =.gmacs-diff__file-status=, =.gmacs-diff__hunk=, =.gmacs-diff__hunk-header=, =.gmacs-diff__row=, =.gmacs-diff__lineno=, =.gmacs-diff__marker=, =.gmacs-diff__text= |
+| =chart=     | =figure.gmacs-chart=              | =.gmacs-chart__svg=, =.gmacs-chart__plot=, =.gmacs-chart__axis=, =.gmacs-chart__gridline=, =.gmacs-chart__tick=, =.gmacs-chart__tick-label=, =.gmacs-chart__series=, =.gmacs-chart__bar=, =.gmacs-chart__line=, =.gmacs-chart__point=, =.gmacs-chart__legend=, =.gmacs-chart__legend-item=, =.gmacs-chart__legend-swatch=, =.gmacs-chart__caption=, =.gmacs-chart__empty= |
+| =button=    | =button.gmacs-button=             | =.gmacs-button__label=, =.gmacs-button__binding=, =.gmacs-button__icon=               |
+| =html=      | =div.gmacs-html=                  | — (contents are the adapter's own)                                                    |
+| =span=      | =span.gmacs-span=                 | — (a span with a =link= renders =a.gmacs-span.gmacs-span--link=)                      |
+
+*Modifiers, complete:*
+
+| Class                                  | Applied when                                           |
+|----------------------------------------+--------------------------------------------------------|
+| =.gmacs-section--level-1= … =--level-6= | =:level= 1–6; levels above 6 clamp to =--level-6=      |
+| =.gmacs-section--collapsed=            | =:collapsed= is true                                   |
+| =.gmacs-code--lang-<language>=         | =:language= non-null, sanitised to =[a-z0-9-]=         |
+| =.gmacs-table__header-cell--text=      | column =:type= is ="text"=                             |
+| =.gmacs-table__header-cell--number=    | column =:type= is ="number"=                           |
+| =.gmacs-table__header-cell--date=      | column =:type= is ="date"=                             |
+| =.gmacs-table__header-cell--sorted-asc=  | this column is the active ascending sort             |
+| =.gmacs-table__header-cell--sorted-desc= | this column is the active descending sort            |
+| =.gmacs-table__row--odd=               | zero-based row index is odd                            |
+| =.gmacs-chat__turn--user=              | turn =:role= is ="user"=                               |
+| =.gmacs-chat__turn--assistant=         | turn =:role= is ="assistant"=                          |
+| =.gmacs-chat__turn--system=            | turn =:role= is ="system"=                             |
+| =.gmacs-chat__turn--tool=              | turn =:role= is ="tool"=                               |
+| =.gmacs-diff__file--added=             | diff-file =:status= is ="added"=                       |
+| =.gmacs-diff__file--removed=           | =:status= ="removed"=                                  |
+| =.gmacs-diff__file--modified=          | =:status= ="modified"=                                 |
+| =.gmacs-diff__file--renamed=           | =:status= ="renamed"=                                  |
+| =.gmacs-diff__row--added=              | diff-line =:kind= ="added"=                            |
+| =.gmacs-diff__row--removed=            | =:kind= ="removed"=                                    |
+| =.gmacs-diff__row--context=            | =:kind= ="context"=                                    |
+| =.gmacs-chart--bar=, =.gmacs-chart--line= | chart =:kind=                                       |
+| =.gmacs-chart__series--1= … =--8=      | series index modulo 8, plus 1                          |
+| =.gmacs-button--primary=               | action =:primary= is true                              |
+| =.gmacs-button--destructive=           | action =:destructive= is true                          |
+| =.gmacs-button--disabled=              | the command is denied by the filter                    |
+| =.gmacs-span--link=                    | span =:link= is non-null                               |
+| =.gmacs-advanced=                      | the element exists only in Advanced mode               |
+| =.gmacs-is-missing=                    | a layout entry that could not be restored              |
+| =.gmacs-is-stale=                      | a dead daemon in the switcher                          |
+| =.gmacs-is-busy=                       | a transient awaiting-server state                      |
+
+** 8.5 Chrome component classes
+
+Blocks owned by the shell rather than by a node renderer. Complete.
+
+| Block            | Elements                                                                                                  | Modifiers                               |
+|------------------+-----------------------------------------------------------------------------------------------------------+-----------------------------------------|
+| =gmacs-sidebar=  | =__group=, =__group-header=, =__group-count=, =__item=, =__item-name=, =__item-badge=, =__item-indicator=    | =__item--active=, =__item--modified=, =__group--collapsed= |
+| =gmacs-tab=      | =__label=, =__close=, =__modified=                                                                          | =--active=, =--modified=                |
+| =gmacs-actionbar=| =__group=, =__overflow=, =__palette-button=                                                                 | —                                       |
+| =gmacs-palette=  | =__input=, =__result=, =__result-label=, =__result-command=, =__result-binding=, =__result-doc=, =__empty=   | =__result--selected=, =__result-command--advanced= |
+| =gmacs-settings= | =__group=, =__group-title=, =__row=, =__label=, =__control=, =__doc=                                        | =__row--advanced=                       |
+| =gmacs-toast=    | =__message=, =__detail=, =__dismiss=                                                                        | =--error=, =--warning=, =--info=, =--success= |
+| =gmacs-daemon=   | =__item=, =__name=, =__port=, =__dot=                                                                       | =__item--self=, =__item--dead=          |
+| =gmacs-status=   | =__item=, =__dot=                                                                                           | =__dot--open=, =__dot--connecting=, =__dot--busy=, =__dot--closed= |
+| =gmacs-dialog=   | =__header=, =__title=, =__body=, =__footer=, =__close=                                                      | — (applied to every =<dialog>=)         |
+| =gmacs-inspector=| =__meta-row=, =__meta-key=, =__meta-value=, =__json=                                                        | —                                       |
+| =gmacs-empty=    | =__icon=, =__title=, =__hint=                                                                               | —                                       |
+| =gmacs-spinner=  | —                                                                                                           | =--small=, =--inline=                   |
+
+** 8.6 Face classes
+
+A span's =:face= becomes a class. The elisp side does the mapping, so the
+browser never parses Emacs face names, and the CSS agent styles a closed set.
+
+#+begin_src elisp
+(gmacs-face-class FACE)
+;; FACE is a face symbol, a face name string, a list of either, or nil.
+;; => a string such as "gmacs-face--keyword", or nil when FACE maps to
+;;    nothing. For a list, the first element that maps wins.
+#+end_src
+
+*The complete map.* Anything not in this table yields nil and the span is
+rendered unstyled; this is deliberate, because an open-ended face-to-class
+mapping would make the CSS file unbounded.
+
+| Emacs face                                       | Class                        |
+|--------------------------------------------------+------------------------------|
+| =font-lock-keyword-face=                          | =gmacs-face--keyword=        |
+| =font-lock-string-face=                           | =gmacs-face--string=         |
+| =font-lock-comment-face=, =font-lock-comment-delimiter-face= | =gmacs-face--comment= |
+| =font-lock-doc-face=, =font-lock-doc-markup-face= | =gmacs-face--doc=            |
+| =font-lock-function-name-face=, =font-lock-function-call-face= | =gmacs-face--function= |
+| =font-lock-variable-name-face=, =font-lock-variable-use-face= | =gmacs-face--variable= |
+| =font-lock-type-face=                             | =gmacs-face--type=           |
+| =font-lock-constant-face=                         | =gmacs-face--constant=       |
+| =font-lock-builtin-face=                          | =gmacs-face--builtin=        |
+| =font-lock-preprocessor-face=                     | =gmacs-face--preprocessor=   |
+| =font-lock-negation-char-face=                    | =gmacs-face--negation=       |
+| =font-lock-number-face=                           | =gmacs-face--number=         |
+| =font-lock-operator-face=, =font-lock-punctuation-face=, =font-lock-bracket-face=, =font-lock-delimiter-face= | =gmacs-face--punctuation= |
+| =font-lock-property-name-face=, =font-lock-property-use-face= | =gmacs-face--property= |
+| =font-lock-warning-face=, =warning=               | =gmacs-face--warning=        |
+| =error=, =compilation-error=                      | =gmacs-face--error=          |
+| =success=, =compilation-info=                     | =gmacs-face--success=        |
+| =bold=                                            | =gmacs-face--bold=           |
+| =italic=                                          | =gmacs-face--italic=         |
+| =underline=                                       | =gmacs-face--underline=      |
+| =link=, =button=                                  | =gmacs-face--link=           |
+| =highlight=, =region=, =match=                    | =gmacs-face--highlight=      |
+| =shadow=                                          | =gmacs-face--muted=          |
+| =diff-added=, =diff-refine-added=                 | =gmacs-face--added=          |
+| =diff-removed=, =diff-refine-removed=             | =gmacs-face--removed=        |
+| =diff-hunk-header=, =diff-header=, =diff-file-header= | =gmacs-face--diff-header= |
+| =org-level-1= … =org-level-8=                     | =gmacs-face--heading-1= … =--heading-8= |
+| =magit-section-heading=                           | =gmacs-face--heading-2=      |
+| =magit-branch-local=, =magit-branch-remote=       | =gmacs-face--branch=         |
+| =magit-hash=                                      | =gmacs-face--hash=           |
+| anything else                                     | nil                          |
+
+** 8.7 Design tokens — the complete list
+
+Declared on =:root= in =gmacs.css=. *No component hardcodes a value*
+(DESIGN.org §7, VERIFICATION.org appearance checklist). Every token below must
+exist with the stated default; a user's replacement token file redefines the
+same names.
+
+*** Colour — light is the =:root= default, dark is the override
+
+| Token                              | Light     | Dark      |
+|------------------------------------+-----------+-----------|
+| =--gmacs-color-bg=                 | =#fbfbfd= | =#16171a= |
+| =--gmacs-color-bg-raised=          | =#ffffff= | =#1e2024= |
+| =--gmacs-color-bg-sunken=          | =#f2f3f6= | =#101113= |
+| =--gmacs-color-bg-overlay=         | =rgba(16,17,19,.40)= | =rgba(0,0,0,.60)= |
+| =--gmacs-color-surface=            | =#ffffff= | =#1e2024= |
+| =--gmacs-color-surface-hover=      | =#f4f5f8= | =#26282d= |
+| =--gmacs-color-surface-active=     | =#e9ebf0= | =#2e3137= |
+| =--gmacs-color-border=             | =#e3e5ea= | =#2c2f35= |
+| =--gmacs-color-border-strong=      | =#c8ccd4= | =#3d414a= |
+| =--gmacs-color-text=               | =#17191d= | =#e8eaee= |
+| =--gmacs-color-text-muted=         | =#5b616b= | =#a0a6b0= |
+| =--gmacs-color-text-faint=         | =#8b919b= | =#70767f= |
+| =--gmacs-color-text-inverse=       | =#ffffff= | =#16171a= |
+| =--gmacs-color-accent=             | =#3b6ef6= | =#6f95ff= |
+| =--gmacs-color-accent-hover=       | =#2f5ae0= | =#89a9ff= |
+| =--gmacs-color-accent-subtle=      | =#e8efff= | =#1d2740= |
+| =--gmacs-color-accent-text=        | =#ffffff= | =#10131b= |
+| =--gmacs-color-danger=             | =#d7263d= | =#ff6b7d= |
+| =--gmacs-color-danger-hover=       | =#b71e32= | =#ff8a98= |
+| =--gmacs-color-danger-subtle=      | =#ffeaed= | =#3a1a1f= |
+| =--gmacs-color-danger-text=        | =#ffffff= | =#1a0e10= |
+| =--gmacs-color-success=            | =#1a7f4b= | =#4cc98a= |
+| =--gmacs-color-warning=            | =#a8690a= | =#e0a53c= |
+| =--gmacs-color-info=               | =#2a6f97= | =#6cb6e3= |
+| =--gmacs-color-focus-ring=         | =#3b6ef6= | =#8fb0ff= |
+| =--gmacs-color-selection=          | =#cfe0ff= | =#2b3c66= |
+
+*** Colour — diff
+
+| Token                               | Light     | Dark      |
+|-------------------------------------+-----------+-----------|
+| =--gmacs-color-diff-added-bg=       | =#e6f6ea= | =#14301f= |
+| =--gmacs-color-diff-added-text=     | =#145c32= | =#8fe0b0= |
+| =--gmacs-color-diff-removed-bg=     | =#fdeaec= | =#361518= |
+| =--gmacs-color-diff-removed-text=   | =#8e1b2b= | =#ff9aa6= |
+| =--gmacs-color-diff-context-text=   | =#5b616b= | =#9aa0aa= |
+| =--gmacs-color-diff-hunk-bg=        | =#eef1f7= | =#1b1f27= |
+| =--gmacs-color-diff-gutter=         | =#8b919b= | =#6b7179= |
+
+*** Colour — chat
+
+| Token                                 | Light     | Dark      |
+|---------------------------------------+-----------+-----------|
+| =--gmacs-color-chat-user-bg=          | =#e8efff= | =#1d2740= |
+| =--gmacs-color-chat-assistant-bg=     | =#ffffff= | =#1e2024= |
+| =--gmacs-color-chat-system-bg=        | =#f2f3f6= | =#191b1f= |
+| =--gmacs-color-chat-tool-bg=          | =#fff7e6= | =#2b2415= |
+| =--gmacs-color-chat-user-accent=      | =#3b6ef6= | =#6f95ff= |
+| =--gmacs-color-chat-assistant-accent= | =#1a7f4b= | =#4cc98a= |
+| =--gmacs-color-chat-system-accent=    | =#8b919b= | =#70767f= |
+| =--gmacs-color-chat-tool-accent=      | =#a8690a= | =#e0a53c= |
+
+*** Colour — syntax, one per =gmacs-face--*= class of §8.6
+
+| Token                                | Light     | Dark      |
+|--------------------------------------+-----------+-----------|
+| =--gmacs-color-syntax-keyword=       | =#7c3aed= | =#c4a4ff= |
+| =--gmacs-color-syntax-string=        | =#1a7f4b= | =#8fe0b0= |
+| =--gmacs-color-syntax-comment=       | =#7a818c= | =#808792= |
+| =--gmacs-color-syntax-doc=           | =#5f6c7b= | =#9fb0c2= |
+| =--gmacs-color-syntax-function=      | =#1d4ed8= | =#8ab0ff= |
+| =--gmacs-color-syntax-variable=      | =#9a3412= | =#f0b48a= |
+| =--gmacs-color-syntax-type=          | =#0e7490= | =#7fd4e8= |
+| =--gmacs-color-syntax-constant=      | =#b45309= | =#f0c06a= |
+| =--gmacs-color-syntax-builtin=       | =#6d28d9= | =#b79aff= |
+| =--gmacs-color-syntax-preprocessor=  | =#9d174d= | =#f093b8= |
+| =--gmacs-color-syntax-negation=      | =#d7263d= | =#ff6b7d= |
+| =--gmacs-color-syntax-number=        | =#b45309= | =#f0c06a= |
+| =--gmacs-color-syntax-punctuation=   | =#5b616b= | =#9aa0aa= |
+| =--gmacs-color-syntax-property=      | =#0369a1= | =#7ec3f0= |
+| =--gmacs-color-syntax-heading=       | =#17191d= | =#e8eaee= |
+| =--gmacs-color-syntax-branch=        | =#1a7f4b= | =#4cc98a= |
+| =--gmacs-color-syntax-hash=          | =#8b919b= | =#9aa0aa= |
+
+*** Colour — chart
+
+| Token                        | Light     | Dark      |
+|------------------------------+-----------+-----------|
+| =--gmacs-color-series-1=     | =#3b6ef6= | =#6f95ff= |
+| =--gmacs-color-series-2=     | =#1a7f4b= | =#4cc98a= |
+| =--gmacs-color-series-3=     | =#a8690a= | =#e0a53c= |
+| =--gmacs-color-series-4=     | =#7c3aed= | =#c4a4ff= |
+| =--gmacs-color-series-5=     | =#0e7490= | =#7fd4e8= |
+| =--gmacs-color-series-6=     | =#d7263d= | =#ff6b7d= |
+| =--gmacs-color-series-7=     | =#9d174d= | =#f093b8= |
+| =--gmacs-color-series-8=     | =#4d5560= | =#a0a6b0= |
+| =--gmacs-color-chart-grid=   | =#e3e5ea= | =#2c2f35= |
+| =--gmacs-color-chart-axis=   | =#8b919b= | =#70767f= |
+
+*** Spacing, radius, type, elevation, motion, layout
+
+| Token                       | Value                                                            |
+|-----------------------------+------------------------------------------------------------------|
+| =--gmacs-space-0=           | =0=                                                              |
+| =--gmacs-space-1=           | =2px=                                                            |
+| =--gmacs-space-2=           | =4px=                                                            |
+| =--gmacs-space-3=           | =8px=                                                            |
+| =--gmacs-space-4=           | =12px=                                                           |
+| =--gmacs-space-5=           | =16px=                                                           |
+| =--gmacs-space-6=           | =24px=                                                           |
+| =--gmacs-space-7=           | =32px=                                                           |
+| =--gmacs-space-8=           | =48px=                                                           |
+| =--gmacs-radius-sm=         | =4px=                                                            |
+| =--gmacs-radius-md=         | =8px=                                                            |
+| =--gmacs-radius-lg=         | =12px=                                                           |
+| =--gmacs-radius-xl=         | =18px=                                                           |
+| =--gmacs-radius-pill=       | =999px=                                                          |
+| =--gmacs-font-ui=           | =system-ui, -apple-system, "Segoe UI", sans-serif=               |
+| =--gmacs-font-mono=         | =ui-monospace, SFMono-Regular, Menlo, Consolas, monospace=       |
+| =--gmacs-text-xs=           | =11px=                                                           |
+| =--gmacs-text-sm=           | =12px=                                                           |
+| =--gmacs-text-md=           | =14px=                                                           |
+| =--gmacs-text-lg=           | =16px=                                                           |
+| =--gmacs-text-xl=           | =20px=                                                           |
+| =--gmacs-text-2xl=          | =26px=                                                           |
+| =--gmacs-leading-tight=     | =1.25=                                                           |
+| =--gmacs-leading-normal=    | =1.5=                                                            |
+| =--gmacs-leading-relaxed=   | =1.7=                                                            |
+| =--gmacs-weight-normal=     | =400=                                                            |
+| =--gmacs-weight-medium=     | =500=                                                            |
+| =--gmacs-weight-semibold=   | =600=                                                            |
+| =--gmacs-weight-bold=       | =700=                                                            |
+| =--gmacs-shadow-sm=         | =0 1px 2px rgba(16,17,19,.06)=                                   |
+| =--gmacs-shadow-md=         | =0 2px 8px rgba(16,17,19,.10)=                                   |
+| =--gmacs-shadow-lg=         | =0 12px 32px rgba(16,17,19,.18)=                                 |
+| =--gmacs-duration-fast=     | =90ms=                                                           |
+| =--gmacs-duration-base=     | =160ms=                                                          |
+| =--gmacs-duration-slow=     | =280ms=                                                          |
+| =--gmacs-ease-standard=     | =cubic-bezier(.2,0,0,1)=                                         |
+| =--gmacs-ease-emphasized=   | =cubic-bezier(.2,0,0,1.2)=                                       |
+| =--gmacs-sidebar-width=     | =264px=                                                          |
+| =--gmacs-inspector-width=   | =360px=                                                          |
+| =--gmacs-titlebar-height=   | =48px=                                                           |
+| =--gmacs-tabbar-height=     | =36px=                                                           |
+| =--gmacs-actionbar-height=  | =44px=                                                           |
+| =--gmacs-statusbar-height=  | =28px=                                                           |
+| =--gmacs-content-max-width= | =920px=                                                          |
+| =--gmacs-density=           | =1=  (Advanced mode sets =.85=; every =--gmacs-space-*= consumer multiplies by it where it affects density) |
+| =--gmacs-focus-ring-width=  | =2px=                                                            |
+
+In dark, =--gmacs-shadow-sm/md/lg= become
+=0 1px 2px rgba(0,0,0,.40)=, =0 2px 8px rgba(0,0,0,.50)= and
+=0 12px 32px rgba(0,0,0,.60)=.
+
+*Motion respects the user.* Everything animated must sit inside
+~@media (prefers-reduced-motion: no-preference)~, or set the three
+=--gmacs-duration-*= tokens to =0ms= under
+~@media (prefers-reduced-motion: reduce)~.
+
+*No =@font-face= with a remote =src=, no =@import url()= with a scheme, no
+=url("http...")= anywhere.* TESTING.org I3 fails the build on any of them.
+
+** 8.8 The JS-to-server event contract
+
+The JS file sends exactly the message types of §7.2 and renders exactly the
+types of §7.3. Its DOM event handlers map to messages as follows; *no other
+mapping exists*, which is DESIGN.org §D1 made concrete.
+
+| Gesture                                     | Message                                                        |
+|---------------------------------------------+----------------------------------------------------------------|
+| click =.gmacs-sidebar__item=                | =attach=                                                       |
+| click =.gmacs-tab=                          | =attach=                                                       |
+| click =.gmacs-tab__close=                   | =detach= if it was the active tab, else local tab-list edit only |
+| click =.gmacs-button=                       | =invoke= with the node's =:command=, =:args=, =:pos=           |
+| click =.gmacs-section__toggle=              | =invoke= with the category's collapse command                  |
+| click =.gmacs-table__header-cell=           | *local only* — sorting is presentation and never leaves the browser |
+| click =.gmacs-table__chart-toggle=          | *local only* — builds a chart node from the table's =:values=  |
+| click =.gmacs-span--link=                   | =invoke= with ="gmacs-follow-link"= and the link as its argument |
+| keypress inside =#gmacs-view=               | =key=                                                          |
+| =#gmacs-palette= selection                  | =invoke=                                                       |
+| =#gmacs-settings-form= change               | =set-setting=                                                  |
+| =#gmacs-save-button=                        | =invoke= ="save-buffer"=                                       |
+| =#gmacs-eval-run=                           | =eval=                                                         |
+| =#gmacs-export-formats= selection           | =export=                                                       |
+| =#gmacs-layout-save=                        | =save-layout=                                                  |
+| =#gmacs-layout-list= selection              | =load-layout=                                                  |
+| =#gmacs-daemon-switcher= selection          | *navigation* — =location.assign= on the entry's =url=          |
+
+*Table sorting and the chart toggle are the only two gestures that do not
+become Emacs commands*, and that is sound under D1 because neither changes
+buffer state: they are views of a value Emacs already sent. Anything that
+changes state is a message.
+
+*A destructive action never sends its message directly.* It opens
+=#gmacs-confirm= first (DESIGN.org §7, Beginner mode).
+
+* 9. Error conventions
+
+** 9.1 The rule
+
+*A Gmacs bug must never wedge the daemon.* DESIGN.org §D2 names this as the
+accepted cost of running inside the user's editor and requires that all
+handlers be wrapped. Concretely:
+
+1. The HTTP filter, the HTTP sentinel, the four websocket callbacks, the
+   render timer and every protocol handler each wrap their entire body in
+   =condition-case=.
+2. No Gmacs function called from a process filter, a sentinel, a timer or a
+   hook may signal out of itself. Ever.
+3. A failure that cannot be attributed to a client is logged and dropped. A
+   failure attributable to a client becomes one =error= message to that
+   client.
+4. =gmacs-server-stop= must succeed even when the server is in a broken
+   state: every teardown step is itself inside =ignore-errors=, and the step
+   after a failed step still runs. A =gmacs-stop= that signals halfway through
+   leaves a listener behind, which is the one failure mode the user cannot
+   recover from without restarting the daemon.
+
+** 9.2 The primitives
+
+#+begin_src elisp
+(define-error 'gmacs-error "Gmacs error")
+
+(gmacs-error FORMAT &rest ARGS)
+;; Signals `gmacs-error' with (apply #'format FORMAT ARGS) as its data.
+;; This is how Gmacs code reports its own invariant violations.
+
+(defmacro gmacs-safely (CONTEXT &rest BODY)
+  "Evaluate BODY, catching every error.
+CONTEXT is a string describing what was being attempted, used in the log and
+in the message sent to the browser.
+Returns (:ok VALUE) on success, or
+        (:error (:code CODE :message MESSAGE :detail CONTEXT)) on failure,
+where CODE is \"internal\" for an arbitrary signal and the symbol name of the
+signal for a `gmacs-error'.  Never rethrows.")
+
+(gmacs-result-ok-p RESULT)  ;; => t when RESULT is (:ok ...)
+(gmacs-result-value RESULT) ;; => the value, or nil
+(gmacs-result-error RESULT) ;; => the error plist, or nil
+
+(gmacs-log LEVEL FORMAT &rest ARGS)
+;; LEVEL is one of 'debug 'info 'warn 'error.
+;; Writes a timestamped line to the " *gmacs-log*" buffer, which is hidden by
+;; the leading space so it never appears in the user's buffer list.
+;; At 'warn and 'error it also calls `display-warning' with the 'gmacs type,
+;; so a real problem is visible without the user knowing the buffer exists.
+;; `debug' is suppressed unless `gmacs-debug' is non-nil.
+;; THE TOKEN IS NEVER AN ARGUMENT TO THIS FUNCTION.
+#+end_src
+
+** 9.3 The path from a signal to the browser
+
+#+begin_src elisp
+(gmacs-protocol-send-error CLIENT CODE MESSAGE &optional DETAIL SEQ FATAL)
+;; Sends {"type":"error","code":CODE,"message":MESSAGE,"detail":DETAIL,
+;;        "seq":SEQ,"fatal":FATAL}
+;; DETAIL and SEQ default to :null; FATAL defaults to :false.
+#+end_src
+
+=gmacs-protocol-handle= wraps the dispatched handler in =gmacs-safely= and, on
+=(:error PLIST)=, calls =gmacs-protocol-send-error= with the plist's fields and
+the originating message's =seq=. A handler therefore never calls
+=gmacs-protocol-send-error= for its own unexpected failures; it calls it only
+for *expected* refusals it wants to word well, such as a denied command.
+
+** 9.4 The complete error-code list
+
+| Code                | Meaning                                                      | Fatal |
+|---------------------+--------------------------------------------------------------+-------|
+| ="bad-token"=       | =hello= token missing or wrong                               | yes   |
+| ="bad-origin"=      | WebSocket =Origin= rejected                                  | yes   |
+| ="bad-host"=        | HTTP =Host= rejected (HTTP response only, never a WS message) | n/a  |
+| ="bad-peer"=        | peer address is not loopback                                 | yes   |
+| ="schema-mismatch"= | client =schemaVersion= is not 1                              | yes   |
+| ="not-authenticated"= | a non-=hello= message arrived before a successful =hello=  | yes   |
+| ="unknown-type"=    | unrecognised message =type=                                  | no    |
+| ="unknown-setting"= | =set-setting= named a symbol outside the schema              | no    |
+| ="no-such-buffer"=  | =attach=/=invoke= named a buffer that does not exist         | no    |
+| ="no-such-layout"=  | =load-layout=/=delete-layout= named a missing layout         | no    |
+| ="unbound-key"=     | =key= sequence has no binding in the target buffer           | no    |
+| ="unknown-command"= | =invoke= named a symbol with no function definition          | no    |
+| ="command-denied"=  | =gmacs-command-filter-functions= refused                     | no    |
+| ="command-failed"=  | the command ran and signalled                                | no    |
+| ="advanced-only"=   | =eval= or another Advanced surface requested in Beginner     | no    |
+| ="extract-failed"=  | extraction signalled; a generic fallback model was sent too  | no    |
+| ="export-failed"=   | the exporter signalled                                       | no    |
+| ="internal"=        | anything else                                                | no    |
+
+The browser renders every =error= as a =gmacs-toast--error= toast. In
+*Beginner mode it renders only =message=*; =code= and =detail= are inside a
+=.gmacs-advanced= element, because VERIFICATION.org forbids stack traces and
+raw internals in Beginner.
+
+* 10. Module signatures
+
+Everything below is public API. Each is =gmacs-= prefixed, carries a
+docstring, and lives in the stated file.
+
+** 10.1 =gmacs.el= — entry point
+
+#+begin_src elisp
+(defgroup gmacs nil "A friendly graphical interface for a running Emacs daemon." :group 'applications :prefix "gmacs-")
+
+(gmacs-start)        ;; interactive. => the URL string.
+;; Loads settings, starts both listeners, registers the session, installs
+;; hooks and the render timer, then `browse-url's the URL. Idempotent: when
+;; already running, it just reopens the browser. Signals `gmacs-error' only
+;; if neither port can be bound.
+
+(gmacs-stop)         ;; interactive. => t
+;; Closes every client, both listeners, the render timer and the hooks, and
+;; removes this daemon's session file. Safe to call when not running.
+;; Every step is individually guarded (§9.1 rule 4).
+
+(gmacs-restart)      ;; interactive. => the new URL string. stop then start.
+(gmacs-open)         ;; interactive. => the URL string. `browse-url' it; starts first if needed.
+(gmacs-open-here)    ;; interactive. autoloaded from gmacs-xwidget.el
+(gmacs-running-p)    ;; => t when both listeners are live
+(gmacs-url)          ;; => the URL string, or nil
+(gmacs-version)      ;; interactive. => "0.1.0"
+#+end_src
+
+** 10.2 =gmacs-core.el=
+
+All of §4 and §5, plus:
+
+#+begin_src elisp
+(gmacs-json-encode VALUE)    ;; => string
+(gmacs-json-decode STRING)   ;; => plist
+(gmacs-error FORMAT &rest ARGS)
+(gmacs-log LEVEL FORMAT &rest ARGS)
+(gmacs-safely CONTEXT &rest BODY)      ;; macro
+(gmacs-result-ok-p RESULT)
+(gmacs-result-value RESULT)
+(gmacs-result-error RESULT)
+(gmacs-text-normalize STRING)
+(gmacs-record-opaque-range START END)
+(gmacs-model-opaque-ranges MODEL)
+
+(gmacs-face-class FACE)
+(gmacs-faces-at POS)
+;; => list of face symbols at POS, merging `face', `font-lock-face' and
+;;    overlay faces, innermost overlay first. Never signals.
+
+(gmacs-spans-in-region BEG END PARENT-ID)
+;; => vector of spans covering BEG..END exactly, with no gaps and no overlaps,
+;;    one span per maximal run of identical face. Buttonised text (a `button'
+;;    or a `shr-url'/`org-link' property) becomes a span with :link set to the
+;;    target string. Each span's :id is (gmacs-make-id PARENT-ID (format "s%d" POS)).
+;;    This is THE shared font-lock harvester: gmacs-procedural.el,
+;;    gmacs-code.el, gmacs-chat.el and gmacs-vcs.el all call it and none
+;;    reimplements it.
+
+(gmacs-lines-in-region BEG END PARENT-ID)
+;; => vector of "line" nodes, one per buffer line intersecting BEG..END,
+;;    each with spans from `gmacs-spans-in-region'. The newline itself is not
+;;    part of any span; `gmacs-node-text' reinserts it between siblings.
+
+(gmacs-buffer-summary BUFFER)
+;; => (:name S :file S-or-:null :majorMode S :category S :modified BOOL
+;;     :readOnly BOOL :size N :current BOOL)
+;;    Category comes from the winning probe WITHOUT extracting, so listing
+;;    buffers is cheap (§7.3 `buffers').
+#+end_src
+
+** 10.3 =gmacs-server.el=
+
+#+begin_src elisp
+(gmacs-server-start &optional HTTP-PORT WS-PORT) ;; => (:http N :ws N :token S)
+(gmacs-server-stop)                              ;; => t
+(gmacs-server-running-p)                         ;; => t or nil
+(gmacs-server-http-port)                         ;; => integer or nil
+(gmacs-server-ws-port)                           ;; => integer or nil
+(gmacs-server-local-address &optional WHICH)
+;; WHICH is 'http (default) or 'ws. => the [127 0 0 1 PORT] vector from
+;; (process-contact PROC :local), or nil. I1 asserts on this.
+(gmacs-server-token)                             ;; => string or nil
+(gmacs-server-generate-token)                    ;; => 64 hex chars
+(gmacs-server-token-valid-p STRING)              ;; => t or nil
+(gmacs-server-url)                               ;; => string or nil
+(gmacs-server-asset-directory)                   ;; => directory name
+(gmacs-server-bootstrap-plist)                   ;; => plist
+(gmacs-server-bootstrap-json)                    ;; => escaped JSON string
+(gmacs-server-serve-asset PATH)                  ;; => (:status N :type S :body S)
+(gmacs-server-parse-request STRING)              ;; => plist or nil
+(gmacs-server-valid-host-p HOST)                 ;; => t or nil
+(gmacs-server-valid-origin-p ORIGIN)             ;; => t or nil
+(gmacs-server-loopback-peer-p PROCESS)           ;; => t or nil
+(gmacs-server-clients)                           ;; => list of client plists
+(gmacs-server-client-for-websocket WS)           ;; => client plist or nil
+(gmacs-server-send CLIENT PLIST)                 ;; => t or nil
+(gmacs-server-broadcast PLIST)                   ;; => count sent
+(gmacs-server-broadcast-attached BUFFER PLIST)   ;; => count sent
+(gmacs-server-close-client CLIENT &optional REASON) ;; => t
+(gmacs-server-command-allowed-p COMMAND ARGS)    ;; => t or nil
+(defvar gmacs-command-filter-functions nil)
+#+end_src
+
+** 10.4 =gmacs-protocol.el=
+
+#+begin_src elisp
+(gmacs-protocol-handle CLIENT MESSAGE)            ;; => nil
+(gmacs-protocol-register-handler TYPE FN)         ;; => TYPE
+(gmacs-protocol-handlers)                         ;; => alist
+(gmacs-protocol-attach CLIENT BUFFER-NAME)        ;; => the model sent, or nil
+(gmacs-protocol-detach CLIENT)                    ;; => t
+(gmacs-protocol-send-model CLIENT BUFFER &optional SEQ)   ;; => the model
+(gmacs-protocol-send-patch CLIENT OPS &optional SEQ)      ;; => t
+(gmacs-protocol-send-buffers CLIENT &optional SEQ)        ;; => t
+(gmacs-protocol-send-settings CLIENT &optional SEQ)       ;; => t
+(gmacs-protocol-send-ready CLIENT &optional SEQ)          ;; => t
+(gmacs-protocol-send-error CLIENT CODE MESSAGE &optional DETAIL SEQ FATAL) ;; => t
+(gmacs-protocol-diff-models OLD NEW)              ;; => vector of ops, or nil
+(gmacs-protocol-apply-ops MODEL OPS)              ;; => a new model
+(gmacs-protocol-buffer-list)                      ;; => list of buffer summaries
+(gmacs-protocol-notify-change BUFFER)             ;; => nil
+(gmacs-protocol-render-dirty)                     ;; => count of clients updated
+(gmacs-protocol-install-hooks)                    ;; => t
+(gmacs-protocol-remove-hooks)                     ;; => t
+#+end_src
+
+=gmacs-protocol-buffer-list= excludes buffers whose name begins with a space,
+=gmacs-log='s own buffer, and buffers matching =gmacs-hidden-buffer-regexps=.
+
+** 10.5 =gmacs-procedural.el=
+
+#+begin_src elisp
+(gmacs-procedural-probe BUFFER)          ;; => 0.10 always
+(gmacs-procedural-extract BUFFER REGION) ;; => an extraction result
+
+;; Each step takes (BUFFER REGION) and returns an extraction result or nil.
+;; They are tried in this order and the first non-nil wins (DESIGN.org §5).
+(gmacs-procedural-step-tabulated BUFFER REGION) ;; "table",   1.00
+(gmacs-procedural-step-comint    BUFFER REGION) ;; "chat",    0.75
+(gmacs-procedural-step-imenu     BUFFER REGION) ;; "outline", 0.80
+(gmacs-procedural-step-outline   BUFFER REGION) ;; "outline", 0.70
+(gmacs-procedural-step-prog      BUFFER REGION) ;; "code",    0.70
+(gmacs-procedural-step-regexp    BUFFER REGION) ;; varies,    0.40
+(gmacs-procedural-step-generic   BUFFER REGION) ;; "generic", 0.10, never nil
+
+(gmacs-procedural-steps)
+;; => the ordered list of step functions. A third party may advise or rebind
+;;    this; Gmacs itself never reorders it at runtime.
+
+(gmacs-procedural-imenu-index BUFFER)
+;; => the imenu alist, or nil. Runs inside `with-timeout'
+;;    (`gmacs-imenu-timeout', default 0.5s) and caches the result keyed by
+;;    (buffer . buffer-chars-modified-tick). DESIGN.org §5 requires both:
+;;    imenu can rescan a whole buffer and must degrade, not hang.
+
+(gmacs-procedural-clear-cache &optional BUFFER) ;; => t
+(gmacs-procedural-detect-shape TEXT)
+;; => one of 'diff 'markdown 'json 'xml 'log 'prose. Pure, on a string, so
+;;    step 6 is unit-testable with no buffer.
+#+end_src
+
+** 10.6 =gmacs-actions.el=
+
+#+begin_src elisp
+(gmacs-actions-for-buffer BUFFER &optional POS)
+;; => vector of actions (§4.2), the curated primary set for the buffer's
+;;    category first (:primary t), then the rest.
+
+(gmacs-actions-harvest-keymaps BUFFER)
+;; => list of command symbols bound in BUFFER's active keymaps, deduplicated,
+;;    excluding `self-insert-command', `undefined', `ignore', anything
+;;    matching `gmacs-actions-exclude-regexps', and any symbol without a
+;;    function definition. This is the set TESTING.org's feat/actions row
+;;    asserts is wholly reachable from bar or palette.
+
+(gmacs-actions-describe-command COMMAND)
+;; => (:id S :label S :binding S-or-:null :doc S-or-:null :destructive BOOL)
+;;    :label is the curated label if one exists, else the command name with
+;;    hyphens turned to spaces and capitalised -- never the raw symbol in
+;;    Beginner mode. :doc is the first line of (documentation COMMAND).
+
+(gmacs-actions-binding COMMAND BUFFER)
+;; => the key description string from (where-is-internal COMMAND ... t), or
+;;    :null. Computed with BUFFER current so buffer-local maps are seen.
+
+(gmacs-actions-curated CATEGORY)          ;; => list of command symbols
+(gmacs-actions-register-curated CATEGORY SPECS)
+;; SPECS is a list of (COMMAND LABEL &optional DESTRUCTIVE). Replaces the
+;; curated list for CATEGORY. This is the hand-written curation DESIGN.org §6
+;; calls permanent debt; every category owes one.
+
+(gmacs-actions-destructive-p COMMAND)     ;; => t or nil
+(gmacs-actions-palette BUFFER &optional QUERY)
+;; => vector of actions, fuzzy-filtered by QUERY, ranked by: exact prefix,
+;;    then subsequence match, then `string<'. Capped at
+;;    `gmacs-palette-max-results' (default 200).
+
+(gmacs-actions-invoke BUFFER COMMAND ARGS POS)
+;; => (:ok VALUE) or (:error PLIST), via `gmacs-safely'.
+;; With BUFFER current, moves point to POS when POS is an integer, checks
+;; `gmacs-server-command-allowed-p', then calls COMMAND: interactively via
+;; `call-interactively' when ARGS is empty, otherwise with `apply'.
+;; Runs inside `with-demoted-errors'-equivalent protection and inside
+;; `undo-boundary', so one gesture is one undo step.
+#+end_src
+
+** 10.7 =gmacs-settings.el=
+
+The only module containing =defcustom=.
+
+#+begin_src elisp
+(defcustom gmacs-custom-file (expand-file-name "gmacs-settings.el" user-emacs-directory) ...)
+(defcustom gmacs-advanced-mode nil ...)          ; boolean
+(defcustom gmacs-theme 'auto ...)                ; auto | light | dark
+(defcustom gmacs-export-directory "~/Downloads" ...)
+(defcustom gmacs-extractor-overrides nil ...)    ; alist, §5.5
+(defcustom gmacs-render-margin 4000 ...)
+(defcustom gmacs-render-span 40000 ...)
+(defcustom gmacs-render-idle 0.08 ...)
+(defcustom gmacs-patch-max-ops 200 ...)
+(defcustom gmacs-imenu-timeout 0.5 ...)
+(defcustom gmacs-fontify-timeout 1.0 ...)
+(defcustom gmacs-hello-timeout 5.0 ...)
+(defcustom gmacs-http-max-header-bytes 8192 ...)
+(defcustom gmacs-id-max-length 96 ...)
+(defcustom gmacs-palette-max-results 200 ...)
+(defcustom gmacs-hidden-buffer-regexps '("\\` " "\\`\\*Minibuf" "\\`\\*Echo Area") ...)
+(defcustom gmacs-actions-exclude-regexps '("\\`mouse-" "\\`mwheel-" "\\`scroll-bar-") ...)
+(defcustom gmacs-confirm-destructive t ...)
+(defcustom gmacs-debug nil ...)
+
+(gmacs-settings-schema)
+;; => list of (:name SYMBOL :label S :type TYPE :doc S :choices V-or-:null
+;;             :advanced BOOL), one per setting the GUI may change.
+;; A setting absent from this list cannot be set over the wire, whatever its
+;; `defcustom' says. This is the allowlist §7.2 `set-setting' checks.
+
+(gmacs-settings-get SYMBOL)      ;; => the current value
+(gmacs-settings-set SYMBOL VALUE)
+;; Sets for this session only, via the custom setter. Does not write to disk.
+(gmacs-settings-save SYMBOL VALUE)
+;; Sets AND persists. MANDATORY implementation:
+;;   (let ((custom-file gmacs-custom-file))
+;;     (customize-save-variable SYMBOL VALUE))
+;; DESIGN.org §8: this user's `custom-file' is unset and `init.el' is 2200
+;; lines, so an unbound `customize-save-variable' writes into their init.
+;; The let-binding is not optional and feat/settings owns the test that
+;; proves `user-init-file' is byte-identical afterwards.
+(gmacs-settings-load)            ;; => t. (load gmacs-custom-file t t) at gmacs-start.
+(gmacs-settings-advanced-p)      ;; => t or nil
+(gmacs-settings-to-wire)         ;; => vector for the `settings' message (§7.3)
+#+end_src
+
+** 10.8 =gmacs-chat.el=
+
+#+begin_src elisp
+(gmacs-chat-probe-agent-shell BUFFER)            ;; => 0.95 or nil
+(gmacs-chat-extract-agent-shell BUFFER REGION)   ;; => extraction result, "chat"
+(gmacs-chat-probe-eat BUFFER)                    ;; => 0.90 or nil
+(gmacs-chat-extract-eat BUFFER REGION)           ;; => extraction result, "chat"
+(gmacs-chat-probe-comint BUFFER)                 ;; => 0.75 or nil
+(gmacs-chat-extract-comint BUFFER REGION)        ;; => extraction result, "chat"
+
+(gmacs-chat-segment-turns BUFFER REGION BOUNDARY-FN PARENT-ID)
+;; => vector of turn nodes. BOUNDARY-FN is called at a buffer position and
+;;    returns (:role R :author A :time T) when a turn starts there, else nil.
+;;    The shared segmentation engine: the three extractors above differ only
+;;    in their BOUNDARY-FN.
+
+(gmacs-chat-role-at POS)       ;; => "user"|"assistant"|"system"|"tool"|nil
+(gmacs-chat-detect-code-blocks TEXT START PARENT-ID)
+;; => vector of nodes, mixing "paragraph" and "code". Recognises triple-
+;;    backtick fences with an optional language tag and indented blocks of
+;;    four or more spaces. Positions are START plus the offset into TEXT.
+(gmacs-chat-turns MODEL)       ;; => vector of turn nodes, for tests
+#+end_src
+
+** 10.9 =gmacs-code.el=
+
+#+begin_src elisp
+(gmacs-code-probe BUFFER)              ;; => 0.85 when `prog-mode' derived and
+                                       ;;    not claimed by a higher priority, else nil
+(gmacs-code-extract BUFFER REGION)     ;; => extraction result, "code"
+(gmacs-code-language BUFFER)
+;; => a lowercase language string derived from `major-mode' by stripping
+;;    "-ts-mode"/"-mode" and mapping a fixed alist (emacs-lisp -> "elisp",
+;;    sh -> "shell", js -> "javascript", c++ -> "cpp", ...), or :null.
+(gmacs-code-save-buffer BUFFER)
+;; => (:ok (:file PATH :modified :false)) or (:error ...).
+;; Calls `save-buffer' in BUFFER. A buffer with no file is an error with
+;; code "command-failed"; Gmacs never invents a filename.
+(gmacs-code-node BUFFER BEG END PARENT-ID)
+;; => a "code" node spanning BEG..END with per-line spans.
+#+end_src
+
+** 10.10 =gmacs-vcs.el=
+
+#+begin_src elisp
+(gmacs-vcs-probe-magit BUFFER)             ;; => 0.95 in `magit-status-mode', else nil
+(gmacs-vcs-extract-magit BUFFER REGION)    ;; => extraction result, "outline"
+(gmacs-vcs-probe-diff BUFFER)              ;; => 0.85 in `diff-mode' or when the
+                                           ;;    region starts with a diff header
+(gmacs-vcs-extract-diff BUFFER REGION)     ;; => extraction result, "diff"
+
+(gmacs-vcs-parse-diff TEXT START PARENT-ID)
+;; => a "diff" node. Pure on a string, so it is unit-testable with no repo.
+;;    Understands unified diffs: "diff --git", "---"/"+++", "@@ -a,b +c,d @@",
+;;    and rename/new/deleted file headers.
+
+(gmacs-vcs-commit-activity DIRECTORY &optional DAYS)
+;; => a "chart" node, :kind "line", one series "Commits", one point per day
+;;    for the last DAYS (default 90). Data from
+;;    `git log --since --date=short --pretty=%ad', counted in elisp.
+;;    nil when DIRECTORY is not inside a git work tree.
+
+(gmacs-vcs-file-churn DIRECTORY &optional N)
+;; => a "chart" node, :kind "bar", one series "Lines changed", the top N
+;;    (default 20) paths by added+removed lines. Data from
+;;    `git log --numstat --pretty=format:'.
+
+(gmacs-vcs-chartable-p TABLE-NODE)
+;; => t when TABLE-NODE has at least one column of :type "number" and at
+;;    least one of :type "text" or "date".
+(gmacs-vcs-table-to-chart TABLE-NODE &optional KIND)
+;; => a "chart" node built from the table's :columns and :values, with
+;;    :sourceTableId set to the table's :id. KIND defaults to "line" when
+;;    the categorical column is a date and "bar" otherwise, which is the
+;;    rule DESIGN.org §12 states.
+#+end_src
+
+Both =git= calls use =process-file= with an explicit argument list, never a
+shell string, and run inside =with-timeout= (=gmacs-vcs-git-timeout=, 5.0s).
+
+*Gate.* DESIGN.org §12 is marked pending approval. =feat/vcs= implements
+=gmacs-vcs-parse-diff= and the magit extractor unconditionally; the four
+chart functions are implemented to this contract but no chart node is emitted
+into a default view model until §12 is approved. The table chart *toggle* is
+a browser-local gesture (§8.8) and is likewise gated behind the approval.
+
+** 10.11 =gmacs-session.el=
+
+#+begin_src elisp
+(gmacs-session-directory)
+;; => (expand-file-name "gmacs/sessions/" user-emacs-directory), created with
+;;    mode #o700 if absent, and chmod'ed to #o700 if it exists with looser
+;;    permissions.
+(gmacs-session-file &optional SERVER-NAME)       ;; => absolute path, "<name>.json"
+(gmacs-session-register HTTP-PORT WS-PORT TOKEN) ;; => the path written
+;; Writes {"daemon","httpPort","wsPort","pid","token","startedAt","url"}
+;; with `with-temp-file' and then (set-file-modes PATH #o600). The chmod is
+;; after the write, every time, because `with-temp-file' honours `umask'.
+(gmacs-session-unregister &optional SERVER-NAME) ;; => t
+(gmacs-session-list)
+;; => list of (:daemon S :httpPort N :wsPort N :pid N :token S :url S
+;;             :live BOOL :self BOOL), sorted by :daemon.
+(gmacs-session-live-p ENTRY)
+;; => t when the pid exists, via (file-exists-p (format "/proc/%d" PID)) on
+;;    GNU/Linux and `signal-process' with 0 elsewhere. Never sends a real
+;;    signal. A dead entry is reported, not deleted behind the user's back.
+(gmacs-session-prune)     ;; => count removed. Deletes only dead entries.
+#+end_src
+
+*No cross-daemon proxying exists.* =gmacs-session.el= contains no network
+call, no =emacsclient= invocation and no =server-eval-at=. DESIGN.org §11
+rejects proxying because one busy daemon would freeze all six.
+
+** 10.12 =gmacs-layout.el=
+
+#+begin_src elisp
+(gmacs-layout-directory)
+;; => (expand-file-name "gmacs/layouts/" user-emacs-directory), mode #o700.
+(gmacs-layout-file NAME)  ;; => path. NAME is sanitised to [A-Za-z0-9_-].
+(gmacs-layout-save NAME LAYOUT)   ;; => the path. LAYOUT is an opaque plist.
+(gmacs-layout-load NAME)          ;; => the layout plist, or nil
+(gmacs-layout-list)
+;; => list of (:name S :savedAt N :daemon S), only for the current
+;;    `server-name'. Scoped per daemon (DESIGN.org §8).
+(gmacs-layout-delete NAME)        ;; => t or nil
+(gmacs-layout-restore LAYOUT)
+;; => (:entries [(:buffer S :missing BOOL :reason S-or-:null) ...])
+;; Best-effort. An entry whose buffer no longer exists is returned with
+;; :missing t and a human-readable :reason. IT IS NEVER OMITTED -- silent
+;; dropping is how a layout is lost without anyone noticing (DESIGN.org §8).
+#+end_src
+
+** 10.13 =gmacs-export.el=
+
+#+begin_src elisp
+(gmacs-export-formats CATEGORY)
+;; => list of (:id S :label S), e.g. (("markdown" . "Markdown")) for "chat".
+;;    v1: "chat" -> markdown; "outline" in `org-mode' -> html, markdown, ascii
+;;    via org-export; everything else -> ().
+(gmacs-export-buffer BUFFER FORMAT)
+;; => (:ok (:path P :format F :bytes N)) or (:error ...)
+;; Dispatches to the functions below. Writes under
+;; `gmacs-export-directory', creating it if absent, with a name derived from
+;; the buffer name sanitised to [A-Za-z0-9._-] plus the format's extension,
+;; uniquified with a numeric suffix rather than overwriting.
+(gmacs-export-chat-markdown BUFFER PATH)  ;; => bytes written
+(gmacs-export-org BUFFER FORMAT PATH)     ;; => bytes written, via org-export
+(gmacs-export-reveal PATH)
+;; => t. Calls (gmacs-actions-invoke ... 'reveal-in-folder ...) when
+;;    available, else `dired-jump' on the containing directory, else opens
+;;    the directory in `dired'. Never shells out to `open'.
+#+end_src
+
+*No exported file is ever served over HTTP.* §6.2's route table is closed and
+=gmacs-export-directory= is not in it. DESIGN.org §8 chose a reported path
+plus Reveal precisely so the server never serves an arbitrary path.
+
+** 10.14 =gmacs-xwidget.el=
+
+#+begin_src elisp
+;;;###autoload
+(gmacs-open-here)
+;; interactive. => the buffer displaying the xwidget, or nil.
+;; Starts the server if needed, then calls `xwidget-webkit-browse-url' on
+;; (gmacs-url). Signals a user-error when `xwidget-webkit-browse-url' is
+;; unbound, naming `gmacs-open' as the alternative.
+;; This file is five lines of logic and touches nothing else. DESIGN.org §10:
+;; it must never influence the design of anything else, and deleting it must
+;; cost nothing.
+#+end_src
+
+* 11. What an implementer must not do
+
+A short, blunt list, because these are the failures that a parallel build
+cannot recover from.
+
+1. Do not rename anything in this document. Change it here first.
+2. Do not add a =defcustom= outside =gmacs-settings.el=.
+3. Do not =require= =eat=, =agent-shell=, =magit= or =org= at top level.
+4. Do not call =json-serialize= or =json-parse-string= directly. Use
+   =gmacs-json-encode= / =gmacs-json-decode= (§3.3).
+5. Do not put elisp =nil= in a JSON value position. Use =:null= or =:false=.
+6. Do not put an elisp list in a JSON array position. Use a vector.
+7. Do not emit a node without =:id= and =:pos=. Spans included.
+8. Do not generate an id from a counter. Use =gmacs-make-id= and §4.5's key
+   recipe.
+9. Do not read =httpd-host=, =httpd-port= or any =simple-httpd= symbol.
+10. Do not write =:host= from a variable in either listener. The literal
+    ="127.0.0.1"= appears at both call sites.
+11. Do not call =customize-save-variable= without let-binding =custom-file=
+    to =gmacs-custom-file=.
+12. Do not let a process filter, sentinel, timer or hook signal.
+13. Do not add a CSS class or an HTML id that is not in §8.
+14. Do not put business logic in =gmacs.js=. Classification, structure
+    inference, action resolution and patch computation happen in elisp, where
+    ERT can reach them (TESTING.org §6).
+15. Do not reference an absolute URL in any shipped asset.
+16. Do not touch a file you do not own in §1.
+
+* 12. Open against DESIGN.org
+
+Carried forward, not resolved here:
+
+1. *DESIGN.org §12 charts remain pending user approval.* §10.10 specifies the
+   API so =feat/vcs= can be written and tested, and gates emission behind the
+   approval. If the definition changes, §10.10 and §8.4's chart classes
+   change with it and this document is revised before =feat/vcs= merges.
+2. *=schemaVersion= is 1 and this document defines it.* Any field added to
+   §4 or §7 is additive and does not bump it. Any field removed, renamed or
+   retyped bumps it to 2, and VERIFICATION.org's "new schema fields documented
+   in DESIGN.org §4" checkbox covers it.

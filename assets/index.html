@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<!--
+  Gmacs - the single page.
+
+  Structural shell only. Every id here is from API.org section 8.1 and nothing
+  else is an id. Every class here is from API.org sections 8.3-8.6. All
+  behaviour lives in gmacs.js; all appearance lives in gmacs.css.
+
+  Three rules this file must never break:
+    1. The bootstrap placeholder of API.org section 6.4 appears exactly once in
+       this file, as the whole text content of the last element in <head>.
+       gmacs-server.el substitutes it at serve time and refuses to start if it
+       is gone, so it must never be written a second time - not even here in a
+       comment, because the substitution is a plain literal replacement.
+    2. Zero inline event handlers and zero inline script or style. The
+       Content-Security-Policy served with this page has no 'unsafe-inline'.
+    3. Zero external URLs. Every reference is relative to this directory.
+-->
+<html lang="en" data-gmacs-theme="auto" data-gmacs-mode="beginner" data-gmacs-state="connecting" data-gmacs-category="none">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Gmacs</title>
+    <link rel="stylesheet" href="gmacs.css">
+    <script src="gmacs.js" defer></script>
+    <script id="gmacs-bootstrap" type="application/json">__GMACS_BOOTSTRAP__</script>
+  </head>
+  <body>
+    <div id="gmacs-root">
+
+      <header id="gmacs-titlebar">
+        <div id="gmacs-brand">Gmacs</div>
+        <div id="gmacs-daemon-switcher" class="gmacs-daemon"></div>
+        <div id="gmacs-connection-status" class="gmacs-status" aria-live="polite"></div>
+        <button id="gmacs-mode-toggle" type="button" title="Switch between Beginner and Advanced">Beginner</button>
+        <button id="gmacs-theme-toggle" type="button" title="Switch between light and dark">Theme</button>
+        <button id="gmacs-settings-button" type="button" title="Open settings">Settings</button>
+      </header>
+
+      <aside id="gmacs-sidebar" class="gmacs-sidebar" aria-label="Buffers">
+        <input id="gmacs-sidebar-filter" type="search" placeholder="Filter buffers" aria-label="Filter buffers" autocomplete="off" spellcheck="false">
+        <nav id="gmacs-sidebar-groups" aria-label="Buffers by category"></nav>
+      </aside>
+
+      <main id="gmacs-main">
+        <div id="gmacs-tabbar" role="tablist" aria-label="Open buffers"></div>
+        <div id="gmacs-actionbar" class="gmacs-actionbar" role="toolbar" aria-label="Actions"></div>
+        <div id="gmacs-view" tabindex="0" aria-label="Buffer"></div>
+        <div id="gmacs-view-overlay" aria-live="polite"></div>
+      </main>
+
+      <aside id="gmacs-inspector" class="gmacs-inspector gmacs-advanced" aria-label="View-model inspector">
+        <div id="gmacs-inspector-meta"></div>
+        <pre id="gmacs-inspector-json" class="gmacs-inspector__json"></pre>
+        <div id="gmacs-extractor-picker"></div>
+      </aside>
+
+      <footer id="gmacs-statusbar" class="gmacs-status">
+        <span id="gmacs-status-buffer" class="gmacs-status__item"></span>
+        <span id="gmacs-status-position" class="gmacs-status__item"></span>
+        <span id="gmacs-status-modified" class="gmacs-status__item"></span>
+        <span id="gmacs-status-confidence" class="gmacs-status__item gmacs-advanced"></span>
+        <button id="gmacs-save-button" type="button" title="Save this buffer">Save</button>
+      </footer>
+
+    </div>
+
+    <dialog id="gmacs-palette" class="gmacs-dialog gmacs-palette" aria-label="Commands">
+      <div class="gmacs-dialog__header">
+        <h2 class="gmacs-dialog__title">Commands</h2>
+      </div>
+      <div class="gmacs-dialog__body">
+        <input id="gmacs-palette-input" class="gmacs-palette__input" type="text" placeholder="Type to search commands" aria-label="Search commands" autocomplete="off" spellcheck="false">
+        <ul id="gmacs-palette-results"></ul>
+      </div>
+    </dialog>
+
+    <dialog id="gmacs-settings-panel" class="gmacs-dialog gmacs-settings" aria-label="Settings">
+      <div class="gmacs-dialog__header">
+        <h2 class="gmacs-dialog__title">Settings</h2>
+        <button id="gmacs-settings-close" class="gmacs-dialog__close" type="button" title="Close settings" aria-label="Close settings">Close</button>
+      </div>
+      <div class="gmacs-dialog__body">
+        <form id="gmacs-settings-form"></form>
+      </div>
+    </dialog>
+
+    <dialog id="gmacs-confirm" class="gmacs-dialog" aria-label="Please confirm">
+      <div class="gmacs-dialog__header">
+        <h2 class="gmacs-dialog__title">Are you sure?</h2>
+      </div>
+      <div class="gmacs-dialog__body">
+        <p id="gmacs-confirm-message"></p>
+      </div>
+      <div class="gmacs-dialog__footer">
+        <button id="gmacs-confirm-cancel" type="button">Cancel</button>
+        <button id="gmacs-confirm-accept" type="button">Yes, do it</button>
+      </div>
+    </dialog>
+
+    <dialog id="gmacs-eval" class="gmacs-dialog gmacs-advanced" aria-label="Evaluate elisp">
+      <div class="gmacs-dialog__header">
+        <h2 class="gmacs-dialog__title">Evaluate elisp</h2>
+      </div>
+      <div class="gmacs-dialog__body">
+        <textarea id="gmacs-eval-input" rows="6" aria-label="Expression to evaluate" spellcheck="false"></textarea>
+        <pre id="gmacs-eval-output" aria-live="polite"></pre>
+      </div>
+      <div class="gmacs-dialog__footer">
+        <button id="gmacs-eval-run" type="button">Evaluate</button>
+      </div>
+    </dialog>
+
+    <dialog id="gmacs-export-panel" class="gmacs-dialog" aria-label="Export">
+      <div class="gmacs-dialog__header">
+        <h2 class="gmacs-dialog__title">Export</h2>
+      </div>
+      <div class="gmacs-dialog__body">
+        <ul id="gmacs-export-formats"></ul>
+        <p id="gmacs-export-result" aria-live="polite"></p>
+      </div>
+      <div class="gmacs-dialog__footer">
+        <button id="gmacs-export-reveal" type="button">Show the file</button>
+      </div>
+    </dialog>
+
+    <dialog id="gmacs-layout-picker" class="gmacs-dialog" aria-label="Layouts">
+      <div class="gmacs-dialog__header">
+        <h2 class="gmacs-dialog__title">Layouts</h2>
+      </div>
+      <div class="gmacs-dialog__body">
+        <ul id="gmacs-layout-list"></ul>
+      </div>
+      <div class="gmacs-dialog__footer">
+        <input id="gmacs-layout-name" type="text" placeholder="Name this layout" aria-label="Layout name" autocomplete="off" spellcheck="false">
+        <button id="gmacs-layout-save" type="button">Save layout</button>
+      </div>
+    </dialog>
+
+    <div id="gmacs-toast-host" aria-live="polite"></div>
+  </body>
+</html>

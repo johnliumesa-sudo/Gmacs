@@ -1,0 +1,2935 @@
+/* gmacs.css -- the entire visual system for Gmacs.
+ *
+ * Contract: API.org section 8. Every token name in section 8.7 is declared
+ * here with the stated default; every class in sections 8.4, 8.5 and 8.6 is
+ * styled here; no other class exists.
+ *
+ * The one rule that makes this file themeable: NO component hardcodes a
+ * radius, a spacing, a colour or a duration. Every such value is var() of a
+ * token. Drop in a file that redeclares the same token names and the whole
+ * interface changes without touching a single rule below.
+ *
+ * Fully local: no remote font declarations, no cross-origin imports, no
+ * absolute references of any kind. The chrome uses the system UI stack;
+ * monospace appears only where code, diffs, JSON or elisp actually live.
+ *
+ * Layout regions are the only things styled by id (API.org 8.1), plus the
+ * singletons that section 8 names as ids and gives no class: the sidebar
+ * filter, the dialogs' own frames, the overlay and the toast host.
+ *
+ * Table of contents
+ *   1.  Design tokens - light
+ *   2.  Design tokens - dark, twice
+ *   3.  Density, motion preference
+ *   4.  Derived spacing
+ *   5.  Reset and base
+ *   6.  Beginner / Advanced
+ *   7.  Layout regions
+ *   8.  Titlebar, daemon switcher, connection status
+ *   9.  Sidebar
+ *   10. Tabs
+ *   11. Action bar
+ *   12. View and overlay
+ *   13. Inspector
+ *   14. Status bar
+ *   15. Dialogs
+ *   16. Command palette
+ *   17. Settings panel
+ *   18. Confirm, eval, export, layout picker
+ *   19. Toasts, spinner, empty state
+ *   20. View-model nodes
+ *   21. Face classes
+ *   22. State flags
+ *   23. Responsive
+ */
+
+/* ===================================================================
+ * 1. Design tokens - light is the :root default
+ * =================================================================== */
+
+:root {
+  color-scheme: light;
+
+  /* Colour - surfaces and text */
+  --gmacs-color-bg: #fbfbfd;
+  --gmacs-color-bg-raised: #ffffff;
+  --gmacs-color-bg-sunken: #f2f3f6;
+  --gmacs-color-bg-overlay: rgba(16, 17, 19, .40);
+  --gmacs-color-surface: #ffffff;
+  --gmacs-color-surface-hover: #f4f5f8;
+  --gmacs-color-surface-active: #e9ebf0;
+  --gmacs-color-border: #e3e5ea;
+  --gmacs-color-border-strong: #c8ccd4;
+  --gmacs-color-text: #17191d;
+  --gmacs-color-text-muted: #5b616b;
+  --gmacs-color-text-faint: #8b919b;
+  --gmacs-color-text-inverse: #ffffff;
+  --gmacs-color-accent: #3b6ef6;
+  --gmacs-color-accent-hover: #2f5ae0;
+  --gmacs-color-accent-subtle: #e8efff;
+  --gmacs-color-accent-text: #ffffff;
+  --gmacs-color-danger: #d7263d;
+  --gmacs-color-danger-hover: #b71e32;
+  --gmacs-color-danger-subtle: #ffeaed;
+  --gmacs-color-danger-text: #ffffff;
+  --gmacs-color-success: #1a7f4b;
+  --gmacs-color-warning: #a8690a;
+  --gmacs-color-info: #2a6f97;
+  --gmacs-color-focus-ring: #3b6ef6;
+  --gmacs-color-selection: #cfe0ff;
+
+  /* Colour - diff */
+  --gmacs-color-diff-added-bg: #e6f6ea;
+  --gmacs-color-diff-added-text: #145c32;
+  --gmacs-color-diff-removed-bg: #fdeaec;
+  --gmacs-color-diff-removed-text: #8e1b2b;
+  --gmacs-color-diff-context-text: #5b616b;
+  --gmacs-color-diff-hunk-bg: #eef1f7;
+  --gmacs-color-diff-gutter: #8b919b;
+
+  /* Colour - chat */
+  --gmacs-color-chat-user-bg: #e8efff;
+  --gmacs-color-chat-assistant-bg: #ffffff;
+  --gmacs-color-chat-system-bg: #f2f3f6;
+  --gmacs-color-chat-tool-bg: #fff7e6;
+  --gmacs-color-chat-user-accent: #3b6ef6;
+  --gmacs-color-chat-assistant-accent: #1a7f4b;
+  --gmacs-color-chat-system-accent: #8b919b;
+  --gmacs-color-chat-tool-accent: #a8690a;
+
+  /* Colour - syntax, one per gmacs-face--* class */
+  --gmacs-color-syntax-keyword: #7c3aed;
+  --gmacs-color-syntax-string: #1a7f4b;
+  --gmacs-color-syntax-comment: #7a818c;
+  --gmacs-color-syntax-doc: #5f6c7b;
+  --gmacs-color-syntax-function: #1d4ed8;
+  --gmacs-color-syntax-variable: #9a3412;
+  --gmacs-color-syntax-type: #0e7490;
+  --gmacs-color-syntax-constant: #b45309;
+  --gmacs-color-syntax-builtin: #6d28d9;
+  --gmacs-color-syntax-preprocessor: #9d174d;
+  --gmacs-color-syntax-negation: #d7263d;
+  --gmacs-color-syntax-number: #b45309;
+  --gmacs-color-syntax-punctuation: #5b616b;
+  --gmacs-color-syntax-property: #0369a1;
+  --gmacs-color-syntax-heading: #17191d;
+  --gmacs-color-syntax-branch: #1a7f4b;
+  --gmacs-color-syntax-hash: #8b919b;
+
+  /* Colour - chart */
+  --gmacs-color-series-1: #3b6ef6;
+  --gmacs-color-series-2: #1a7f4b;
+  --gmacs-color-series-3: #a8690a;
+  --gmacs-color-series-4: #7c3aed;
+  --gmacs-color-series-5: #0e7490;
+  --gmacs-color-series-6: #d7263d;
+  --gmacs-color-series-7: #9d174d;
+  --gmacs-color-series-8: #4d5560;
+  --gmacs-color-chart-grid: #e3e5ea;
+  --gmacs-color-chart-axis: #8b919b;
+
+  /* Spacing */
+  --gmacs-space-0: 0;
+  --gmacs-space-1: 2px;
+  --gmacs-space-2: 4px;
+  --gmacs-space-3: 8px;
+  --gmacs-space-4: 12px;
+  --gmacs-space-5: 16px;
+  --gmacs-space-6: 24px;
+  --gmacs-space-7: 32px;
+  --gmacs-space-8: 48px;
+
+  /* Radius - one scale, used everywhere, nothing square by accident */
+  --gmacs-radius-sm: 4px;
+  --gmacs-radius-md: 8px;
+  --gmacs-radius-lg: 12px;
+  --gmacs-radius-xl: 18px;
+  --gmacs-radius-pill: 999px;
+
+  /* Type */
+  --gmacs-font-ui: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --gmacs-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --gmacs-text-xs: 11px;
+  --gmacs-text-sm: 12px;
+  --gmacs-text-md: 14px;
+  --gmacs-text-lg: 16px;
+  --gmacs-text-xl: 20px;
+  --gmacs-text-2xl: 26px;
+  --gmacs-leading-tight: 1.25;
+  --gmacs-leading-normal: 1.5;
+  --gmacs-leading-relaxed: 1.7;
+  --gmacs-weight-normal: 400;
+  --gmacs-weight-medium: 500;
+  --gmacs-weight-semibold: 600;
+  --gmacs-weight-bold: 700;
+
+  /* Elevation */
+  --gmacs-shadow-sm: 0 1px 2px rgba(16, 17, 19, .06);
+  --gmacs-shadow-md: 0 2px 8px rgba(16, 17, 19, .10);
+  --gmacs-shadow-lg: 0 12px 32px rgba(16, 17, 19, .18);
+
+  /* Motion */
+  --gmacs-duration-fast: 90ms;
+  --gmacs-duration-base: 160ms;
+  --gmacs-duration-slow: 280ms;
+  --gmacs-ease-standard: cubic-bezier(.2, 0, 0, 1);
+  --gmacs-ease-emphasized: cubic-bezier(.2, 0, 0, 1.2);
+
+  /* Layout */
+  --gmacs-sidebar-width: 264px;
+  --gmacs-inspector-width: 360px;
+  --gmacs-titlebar-height: 48px;
+  --gmacs-tabbar-height: 36px;
+  --gmacs-actionbar-height: 44px;
+  --gmacs-statusbar-height: 28px;
+  --gmacs-content-max-width: 920px;
+  --gmacs-density: 1;
+  --gmacs-focus-ring-width: 2px;
+}
+
+/* ===================================================================
+ * 2. Design tokens - dark.
+ *
+ * Declared twice, exactly as API.org 8.2 requires: once for the explicit
+ * override and once for "auto" following the system. The two blocks are
+ * identical and must stay identical.
+ * =================================================================== */
+
+[data-gmacs-theme="dark"] {
+  color-scheme: dark;
+
+  --gmacs-color-bg: #16171a;
+  --gmacs-color-bg-raised: #1e2024;
+  --gmacs-color-bg-sunken: #101113;
+  --gmacs-color-bg-overlay: rgba(0, 0, 0, .60);
+  --gmacs-color-surface: #1e2024;
+  --gmacs-color-surface-hover: #26282d;
+  --gmacs-color-surface-active: #2e3137;
+  --gmacs-color-border: #2c2f35;
+  --gmacs-color-border-strong: #3d414a;
+  --gmacs-color-text: #e8eaee;
+  --gmacs-color-text-muted: #a0a6b0;
+  --gmacs-color-text-faint: #70767f;
+  --gmacs-color-text-inverse: #16171a;
+  --gmacs-color-accent: #6f95ff;
+  --gmacs-color-accent-hover: #89a9ff;
+  --gmacs-color-accent-subtle: #1d2740;
+  --gmacs-color-accent-text: #10131b;
+  --gmacs-color-danger: #ff6b7d;
+  --gmacs-color-danger-hover: #ff8a98;
+  --gmacs-color-danger-subtle: #3a1a1f;
+  --gmacs-color-danger-text: #1a0e10;
+  --gmacs-color-success: #4cc98a;
+  --gmacs-color-warning: #e0a53c;
+  --gmacs-color-info: #6cb6e3;
+  --gmacs-color-focus-ring: #8fb0ff;
+  --gmacs-color-selection: #2b3c66;
+
+  --gmacs-color-diff-added-bg: #14301f;
+  --gmacs-color-diff-added-text: #8fe0b0;
+  --gmacs-color-diff-removed-bg: #361518;
+  --gmacs-color-diff-removed-text: #ff9aa6;
+  --gmacs-color-diff-context-text: #9aa0aa;
+  --gmacs-color-diff-hunk-bg: #1b1f27;
+  --gmacs-color-diff-gutter: #6b7179;
+
+  --gmacs-color-chat-user-bg: #1d2740;
+  --gmacs-color-chat-assistant-bg: #1e2024;
+  --gmacs-color-chat-system-bg: #191b1f;
+  --gmacs-color-chat-tool-bg: #2b2415;
+  --gmacs-color-chat-user-accent: #6f95ff;
+  --gmacs-color-chat-assistant-accent: #4cc98a;
+  --gmacs-color-chat-system-accent: #70767f;
+  --gmacs-color-chat-tool-accent: #e0a53c;
+
+  --gmacs-color-syntax-keyword: #c4a4ff;
+  --gmacs-color-syntax-string: #8fe0b0;
+  --gmacs-color-syntax-comment: #808792;
+  --gmacs-color-syntax-doc: #9fb0c2;
+  --gmacs-color-syntax-function: #8ab0ff;
+  --gmacs-color-syntax-variable: #f0b48a;
+  --gmacs-color-syntax-type: #7fd4e8;
+  --gmacs-color-syntax-constant: #f0c06a;
+  --gmacs-color-syntax-builtin: #b79aff;
+  --gmacs-color-syntax-preprocessor: #f093b8;
+  --gmacs-color-syntax-negation: #ff6b7d;
+  --gmacs-color-syntax-number: #f0c06a;
+  --gmacs-color-syntax-punctuation: #9aa0aa;
+  --gmacs-color-syntax-property: #7ec3f0;
+  --gmacs-color-syntax-heading: #e8eaee;
+  --gmacs-color-syntax-branch: #4cc98a;
+  --gmacs-color-syntax-hash: #9aa0aa;
+
+  --gmacs-color-series-1: #6f95ff;
+  --gmacs-color-series-2: #4cc98a;
+  --gmacs-color-series-3: #e0a53c;
+  --gmacs-color-series-4: #c4a4ff;
+  --gmacs-color-series-5: #7fd4e8;
+  --gmacs-color-series-6: #ff6b7d;
+  --gmacs-color-series-7: #f093b8;
+  --gmacs-color-series-8: #a0a6b0;
+  --gmacs-color-chart-grid: #2c2f35;
+  --gmacs-color-chart-axis: #70767f;
+
+  --gmacs-shadow-sm: 0 1px 2px rgba(0, 0, 0, .40);
+  --gmacs-shadow-md: 0 2px 8px rgba(0, 0, 0, .50);
+  --gmacs-shadow-lg: 0 12px 32px rgba(0, 0, 0, .60);
+}
+
+@media (prefers-color-scheme: dark) {
+  [data-gmacs-theme="auto"] {
+    color-scheme: dark;
+
+    --gmacs-color-bg: #16171a;
+    --gmacs-color-bg-raised: #1e2024;
+    --gmacs-color-bg-sunken: #101113;
+    --gmacs-color-bg-overlay: rgba(0, 0, 0, .60);
+    --gmacs-color-surface: #1e2024;
+    --gmacs-color-surface-hover: #26282d;
+    --gmacs-color-surface-active: #2e3137;
+    --gmacs-color-border: #2c2f35;
+    --gmacs-color-border-strong: #3d414a;
+    --gmacs-color-text: #e8eaee;
+    --gmacs-color-text-muted: #a0a6b0;
+    --gmacs-color-text-faint: #70767f;
+    --gmacs-color-text-inverse: #16171a;
+    --gmacs-color-accent: #6f95ff;
+    --gmacs-color-accent-hover: #89a9ff;
+    --gmacs-color-accent-subtle: #1d2740;
+    --gmacs-color-accent-text: #10131b;
+    --gmacs-color-danger: #ff6b7d;
+    --gmacs-color-danger-hover: #ff8a98;
+    --gmacs-color-danger-subtle: #3a1a1f;
+    --gmacs-color-danger-text: #1a0e10;
+    --gmacs-color-success: #4cc98a;
+    --gmacs-color-warning: #e0a53c;
+    --gmacs-color-info: #6cb6e3;
+    --gmacs-color-focus-ring: #8fb0ff;
+    --gmacs-color-selection: #2b3c66;
+
+    --gmacs-color-diff-added-bg: #14301f;
+    --gmacs-color-diff-added-text: #8fe0b0;
+    --gmacs-color-diff-removed-bg: #361518;
+    --gmacs-color-diff-removed-text: #ff9aa6;
+    --gmacs-color-diff-context-text: #9aa0aa;
+    --gmacs-color-diff-hunk-bg: #1b1f27;
+    --gmacs-color-diff-gutter: #6b7179;
+
+    --gmacs-color-chat-user-bg: #1d2740;
+    --gmacs-color-chat-assistant-bg: #1e2024;
+    --gmacs-color-chat-system-bg: #191b1f;
+    --gmacs-color-chat-tool-bg: #2b2415;
+    --gmacs-color-chat-user-accent: #6f95ff;
+    --gmacs-color-chat-assistant-accent: #4cc98a;
+    --gmacs-color-chat-system-accent: #70767f;
+    --gmacs-color-chat-tool-accent: #e0a53c;
+
+    --gmacs-color-syntax-keyword: #c4a4ff;
+    --gmacs-color-syntax-string: #8fe0b0;
+    --gmacs-color-syntax-comment: #808792;
+    --gmacs-color-syntax-doc: #9fb0c2;
+    --gmacs-color-syntax-function: #8ab0ff;
+    --gmacs-color-syntax-variable: #f0b48a;
+    --gmacs-color-syntax-type: #7fd4e8;
+    --gmacs-color-syntax-constant: #f0c06a;
+    --gmacs-color-syntax-builtin: #b79aff;
+    --gmacs-color-syntax-preprocessor: #f093b8;
+    --gmacs-color-syntax-negation: #ff6b7d;
+    --gmacs-color-syntax-number: #f0c06a;
+    --gmacs-color-syntax-punctuation: #9aa0aa;
+    --gmacs-color-syntax-property: #7ec3f0;
+    --gmacs-color-syntax-heading: #e8eaee;
+    --gmacs-color-syntax-branch: #4cc98a;
+    --gmacs-color-syntax-hash: #9aa0aa;
+
+    --gmacs-color-series-1: #6f95ff;
+    --gmacs-color-series-2: #4cc98a;
+    --gmacs-color-series-3: #e0a53c;
+    --gmacs-color-series-4: #c4a4ff;
+    --gmacs-color-series-5: #7fd4e8;
+    --gmacs-color-series-6: #ff6b7d;
+    --gmacs-color-series-7: #f093b8;
+    --gmacs-color-series-8: #a0a6b0;
+    --gmacs-color-chart-grid: #2c2f35;
+    --gmacs-color-chart-axis: #70767f;
+
+    --gmacs-shadow-sm: 0 1px 2px rgba(0, 0, 0, .40);
+    --gmacs-shadow-md: 0 2px 8px rgba(0, 0, 0, .50);
+    --gmacs-shadow-lg: 0 12px 32px rgba(0, 0, 0, .60);
+  }
+}
+
+/* ===================================================================
+ * 3. Density and motion preference
+ * =================================================================== */
+
+/* Advanced mode is denser. This is the only layout difference between the
+ * two modes: Advanced reveals more and packs tighter, it never rearranges. */
+[data-gmacs-mode="advanced"] {
+  --gmacs-density: .85;
+}
+
+/* Motion respects the user: zero the duration tokens rather than scattering
+ * prefers-reduced-motion guards through the file. Everything animated below
+ * reads its duration from one of these three. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --gmacs-duration-fast: 0ms;
+    --gmacs-duration-base: 0ms;
+    --gmacs-duration-slow: 0ms;
+  }
+}
+
+/* ===================================================================
+ * 4. Derived spacing
+ *
+ * These are not tokens. They are the spacing scale multiplied by the density
+ * token, so that Advanced mode tightens every gap at once. They contain no
+ * literal values: redefine --gmacs-space-* and these follow.
+ * =================================================================== */
+
+:root {
+  --gmacs-gap-1: calc(var(--gmacs-space-1) * var(--gmacs-density));
+  --gmacs-gap-2: calc(var(--gmacs-space-2) * var(--gmacs-density));
+  --gmacs-gap-3: calc(var(--gmacs-space-3) * var(--gmacs-density));
+  --gmacs-gap-4: calc(var(--gmacs-space-4) * var(--gmacs-density));
+  --gmacs-gap-5: calc(var(--gmacs-space-5) * var(--gmacs-density));
+  --gmacs-gap-6: calc(var(--gmacs-space-6) * var(--gmacs-density));
+  --gmacs-gap-7: calc(var(--gmacs-space-7) * var(--gmacs-density));
+  --gmacs-gap-8: calc(var(--gmacs-space-8) * var(--gmacs-density));
+}
+
+/* ===================================================================
+ * 5. Reset and base
+ * =================================================================== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: var(--gmacs-space-0);
+  padding: var(--gmacs-space-0);
+}
+
+body {
+  background: var(--gmacs-color-bg);
+  color: var(--gmacs-color-text);
+  font-family: var(--gmacs-font-ui);
+  font-size: var(--gmacs-text-md);
+  font-weight: var(--gmacs-weight-normal);
+  line-height: var(--gmacs-leading-normal);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+::selection {
+  background: var(--gmacs-color-selection);
+}
+
+:focus-visible {
+  outline: var(--gmacs-focus-ring-width) solid var(--gmacs-color-focus-ring);
+  outline-offset: var(--gmacs-space-1);
+  border-radius: var(--gmacs-radius-sm);
+}
+
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+p,
+ul,
+ol,
+figure,
+pre {
+  margin: var(--gmacs-space-0);
+  padding: var(--gmacs-space-0);
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+/* Base chrome control. The view-model .gmacs-button block below overrides
+ * this deliberately, which is why it comes later in the file. */
+button {
+  font: inherit;
+  font-weight: var(--gmacs-weight-medium);
+  color: var(--gmacs-color-text);
+  background: var(--gmacs-color-surface);
+  border: 1px solid var(--gmacs-color-border);
+  border-radius: var(--gmacs-radius-md);
+  padding: var(--gmacs-gap-2) var(--gmacs-gap-4);
+  cursor: pointer;
+  transition:
+    background var(--gmacs-duration-fast) var(--gmacs-ease-standard),
+    border-color var(--gmacs-duration-fast) var(--gmacs-ease-standard),
+    box-shadow var(--gmacs-duration-fast) var(--gmacs-ease-standard);
+}
+
+button:hover {
+  background: var(--gmacs-color-surface-hover);
+  border-color: var(--gmacs-color-border-strong);
+}
+
+button:active {
+  background: var(--gmacs-color-surface-active);
+}
+
+button:disabled {
+  color: var(--gmacs-color-text-faint);
+  cursor: default;
+  opacity: .6;
+}
+
+input,
+textarea,
+select {
+  font: inherit;
+  color: var(--gmacs-color-text);
+  background: var(--gmacs-color-bg-raised);
+  border: 1px solid var(--gmacs-color-border);
+  border-radius: var(--gmacs-radius-md);
+  padding: var(--gmacs-gap-2) var(--gmacs-gap-3);
+  transition: border-color var(--gmacs-duration-fast) var(--gmacs-ease-standard);
+}
+
+input:hover,
+textarea:hover,
+select:hover {
+  border-color: var(--gmacs-color-border-strong);
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--gmacs-color-accent);
+  width: var(--gmacs-space-5);
+  height: var(--gmacs-space-5);
+  padding: var(--gmacs-space-0);
+}
+
+textarea {
+  font-family: var(--gmacs-font-mono);
+  font-size: var(--gmacs-text-sm);
+  line-height: var(--gmacs-leading-normal);
+  resize: vertical;
+}
+
+a {
+  color: var(--gmacs-color-accent);
+  text-decoration: none;
+}
+
+a:hover {
+  color: var(--gmacs-color-accent-hover);
+  text-decoration: underline;
+}
+
+/* ===================================================================
+ * 6. Beginner / Advanced
+ *
+ * Advanced is strictly additive and that is enforced structurally: the
+ * elements exist in the DOM in both modes, CSS decides whether they are
+ * shown. JavaScript never removes a node to hide a mode.
+ * =================================================================== */
+
+[data-gmacs-mode="beginner"] .gmacs-advanced {
+  display: none;
+}
+
+[data-gmacs-mode="beginner"] .gmacs-settings__row--advanced {
+  display: none;
+}
+
+/* ===================================================================
+ * 7. Layout regions
+ * =================================================================== */
+
+#gmacs-root {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "titlebar titlebar  titlebar"
+    "sidebar  main      inspector"
+    "statusbar statusbar statusbar";
+  height: 100vh;
+  height: 100dvh;
+  background: var(--gmacs-color-bg);
+}
+
+#gmacs-titlebar {
+  grid-area: titlebar;
+  display: flex;
+  align-items: center;
+  gap: var(--gmacs-gap-3);
+  min-height: var(--gmacs-titlebar-height);
+  padding: var(--gmacs-gap-2) var(--gmacs-gap-5);
+  background: var(--gmacs-color-bg-raised);
+  border-bottom: 1px solid var(--gmacs-color-border);
+}
+
+#gmacs-sidebar {
+  grid-area: sidebar;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gmacs-gap-3);
+  width: var(--gmacs-sidebar-width);
+  min-width: 0;
+  padding: var(--gmacs-gap-4);
+  background: var(--gmacs-color-bg-sunken);
+  border-right: 1px solid var(--gmacs-color-border);
+  overflow: hidden;
+}
+
+#gmacs-main {
+  grid-area: main;
+  position: relative;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  background: var(--gmacs-color-bg);
+}
+
+#gmacs-inspector {
+  grid-area: inspector;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gmacs-gap-4);
+  width: var(--gmacs-inspector-width);
+  min-width: 0;
+  padding: var(--gmacs-gap-5);
+  background: var(--gmacs-color-bg-sunken);
+  border-left: 1px solid var(--gmacs-color-border);
+  overflow: auto;
+}
+
+#gmacs-statusbar {
+  grid-area: statusbar;
+  display: flex;
+  align-items: center;
+  gap: var(--gmacs-gap-4);
+  min-height: var(--gmacs-statusbar-height);
+  padding: var(--gmacs-gap-1) var(--gmacs-gap-5);
+  background: var(--gmacs-color-bg-raised);
+  border-top: 1px solid var(--gmacs-color-border);
+  font-size: var(--gmacs-text-sm);
+  color: var(--gmacs-color-text-muted);
+}
+
+/* ===================================================================
+ * 8. Titlebar, daemon switcher, connection status
+ * =================================================================== */
+
+#gmacs-brand {
+  font-size: var(--gmacs-text-lg);
+  font-weight: var(--gmacs-weight-semibold);
+  letter-spacing: .01em;
+  padding-right: var(--gmacs-gap-2);
+  white-space: nowrap;
+}
+
+#gmacs-daemon-switcher {
+  display: flex;
+  align-items: center;
+  gap: var(--gmacs-gap-2);
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+#gmacs-connection-status {
+  display: flex;
+  align-items: center;
+  gap: var(--gmacs-gap-2);
+  margin-left: auto;
+  font-size: var(--gmacs-text-sm);
+  color: var(--gmacs-color-text-muted);
+  white-space: nowrap;
+}
+
+#gmacs-mode-toggle,
+#gmacs-theme-toggle,
+#gmacs-settings-button {
+  border-radius: var(--gmacs-radius-pill);
+  padding: var(--gmacs-gap-2) var(--gmacs-gap-4);
+  font-size: var(--gmacs-text-sm);
+  white-space: nowrap;
+}
+
+/* Daemon switcher entries */
+.gmacs-daemon__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gmacs-gap-2);
+  padding: var(--gmacs-gap-1) var(--gmacs-gap-3);
+  border: 1px solid var(--gmacs-color-border);
+  border-radius: var(--gmacs-radius-pill);
+  background: var(--gmacs-color-surface);
+  color: var(--gmacs-color-text-muted);
+  font-size: var(--gmacs-text-sm);
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background var(--gmacs-duration-fast) var(--gmacs-ease-standard),
+    color var(--gmacs-duration-fast) var(--gmacs-ease-standard),
+    border-color var(--gmacs-duration-fast) var(--gmacs-ease-standard);
+}
+
+.gmacs-daemon__item:hover {
+  background: var(--gmacs-color-surface-hover);
+  border-color: var(--gmacs-color-border-strong);
+  color: var(--gmacs-color-text);
+}
+
+.gmacs-daemon__name {
+  font-weight: var(--gmacs-weight-medium);
+}
+
+.gmacs-daemon__port {
+  font-family: var(--gmacs-font-mono);
+  font-size: var(--gmacs-text-xs);
+  color: var(--gmacs-color-text-faint);
+}
+
+.gmacs-daemon__dot {
+  width: var(--gmacs-space-3);
+  height: var(--gmacs-space-3);
+  border-radius: var(--gmacs-radius-pill);
+  background: var(--gmacs-color-success);
+  flex: none;
+}
+
+.gmacs-daemon__item--self {
+  background: var(--gmacs-color-accent-subtle);
+  border-color: var(--gmacs-color-accent);
+  color: var(--gmacs-color-text);
+  font-weight: var(--gmacs-weight-semibold);
+  cursor: default;
+}
+
+.gmacs-daemon__item--dead {
+  opacity: .65;
+  cursor: default;
+}
+
+.gmacs-daemon__item--dead .gmacs-daemon__dot {
+  background: var(--gmacs-color-text-faint);
+}
+
+.gmacs-daemon__item--dead .gmacs-daemon__name {
+  text-decoration: line-through;
+}
+
+/* Connection status */
+.gmacs-status__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gmacs-gap-2);
+  white-space: nowrap;
+}
+
+.gmacs-status__dot {
+  width: var(--gmacs-space-3);
+  height: var(--gmacs-space-3);
+  border-radius: var(--gmacs-radius-pill);
+  background: var(--gmacs-color-text-faint);
+  flex: none;
+  transition: background var(--gmacs-duration-base) var(--gmacs-ease-standard);
+}
+
+.gmacs-status__dot--open {
+  background: var(--gmacs-color-success);
+}
+
+.gmacs-status__dot--connecting {
+  background: var(--gmacs-color-warning);
+}
+
+.gmacs-status__dot--busy {
+  background: var(--gmacs-color-info);
+}
+
+.gmacs-status__dot--closed {
+  background: var(--gmacs-color-danger);
+}
+
+/* ===================================================================
+ * 9. Sidebar
+ * =================================================================== */
+
+/* The block classes of API.org 8.5 whose root happens to be a layout region.
+ * The id rules in section 7 place the region; these carry the block's own
+ * typography and colour, so the block is self-sufficient wherever it sits. */
+.gmacs-sidebar {
+  font-size: var(--gmacs-text-sm);
+  color: var(--gmacs-color-text-muted);
+}
+
+.gmacs-inspector {
+  font-size: var(--gmacs-text-sm);
+  color: var(--gmacs-color-text-muted);
+}
+
+.gmacs-actionbar {
+  font-size: var(--gmacs-text-sm);
+}
+
+.gmacs-daemon {
+  font-size: var(--gmacs-text-sm);
+}
+
+.gmacs-status {
+  font-size: var(--gmacs-text-sm);
+  color: var(--gmacs-color-text-muted);
+}
+
+.gmacs-palette {
+  font-size: var(--gmacs-text-md);
+}
+
+.gmacs-settings {
+  font-size: var(--gmacs-text-md);
+}
+
+#gmacs-sidebar-filter {
+  flex: none;
+  width: 100%;
+  border-radius: var(--gmacs-radius-pill);
+  padding: var(--gmacs-gap-2) var(--gmacs-gap-4);
+  font-size: var(--gmacs-text-sm);
+}
+
+#gmacs-sidebar-groups {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gmacs-gap-5);
+  padding-right: var(--gmacs-gap-1);
+}
+
+.gmacs-sidebar__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gmacs-gap-1);
+}
+
+.gmacs-sidebar__group-header {
+  display: flex;
+  align-items: center;
+  gap: var(--gmacs-gap-2);
+  padding: var(--gmacs-gap-1) var(--gmacs-gap-3);
+  font-size: var(--gmacs-text-xs);
+  font-weight: var(--gmacs-weight-semibold);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--gmacs-color-text-faint);
+  background: none;
+  border: none;
+  border-radius: var(--gmacs-radius-sm);
+  cursor: pointer;
+  text-align: left;
+}
+
+.gmacs-sidebar__group-header:hover {
+  color: var(--gmacs-color-text-muted);
+  background: none;
+}
+
+.gmacs-sidebar__group-count {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  color: var(--gmacs-color-text-faint);
+}
+
+.gmacs-sidebar__group--collapsed .gmacs-sidebar__item {
+  display: none;
+}
+
+.gmacs-sidebar__item {
+  display: flex;
+  align-items: center;
+  gap: var(--gmacs-gap-2);
+  width: 100%;
+  padding: var(--gmacs-gap-2) var(--gmacs-gap-3);
+  border: 1px solid transparent;
+  border-radius: var(--gmacs-radius-md);
+  background: none;
+  color: var(--gmacs-color-text-muted);
+  font-size: var(--gmacs-text-sm);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--gmacs-duration-fast) var(--gmacs-ease-standard),
+    color var(--gmacs-duration-fast) var(--gmacs-ease-standard);
+}
+
+.gmacs-sidebar__item:hover {
+  background: var(--gmacs-color-surface-hover);
+  border-color: transparent;
+  color: var(--gmacs-color-text);
+}
+
+.gmacs-sidebar__item-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gmacs-sidebar__item-badge {
+  flex: none;
+  padding: var(--gmacs-space-0) var(--gmacs-gap-2);
+  border-radius: var(--gmacs-radius-pill);
+  background: var(--gmacs-color-bg-raised);
+  border: 1px solid var(--gmacs-color-border);
+  font-size: var(--gmacs-text-xs);
+  color: var(--gmacs-color-text-faint);
+}
+
+.gmacs-sidebar__item-indicator {
+  flex: none;
+  width: var(--gmacs-space-3);
+  height: var(--gmacs-space-3);
+  border-radius: var(--gmacs-radius-pill);
+  background: transparent;
+}
+
+.gmacs-sidebar__item--modified .gmacs-sidebar__item-indicator {
+  background: var(--gmacs-color-warning);
+}
+
+.gmacs-sidebar__item--active {
+  background: var(--gmacs-color-accent-subtle);
+  border-color: var(--gmacs-color-accent);
+  color: var(--gmacs-color-text);
+  font-weight: var(--gmacs-weight-semibold);
+}
+
+.gmacs-sidebar__item--active:hover {
+  background: var(--gmacs-color-accent-subtle);
+}
+
+/* ===================================================================
+ * 10. Tabs
+ * =================================================================== */
+
+#gmacs-tabbar {
+  display: flex;
+  align-items: center;
+  gap: var(--gmacs-gap-2);
+  min-height: var(--gmacs-tabbar-height);
+  padding: var(--gmacs-gap-2) var(--gmacs-gap-4) var(--gmacs-space-0);
+  background: var(--gmacs-color-bg);
+  border-bottom: 1px solid var(--gmacs-color-border);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+
+#gmacs-tabbar:empty {
+  display: none;
+}
+
+.gmacs-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gmacs-gap-2);
+  flex: none;
+  max-width: calc(var(--gmacs-sidebar-width) - var(--gmacs-space-7));
+  padding: var(--gmacs-gap-2) var(--gmacs-gap-3);
+  border: 1px solid var(--gmacs-color-border);
+  border-bottom-color: transparent;
+  border-radius: var(--gmacs-radius-lg) var(--gmacs-radius-lg) var(--gmacs-space-0) var(--gmacs-space-0);
+  background: var(--gmacs-color-bg-sunken);
+  color: var(--gmacs-color-text-muted);
+  font-size: var(--gmacs-text-sm);
+  cursor: pointer;
+  transition:
+    background var(--gmacs-duration-fast) var(--gmacs-ease-standard),
+    color var(--gmacs-duration-fast) var(--gmacs-ease-standard);
+}
+
+.gmacs-tab:hover {
+  background: var(--gmacs-color-surface-hover);
+  color: var(--gmacs-color-text);
+}
+
+.gmacs-tab__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gmacs-tab__modified {
+  flex: none;
+  width: var(--gmacs-space-3);
+  height: var(--gmacs-space-3);
+  border-radius: var(--gmacs-radius-pill);
+  background: transparent;
+}
+
+.gmacs-tab--modified .gmacs-tab__modified {
+  background: var(--gmacs-color-warning);
+}
+
+.gmacs-tab__close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--gmacs-space-5);
+  height: var(--gmacs-space-5);
+  padding: var(--gmacs-space-0);
+  border: none;
+  border-radius: var(--gmacs-radius-pill);
+  background: none;
+  color: var(--gmacs-color-text-faint);
+  font-size: var(--gmacs-text-sm);
+  line-height: var(--gmacs-leading-tight);
+}
+
+.gmacs-tab__close:hover {
+  background: var(--gmacs-color-surface-active);
+  color: var(--gmacs-color-text);
+  border-color: transparent;
+}
+
+.gmacs-tab--active {
+  background: var(--gmacs-color-bg-raised);
+  color: var(--gmacs-color-text);
+  font-weight: var(--gmacs-weight-semibold);
+  border-color: var(--gmacs-color-border);
+  box-shadow: var(--gmacs-shadow-sm);
+}
+
+/* ===================================================================
+ * 11. Action bar
+ * =================================================================== */
+
+#gmacs-actionbar {
+  display: flex;
+  align-items: center;
+  gap: var(--gmacs-gap-3);
+  min-height: var(--gmacs-actionbar-height);
+  padding: var(--gmacs-gap-2) var(--gmacs-gap-5);
+  background: var(--gmacs-color-bg-raised);
+  border-bottom: 1px solid var(--gmacs-color-border);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+#gmacs-actionbar:empty {
+  display: none;
+}
+
+.gmacs-actionbar__group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gmacs-gap-2);
+  flex: none;
+  padding-right: var(--gmacs-gap-3);
+  border-right: 1px solid var(--gmacs-color-border);
+}
+
+.gmacs-actionbar__group:last-of-type {
+  border-right: none;
+  padding-right: var(--gmacs-space-0);
+}
+
+.gmacs-actionbar__overflow {
+  flex: none;
+  margin-left: auto;
+  border-radius: var(--gmacs-radius-pill);
+  font-size: var(--gmacs-text-sm);
+}
+
+.gmacs-actionbar__palette-button {
+  flex: none;
+  border-radius: var(--gmacs-radius-pill);
+  background: var(--gmacs-color-bg-sunken);
+  color: var(--gmacs-color-text-muted);
+  font-size: var(--gmacs-text-sm);
+  padding: var(--gmacs-gap-2) var(--gmacs-gap-4);
+}
+
+/* ===================================================================
+ * 12. View and overlay
+ * =================================================================== */
+
+#gmacs-view {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--gmacs-gap-6) var(--gmacs-gap-5) var(--gmacs-gap-8);
+  scroll-padding-top: var(--gmacs-gap-5);
+}
+
+#gmacs-view:focus-visible {
+  outline-offset: calc(var(--gmacs-focus-ring-width) * -1);
+}
+
+#gmacs-view-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gmacs-gap-3);
+  background: var(--gmacs-color-bg-overlay);
+  color: var(--gmacs-color-text-inverse);
+  pointer-events: none;
+  z-index: 1;
+}
+
+#gmacs-view-overlay:empty {
+  display: none;
+}
+
+/* ===================================================================
+ * 13. Inspector (Advanced only)
+ * =================================================================== */
+
+#gmacs-inspector-meta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gmacs-gap-1);
+}
+
+.gmacs-inspector__meta-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--gmacs-gap-3);
+  font-size: var(--gmacs-text-sm);
+}
+
+.gmacs-inspector__meta-key {
+  flex: none;
+  width: var(--gmacs-space-8);
+  color: var(--gmacs-color-text-faint);
+  text-align: right;
+}
+
+.gmacs-inspector__meta-value {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--gmacs-font-mono);
+  font-size: var(--gmacs-text-xs);
+  color: var(--gmacs-color-text);
+  overflow-wrap: anywhere;
+}
+
+#gmacs-inspector-json,
+.gmacs-inspector__json {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--gmacs-gap-4);
+  background: var(--gmacs-color-bg-raised);
+  border: 1px solid var(--gmacs-color-border);
+  border-radius: var(--gmacs-radius-lg);
+  font-family: var(--gmacs-font-mono);
+  font-size: var(--gmacs-text-xs);
+  line-height: var(--gmacs-leading-normal);
+  color: var(--gmacs-color-text-muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
+}
+
+#gmacs-extractor-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gmacs-gap-2);
+  font-size: var(--gmacs-text-sm);
+  color: var(--gmacs-color-text-muted);
+}
+
+/* ===================================================================
+ * 14. Status bar
+ * =================================================================== */
+
+#gmacs-status-buffer {
+  font-weight: var(--gmacs-weight-medium);
+  color: var(--gmacs-color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#gmacs-status-position,
+#gmacs-status-confidence {
+  font-family: var(--gmacs-font-mono);
+  font-size: var(--gmacs-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+#gmacs-status-modified {
+  color: var(--gmacs-color-warning);
+}
+
+#gmacs-save-button {
+  margin-left: auto;
+  padding: var(--gmacs-gap-1) var(--gmacs-gap-4);
+  border-radius: var(--gmacs-radius-pill);
+  background: var(--gmacs-color-accent);
+  border-color: var(--gmacs-color-accent);
+  color: var(--gmacs-color-accent-text);
+  font-size: var(--gmacs-text-sm);
+}
+
+#gmacs-save-button:hover {
+  background: var(--gmacs-color-accent-hover);
+  border-color: var(--gmacs-color-accent-hover);
+}
+
+/* ===================================================================
+ * 15. Dialogs
+ * =================================================================== */
+
+.gmacs-dialog {
+  width: min(92vw, var(--gmacs-content-max-width));
+  max-height: 86vh;
+  padding: var(--gmacs-space-0);
+  border: 1px solid var(--gmacs-color-border);
+  border-radius: var(--gmacs-radius-xl);
+  background: var(--gmacs-color-bg-raised);
+  color: var(--gmacs-color-text);
+  box-shadow: var(--gmacs-shadow-lg);
+  overflow: hidden;
+}
+
+.gmacs-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.gmacs-dialog::backdrop {
+  background: var(--gmacs-color-bg-overlay);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .gmacs-dialog[open] {
+    animation: gmacs-dialog-in var(--gmacs-duration-base) var(--gmacs-ease-emphasized);
+  }
+}
+
+@keyframes gmacs-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--gmacs-space-4)) scale(.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.gmacs-dialog__header {
+  display: flex;
+  align-items: center;
+  gap: var(--gmacs-gap-3);
+  flex: none;
+  padding: var(--gmacs-gap-5) var(--gmacs-gap-6);
+  border-bottom: 1px solid var(--gmacs-color-border);
+}
+
+.gmacs-dialog__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--gmacs-text-lg);
+  font-weight: var(--gmacs-weight-semibold);
+  line-height: var(--gmacs-leading-tight);
+}
+
+.gmacs-dialog__close {
+  flex: none;
+  border-radius: var(--gmacs-radius-pill);
+  font-size: var(--gmacs-text-sm);
+  padding: var(--gmacs-gap-1) var(--gmacs-gap-3);
+}
+
+.gmacs-dialog__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gmacs-gap-4);
+  padding: var(--gmacs-gap-5) var(--gmacs-gap-6);
+}
+
+.gmacs-dialog__footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--gmacs-gap-3);
+  flex: none;
+  padding: var(--gmacs-gap-4) var(--gmacs-gap-6);
+  background: var(--gmacs-color-bg-sunken);
+  border-top: 1px solid var(--gmacs-color-border);
+}
+
+/* ===================================================================
+ * 16. Command palette
+ * =================================================================== */
+
+#gmacs-palette {
+  width: min(92vw, var(--gmacs-content-max-width));
+  max-height: 70vh;
+}
+
+.gmacs-palette__input {
+  flex: none;
+  width: 100%;
+  padding: var(--gmacs-gap-3) var(--gmacs-gap-4);
+  border-radius: var(--gmacs-radius-lg);
+  font-size: var(--gmacs-text-lg);
+}
+
+#gmacs-palette-results {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gmacs-gap-1);
+}
+
+.gmacs-palette__result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--gmacs-gap-1) var(--gmacs-gap-4);
+  width: 100%;
+  padding: var(--gmacs-gap-3) var(--gmacs-gap-4);
+  border: 1px solid transparent;
+  border-radius: var(--gmacs-radius-lg);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.gmacs-palette__result:hover {
+  background: var(--gmacs-color-surface-hover);
+  border-color: transparent;
+}
+
+.gmacs-palette__result-label {
+  grid-column: 1;
+  font-size: var(--gmacs-text-md);
+  font-weight: var(--gmacs-weight-medium);
+  color: var(--gmacs-color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gmacs-palette__result-binding {
+  grid-column: 2;
+  grid-row: 1;
+  font-family: var(--gmacs-font-mono);
+  font-size: var(--gmacs-text-xs);
+  color: var(--gmacs-color-text-muted);
+  background: var(--gmacs-color-bg-sunken);
+  border: 1px solid var(--gmacs-color-border);
+  border-radius: var(--gmacs-radius-sm);
+  padding: var(--gmacs-space-0) var(--gmacs-gap-2);
+  white-space: nowrap;
+}
+
+.gmacs-palette__result-doc {
+  grid-column: 1 / -1;
+  font-size: var(--gmacs-text-sm);
+  color: var(--gmacs-color-text-muted);
+  line-height: var(--gmacs-leading-normal);
+}
+
+/* The real command name is Advanced information: it is present in Beginner
+ * mode's DOM but shown only when Advanced is on. */
+.gmacs-palette__result-command {
+  grid-column: 1 / -1;
+  font-family: var(--gmacs-font-mono);
+  font-size: var(--gmacs-text-xs);
+  color: var(--gmacs-color-text-faint);
+}
+
+.gmacs-palette__result-command--advanced {
+  color: var(--gmacs-color-accent);
+}
+
+.gmacs-palette__result--selected {
+  background: var(--gmacs-color-accent-subtle);
+  border-color: var(--gmacs-color-accent);
+}
+
+.gmacs-palette__result--selected:hover {
+  background: var(--gmacs-color-accent-subtle);
+}
+
+.gmacs-palette__empty {
+  padding: var(--gmacs-gap-6);
+  text-align: center;
+  color: var(--gmacs-color-text-faint);
+  font-size: var(--gmacs-text-sm);
+}
+
+/* ===================================================================
+ * 17. Settings panel
+ * =================================================================== */
+
+#gmacs-settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gmacs-gap-6);
+}
+
+.gmacs-settings__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gmacs-gap-3);
+}
+
+.gmacs-settings__group-title {
+  font-size: var(--gmacs-text-xs);
+  font-weight: var(--gmacs-weight-semibold);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--gmacs-color-text-faint);
+}
+
+.gmacs-settings__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--gmacs-gap-1) var(--gmacs-gap-5);
+  padding: var(--gmacs-gap-4);
+  background: var(--gmacs-color-surface);
+  border: 1px solid var(--gmacs-color-border);
+  border-radius: var(--gmacs-radius-lg);
+}
+
+.gmacs-settings__label {
+  grid-column: 1;
+  font-weight: var(--gmacs-weight-medium);
+}
+
+.gmacs-settings__control {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: var(--gmacs-gap-2);
+}
+
+.gmacs-settings__doc {
+  grid-column: 1;
+  font-size: var(--gmacs-text-sm);
+  color: var(--gmacs-color-text-muted);
+  line-height: var(--gmacs-leading-normal);
+}
+
+.gmacs-settings__row--advanced {
+  border-style: dashed;
+}
+
+/* ===================================================================
+ * 18. Confirm, eval, export, layout picker
+ * =================================================================== */
+
+#gmacs-confirm {
+  width: min(92vw, calc(var(--gmacs-content-max-width) / 2));
+}
+
+#gmacs-confirm-message {
+  font-size: var(--gmacs-text-md);
+  line-height: var(--gmacs-leading-relaxed);
+  color: var(--gmacs-color-text-muted);
+}
+
+#gmacs-confirm-accept {
+  background: var(--gmacs-color-danger);
+  border-color: var(--gmacs-color-danger);
+  color: var(--gmacs-color-danger-text);
+}
+
+#gmacs-confirm-accept:hover {
+  background: var(--gmacs-color-danger-hover);
+  border-color: var(--gmacs-color-danger-hover);
+}
+
+#gmacs-eval-input {
+  width: 100%;
+  min-height: calc(var(--gmacs-space-8) * 2);
+  border-radius: var(--gmacs-radius-lg);
+  padding: var(--gmacs-gap-4);
+}
+
+#gmacs-eval-output {
+  min-height: var(--gmacs-space-8);
+  max-height: 40vh;
+  overflow: auto;
+  padding: var(--gmacs-gap-4);
+  background: var(--gmacs-color-bg-sunken);
+  border: 1px solid var(--gmacs-color-border);
+  border-radius: var(--gmacs-radius-lg);
+  font-family: var(--gmacs-font-mono);
+  font-size: var(--gmacs-text-sm);
+  line-height: var(--gmacs-leading-normal);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+#gmacs-eval-run {
+  background: var(--gmacs-color-accent);
+  border-color: var(--gmacs-color-accent);
+  color: var(--gmacs-color-accent-text);
+}
+
+#gmacs-eval-run:hover {
+  background: var(--gmacs-color-accent-hover);
+  border-color: var(--gmacs-color-accent-hover);
+}
+
+#gmacs-export-formats,
+#gmacs-layout-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gmacs-gap-2);
+}
+
+#gmacs-export-formats > li,
+#gmacs-layout-list > li {
+  display: flex;
+  align-items: center;
+  gap: var(--gmacs-gap-3);
+  padding: var(--gmacs-gap-3) var(--gmacs-gap-4);
+  background: var(--gmacs-color-surface);
+  border: 1px solid var(--gmacs-color-border);
+  border-radius: var(--gmacs-radius-lg);
+  cursor: pointer;
+  transition: background var(--gmacs-duration-fast) var(--gmacs-ease-standard);
+}
+
+#gmacs-export-formats > li:hover,
+#gmacs-layout-list > li:hover {
+  background: var(--gmacs-color-surface-hover);
+}
+
+#gmacs-export-result {
+  font-family: var(--gmacs-font-mono);
+  font-size: var(--gmacs-text-sm);
+  color: var(--gmacs-color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+#gmacs-export-result:empty {
+  display: none;
+}
+
+#gmacs-layout-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  border-radius: var(--gmacs-radius-pill);
+  padding: var(--gmacs-gap-2) var(--gmacs-gap-4);
+}
+
+#gmacs-layout-save {
+  background: var(--gmacs-color-accent);
+  border-color: var(--gmacs-color-accent);
+  color: var(--gmacs-color-accent-text);
+  border-radius: var(--gmacs-radius-pill);
+}
+
+#gmacs-layout-save:hover {
+  background: var(--gmacs-color-accent-hover);
+  border-color: var(--gmacs-color-accent-hover);
+}
+
+/* A layout entry that could not be restored is shown, never dropped. */
+.gmacs-is-missing {
+  background: var(--gmacs-color-danger-subtle);
+  border-color: var(--gmacs-color-danger);
+  color: var(--gmacs-color-text-muted);
+  text-decoration: line-through;
+}
+
+/* ===================================================================
+ * 19. Toasts, spinner, empty state
+ * =================================================================== */
+
+#gmacs-toast-host {
+  position: fixed;
+  right: var(--gmacs-gap-5);
+  bottom: var(--gmacs-gap-5);
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--gmacs-gap-3);
+  width: min(92vw, calc(var(--gmacs-content-max-width) / 2));
+  pointer-events: none;
+}
+
+#gmacs-toast-host:empty {
+  display: none;
+}
+
+.gmacs-toast {
+  pointer-events: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--gmacs-gap-1) var(--gmacs-gap-4);
+  width: 100%;
+  padding: var(--gmacs-gap-4) var(--gmacs-gap-5);
+  background: var(--gmacs-color-bg-raised);
+  border: 1px solid var(--gmacs-color-border);
+  border-left: var(--gmacs-space-2) solid var(--gmacs-color-text-faint);
+  border-radius: var(--gmacs-radius-lg);
+  box-shadow: var(--gmacs-shadow-md);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .gmacs-toast {
+    animation: gmacs-toast-in var(--gmacs-duration-slow) var(--gmacs-ease-emphasized);
+  }
+}
+
+@keyframes gmacs-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--gmacs-space-4));
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.gmacs-toast__message {
+  grid-column: 1;
+  font-weight: var(--gmacs-weight-medium);
+  line-height: var(--gmacs-leading-normal);
+  overflow-wrap: anywhere;
+}
+
+.gmacs-toast__detail {
+  grid-column: 1;
+  font-family: var(--gmacs-font-mono);
+  font-size: var(--gmacs-text-xs);
+  color: var(--gmacs-color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.gmacs-toast__dismiss {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: start;
+  border: none;
+  background: none;
+  color: var(--gmacs-color-text-faint);
+  font-size: var(--gmacs-text-sm);
+  padding: var(--gmacs-space-0) var(--gmacs-gap-2);
+  border-radius: var(--gmacs-radius-pill);
+}
+
+.gmacs-toast__dismiss:hover {
+  background: var(--gmacs-color-surface-hover);
+  color: var(--gmacs-color-text);
+}
+
+.gmacs-toast--error {
+  border-left-color: var(--gmacs-color-danger);
+}
+
+.gmacs-toast--warning {
+  border-left-color: var(--gmacs-color-warning);
+}
+
+.gmacs-toast--info {
+  border-left-color: var(--gmacs-color-info);
+}
+
+.gmacs-toast--success {
+  border-left-color: var(--gmacs-color-success);
+}
+
+.gmacs-spinner {
+  display: block;
+  width: var(--gmacs-space-6);
+  height: var(--gmacs-space-6);
+  border: var(--gmacs-space-1) solid var(--gmacs-color-border-strong);
+  border-top-color: var(--gmacs-color-accent);
+  border-radius: var(--gmacs-radius-pill);
+  animation: gmacs-spin calc(var(--gmacs-duration-slow) * 4) linear infinite;
+}
+
+.gmacs-spinner--small {
+  width: var(--gmacs-space-5);
+  height: var(--gmacs-space-5);
+}
+
+.gmacs-spinner--inline {
+  display: inline-block;
+  vertical-align: middle;
+  width: var(--gmacs-space-4);
+  height: var(--gmacs-space-4);
+}
+
+@keyframes gmacs-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.gmacs-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gmacs-gap-3);
+  padding: var(--gmacs-gap-8) var(--gmacs-gap-5);
+  text-align: center;
+  color: var(--gmacs-color-text-muted);
+}
+
+.gmacs-empty__icon {
+  font-size: var(--gmacs-text-2xl);
+  line-height: var(--gmacs-leading-tight);
+  color: var(--gmacs-color-text-faint);
+}
+
+.gmacs-empty__title {
+  font-size: var(--gmacs-text-xl);
+  font-weight: var(--gmacs-weight-semibold);
+  color: var(--gmacs-color-text);
+}
+
+.gmacs-empty__hint {
+  max-width: calc(var(--gmacs-content-max-width) / 2);
+  font-size: var(--gmacs-text-md);
+  line-height: var(--gmacs-leading-relaxed);
+}
+
+/* ===================================================================
+ * 20. View-model nodes
+ * =================================================================== */
+
+/* -- document ------------------------------------------------------ */
+
+.gmacs-doc {
+  max-width: var(--gmacs-content-max-width);
+  margin: var(--gmacs-space-0) auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gmacs-gap-4);
+}
+
+/* -- section ------------------------------------------------------- */
+
+.gmacs-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gmacs-gap-3);
+  scroll-margin-top: var(--gmacs-gap-5);
+}
+
+.gmacs-section__header {
+  display: flex;
+  align-items: baseline;
+  gap: var(--gmacs-gap-3);
+}
+
+.gmacs-section__toggle {
+  flex: none;
+  width: var(--gmacs-space-6);
+  height: var(--gmacs-space-6);
+  padding: var(--gmacs-space-0);
+  border: none;
+  border-radius: var(--gmacs-radius-sm);
+  background: none;
+  color: var(--gmacs-color-text-faint);
+  font-size: var(--gmacs-text-sm);
+  line-height: var(--gmacs-leading-tight);
+  transition: transform var(--gmacs-duration-fast) var(--gmacs-ease-standard);
+}
+
+.gmacs-section__toggle:hover {
+  background: var(--gmacs-color-surface-hover);
+  color: var(--gmacs-color-text);
+}
+
+.gmacs-section__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: var(--gmacs-weight-semibold);
+  line-height: var(--gmacs-leading-tight);
+  color: var(--gmacs-color-syntax-heading);
+  overflow-wrap: anywhere;
+}
+
+.gmacs-section__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gmacs-gap-4);
+  padding-left: var(--gmacs-gap-6);
+  border-left: 1px solid var(--gmacs-color-border);
+}
+
+.gmacs-section--collapsed > .gmacs-section__body {
+  display: none;
+}
+
+.gmacs-section--collapsed .gmacs-section__toggle {
+  transform: rotate(-90deg);
+}
+
+.gmacs-section--level-1 > .gmacs-section__header .gmacs-section__title {
+  font-size: var(--gmacs-text-2xl);
+}
+
+.gmacs-section--level-2 > .gmacs-section__header .gmacs-section__title {
+  font-size: var(--gmacs-text-xl);
+}
+
+.gmacs-section--level-3 > .gmacs-section__header .gmacs-section__title {
+  font-size: var(--gmacs-text-lg);
+}
+
+.gmacs-section--level-4 > .gmacs-section__header .gmacs-section__title {
+  font-size: var(--gmacs-text-md);
+}
+
+.gmacs-section--level-5 > .gmacs-section__header .gmacs-section__title {
+  font-size: var(--gmacs-text-md);
+  color: var(--gmacs-color-text-muted);
+}
+
+.gmacs-section--level-6 > .gmacs-section__header .gmacs-section__title {
+  font-size: var(--gmacs-text-sm);
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--gmacs-color-text-muted);
+}
+
+/* Top-level sections do not need a rail; nesting does. */
+.gmacs-section--level-1 > .gmacs-section__body {
+  padding-left: var(--gmacs-space-0);
+  border-left: none;
+}
+
+/* -- paragraph and line -------------------------------------------- */
+
+.gmacs-paragraph {
+  line-height: var(--gmacs-leading-relaxed);
+  overflow-wrap: anywhere;
+}
+
+.gmacs-line {
+  font-family: var(--gmacs-font-mono);
+  font-size: var(--gmacs-text-sm);
+  line-height: var(--gmacs-leading-normal);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 8;
+}
+
+/* -- code ---------------------------------------------------------- */
+
+.gmacs-code {
+  display: flex;
+  flex-direction: column;
+  margin: var(--gmacs-space-0);
+  padding: var(--gmacs-gap-4);
+  background: var(--gmacs-color-bg-sunken);
+  border: 1px solid var(--gmacs-color-border);
+  border-radius: var(--gmacs-radius-lg);
+  font-family: var(--gmacs-font-mono);
+  font-size: var(--gmacs-text-sm);
+  line-height: var(--gmacs-leading-normal);
+  overflow-x: auto;
+  tab-size: 4;
+}
+
+/* The renderer may emit one gutter column beside one content column, or a
+ * line number inside each row. Both arrangements are supported. */
+.gmacs-code:has(> .gmacs-code__gutter) {
+  flex-direction: row;
+  gap: var(--gmacs-gap-4);
+}
+
+/* And if it emits spans straight into the <pre> with no row or gutter
+ * structure at all, fall back to ordinary preformatted flow so long lines
+ * still wrap instead of becoming one flex item per text run. */
+.gmacs-code:not(:has(.gmacs-code__row)):not(:has(.gmacs-code__gutter)) {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.gmacs-code__gutter {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  text-align: right;
+  color: var(--gmacs-color-text-faint);
+  user-select: none;
+}
+
+.gmacs-code__row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--gmacs-gap-4);
+}
+
+.gmacs-code__lineno {
+  flex: none;
+  min-width: var(--gmacs-space-7);
+  text-align: right;
+  color: var(--gmacs-color-text-faint);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
+.gmacs-code__content {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* .gmacs-code--lang-<language> is a per-language hook. The default theme
+ * deliberately renders every language identically - colour comes from the
+ * face classes of section 21, which Emacs' own font-lock already computed.
+ * A replacement token file or a user stylesheet can target one language with
+ * the same specificity as the rules above. */
+
+/* -- table --------------------------------------------------------- */
+
+.gmacs-table {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gmacs-gap-2);
+  border: 1px solid var(--gmacs-color-border);
+  border-radius: var(--gmacs-radius-lg);
+  background: var(--gmacs-color-bg-raised);
+  overflow: hidden;
+}
+
+.gmacs-table__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--gmacs-gap-2);
+  padding: var(--gmacs-gap-2) var(--gmacs-gap-4);
+  border-bottom: 1px solid var(--gmacs-color-border);
+  background: var(--gmacs-color-bg-sunken);
+}
+
+.gmacs-table__chart-toggle {
+  border-radius: var(--gmacs-radius-pill);
+  font-size: var(--gmacs-text-sm);
+  padding: var(--gmacs-gap-1) var(--gmacs-gap-3);
+}
+
+.gmacs-table__scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+
+/* Table display values are set explicitly so the markup works whether the
+ * renderer emits real table elements or divs: for real table elements these
+ * values are the defaults, for divs they produce anonymous table boxes. */
+.gmacs-table__grid {
+  display: table;
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--gmacs-text-sm);
+}
+
+.gmacs-table__head {
+  display: table-header-group;
+}
+
+.gmacs-table__body {
+  display: table-row-group;
+}
+
+.gmacs-table__row {
+  display: table-row;
+}
+
+.gmacs-table__row--odd .gmacs-table__cell {
+  background: var(--gmacs-color-bg-sunken);
+}
+
+.gmacs-table__cell,
+.gmacs-table__header-cell {
+  display: table-cell;
+  padding: var(--gmacs-gap-2) var(--gmacs-gap-4);
+  border-bottom: 1px solid var(--gmacs-color-border);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.gmacs-table__header-cell {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--gmacs-color-bg-raised);
+  border-bottom: 1px solid var(--gmacs-color-border-strong);
+  font-weight: var(--gmacs-weight-semibold);
+  font-size: var(--gmacs-text-xs);
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--gmacs-color-text-muted);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+
+.gmacs-table__header-cell:hover {
+  color: var(--gmacs-color-text);
+  background: var(--gmacs-color-surface-hover);
+}
+
+.gmacs-table__header-cell--text {
+  text-align: left;
+}
+
+.gmacs-table__header-cell--number,
+.gmacs-table__header-cell--date {
+  text-align: right;
+}
+
+.gmacs-table__sort-indicator {
+  display: inline-block;
+  margin-left: var(--gmacs-gap-2);
+  color: var(--gmacs-color-text-faint);
+  opacity: 0;
+  transition: opacity var(--gmacs-duration-fast) var(--gmacs-ease-standard);
+}
+
+.gmacs-table__header-cell--sorted-asc .gmacs-table__sort-indicator,
+.gmacs-table__header-cell--sorted-desc .gmacs-table__sort-indicator {
+  opacity: 1;
+  color: var(--gmacs-color-accent);
+}
+
+.gmacs-table__header-cell--sorted-desc .gmacs-table__sort-indicator {
+  transform: scaleY(-1);
+}
+
+.gmacs-table__cell {
+  color: var(--gmacs-color-text);
+}
+
+/* -- chat ---------------------------------------------------------- */
+
+.gmacs-chat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gmacs-gap-5);
+}
+
+.gmacs-chat__turn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gmacs-gap-3);
+  padding: var(--gmacs-gap-5);
+  border: 1px solid var(--gmacs-color-border);
+  border-left: var(--gmacs-space-2) solid var(--gmacs-color-chat-system-accent);
+  border-radius: var(--gmacs-radius-xl);
+  background: var(--gmacs-color-chat-system-bg);
+  box-shadow: var(--gmacs-shadow-sm);
+}
+
+.gmacs-chat__turn-header {
+  display: flex;
+  align-items: center;
+  gap: var(--gmacs-gap-3);
+  font-size: var(--gmacs-text-sm);
+}
+
+.gmacs-chat__avatar {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--gmacs-space-7);
+  height: var(--gmacs-space-7);
+  border-radius: var(--gmacs-radius-pill);
+  background: var(--gmacs-color-bg-raised);
+  border: 1px solid var(--gmacs-color-border);
+  font-size: var(--gmacs-text-sm);
+  font-weight: var(--gmacs-weight-semibold);
+  color: var(--gmacs-color-text-muted);
+}
+
+.gmacs-chat__author {
+  font-weight: var(--gmacs-weight-semibold);
+  color: var(--gmacs-color-text);
+}
+
+.gmacs-chat__time {
+  margin-left: auto;
+  font-size: var(--gmacs-text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--gmacs-color-text-faint);
+}
+
+.gmacs-chat__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gmacs-gap-4);
+  line-height: var(--gmacs-leading-relaxed);
+  overflow-wrap: anywhere;
+}
+
+.gmacs-chat__composer {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--gmacs-gap-3);
+  padding: var(--gmacs-gap-4);
+  border: 1px solid var(--gmacs-color-border);
+  border-radius: var(--gmacs-radius-xl);
+  background: var(--gmacs-color-bg-raised);
+  box-shadow: var(--gmacs-shadow-sm);
+}
+
+.gmacs-chat__composer textarea,
+.gmacs-chat__composer input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border-radius: var(--gmacs-radius-lg);
+}
+
+.gmacs-chat__turn--user {
+  background: var(--gmacs-color-chat-user-bg);
+  border-left-color: var(--gmacs-color-chat-user-accent);
+}
+
+.gmacs-chat__turn--user .gmacs-chat__avatar {
+  color: var(--gmacs-color-chat-user-accent);
+  border-color: var(--gmacs-color-chat-user-accent);
+}
+
+.gmacs-chat__turn--assistant {
+  background: var(--gmacs-color-chat-assistant-bg);
+  border-left-color: var(--gmacs-color-chat-assistant-accent);
+}
+
+.gmacs-chat__turn--assistant .gmacs-chat__avatar {
+  color: var(--gmacs-color-chat-assistant-accent);
+  border-color: var(--gmacs-color-chat-assistant-accent);
+}
+
+.gmacs-chat__turn--system {
+  background: var(--gmacs-color-chat-system-bg);
+  border-left-color: var(--gmacs-color-chat-system-accent);
+  font-size: var(--gmacs-text-sm);
+  color: var(--gmacs-color-text-muted);
+}
+
+.gmacs-chat__turn--tool {
+  background: var(--gmacs-color-chat-tool-bg);
+  border-left-color: var(--gmacs-color-chat-tool-accent);
+}
+
+.gmacs-chat__turn--tool .gmacs-chat__avatar {
+  color: var(--gmacs-color-chat-tool-accent);
+  border-color: var(--gmacs-color-chat-tool-accent);
+}
+
+.gmacs-chat__turn--tool .gmacs-chat__body {
+  font-family: var(--gmacs-font-mono);
+  font-size: var(--gmacs-text-sm);
+}
+
+/* -- diff ---------------------------------------------------------- */
+
+.gmacs-diff {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gmacs-gap-5);
+  font-family: var(--gmacs-font-mono);
+  font-size: var(--gmacs-text-sm);
+  line-height: var(--gmacs-leading-normal);
+}
+
+.gmacs-diff__file {
+  border: 1px solid var(--gmacs-color-border);
+  border-radius: var(--gmacs-radius-lg);
+  background: var(--gmacs-color-bg-raised);
+  overflow: hidden;
+}
+
+.gmacs-diff__file-header {
+  display: flex;
+  align-items: center;
+  gap: var(--gmacs-gap-3);
+  padding: var(--gmacs-gap-3) var(--gmacs-gap-4);
+  background: var(--gmacs-color-bg-sunken);
+  border-bottom: 1px solid var(--gmacs-color-border);
+}
+
+.gmacs-diff__file-path {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: var(--gmacs-weight-semibold);
+  color: var(--gmacs-color-text);
+  overflow-wrap: anywhere;
+}
+
+.gmacs-diff__file-status {
+  flex: none;
+  padding: var(--gmacs-space-0) var(--gmacs-gap-3);
+  border-radius: var(--gmacs-radius-pill);
+  font-family: var(--gmacs-font-ui);
+  font-size: var(--gmacs-text-xs);
+  font-weight: var(--gmacs-weight-semibold);
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  background: var(--gmacs-color-bg-raised);
+  border: 1px solid var(--gmacs-color-border);
+  color: var(--gmacs-color-text-muted);
+}
+
+.gmacs-diff__file--added .gmacs-diff__file-status {
+  background: var(--gmacs-color-diff-added-bg);
+  color: var(--gmacs-color-diff-added-text);
+  border-color: var(--gmacs-color-diff-added-text);
+}
+
+.gmacs-diff__file--removed .gmacs-diff__file-status {
+  background: var(--gmacs-color-diff-removed-bg);
+  color: var(--gmacs-color-diff-removed-text);
+  border-color: var(--gmacs-color-diff-removed-text);
+}
+
+.gmacs-diff__file--modified .gmacs-diff__file-status {
+  background: var(--gmacs-color-accent-subtle);
+  color: var(--gmacs-color-accent);
+  border-color: var(--gmacs-color-accent);
+}
+
+.gmacs-diff__file--renamed .gmacs-diff__file-status {
+  background: var(--gmacs-color-bg-sunken);
+  color: var(--gmacs-color-warning);
+  border-color: var(--gmacs-color-warning);
+}
+
+.gmacs-diff__hunk {
+  display: flex;
+  flex-direction: column;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.gmacs-diff__hunk-header {
+  padding: var(--gmacs-gap-1) var(--gmacs-gap-4);
+  background: var(--gmacs-color-diff-hunk-bg);
+  color: var(--gmacs-color-text-muted);
+  font-size: var(--gmacs-text-xs);
+  white-space: nowrap;
+}
+
+.gmacs-diff__row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--gmacs-space-0);
+  color: var(--gmacs-color-diff-context-text);
+}
+
+.gmacs-diff__lineno {
+  flex: none;
+  min-width: var(--gmacs-space-8);
+  padding: var(--gmacs-space-0) var(--gmacs-gap-3);
+  text-align: right;
+  color: var(--gmacs-color-diff-gutter);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
+.gmacs-diff__marker {
+  flex: none;
+  width: var(--gmacs-space-5);
+  text-align: center;
+  user-select: none;
+}
+
+.gmacs-diff__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-right: var(--gmacs-gap-4);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.gmacs-diff__row--added {
+  background: var(--gmacs-color-diff-added-bg);
+  color: var(--gmacs-color-diff-added-text);
+}
+
+.gmacs-diff__row--removed {
+  background: var(--gmacs-color-diff-removed-bg);
+  color: var(--gmacs-color-diff-removed-text);
+}
+
+.gmacs-diff__row--context {
+  background: transparent;
+  color: var(--gmacs-color-diff-context-text);
+}
+
+/* -- chart --------------------------------------------------------- */
+
+.gmacs-chart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gmacs-gap-3);
+  margin: var(--gmacs-space-0);
+  padding: var(--gmacs-gap-5);
+  background: var(--gmacs-color-bg-raised);
+  border: 1px solid var(--gmacs-color-border);
+  border-radius: var(--gmacs-radius-lg);
+}
+
+.gmacs-chart__svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.gmacs-chart__plot {
+  fill: none;
+}
+
+.gmacs-chart__axis {
+  stroke: var(--gmacs-color-chart-axis);
+  stroke-width: 1;
+  fill: none;
+}
+
+.gmacs-chart__gridline {
+  stroke: var(--gmacs-color-chart-grid);
+  stroke-width: 1;
+  fill: none;
+}
+
+.gmacs-chart__tick {
+  stroke: var(--gmacs-color-chart-axis);
+  stroke-width: 1;
+}
+
+.gmacs-chart__tick-label {
+  fill: var(--gmacs-color-text-muted);
+  font-family: var(--gmacs-font-ui);
+  font-size: var(--gmacs-text-xs);
+}
+
+/* Series colour flows through `color`, so a bar fill, a line stroke, a point
+ * fill and a legend swatch all pick it up from one place. */
+.gmacs-chart__series {
+  color: var(--gmacs-color-series-1);
+}
+
+.gmacs-chart__series--1,
+.gmacs-chart__legend-item.gmacs-chart__series--1 {
+  color: var(--gmacs-color-series-1);
+}
+
+.gmacs-chart__series--2,
+.gmacs-chart__legend-item.gmacs-chart__series--2 {
+  color: var(--gmacs-color-series-2);
+}
+
+.gmacs-chart__series--3,
+.gmacs-chart__legend-item.gmacs-chart__series--3 {
+  color: var(--gmacs-color-series-3);
+}
+
+.gmacs-chart__series--4,
+.gmacs-chart__legend-item.gmacs-chart__series--4 {
+  color: var(--gmacs-color-series-4);
+}
+
+.gmacs-chart__series--5,
+.gmacs-chart__legend-item.gmacs-chart__series--5 {
+  color: var(--gmacs-color-series-5);
+}
+
+.gmacs-chart__series--6,
+.gmacs-chart__legend-item.gmacs-chart__series--6 {
+  color: var(--gmacs-color-series-6);
+}
+
+.gmacs-chart__series--7,
+.gmacs-chart__legend-item.gmacs-chart__series--7 {
+  color: var(--gmacs-color-series-7);
+}
+
+.gmacs-chart__series--8,
+.gmacs-chart__legend-item.gmacs-chart__series--8 {
+  color: var(--gmacs-color-series-8);
+}
+
+.gmacs-chart__bar {
+  fill: currentColor;
+  stroke: none;
+  rx: var(--gmacs-radius-sm);
+  transition: opacity var(--gmacs-duration-fast) var(--gmacs-ease-standard);
+}
+
+.gmacs-chart__bar:hover {
+  opacity: .8;
+}
+
+.gmacs-chart__line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.gmacs-chart__point {
+  fill: currentColor;
+  stroke: var(--gmacs-color-bg-raised);
+  stroke-width: 1;
+}
+
+.gmacs-chart__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gmacs-gap-2) var(--gmacs-gap-4);
+}
+
+.gmacs-chart__legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gmacs-gap-2);
+  font-size: var(--gmacs-text-sm);
+  color: var(--gmacs-color-text-muted);
+}
+
+.gmacs-chart__legend-swatch {
+  width: var(--gmacs-space-4);
+  height: var(--gmacs-space-4);
+  border-radius: var(--gmacs-radius-sm);
+  background: currentColor;
+  flex: none;
+}
+
+.gmacs-chart__caption {
+  font-size: var(--gmacs-text-sm);
+  color: var(--gmacs-color-text-muted);
+  text-align: center;
+}
+
+.gmacs-chart__empty {
+  padding: var(--gmacs-gap-6);
+  text-align: center;
+  color: var(--gmacs-color-text-faint);
+  font-size: var(--gmacs-text-sm);
+}
+
+/* The chart kinds share the frame; the modifiers exist so a theme can tell
+ * them apart without the renderer changing. */
+.gmacs-chart--bar .gmacs-chart__plot,
+.gmacs-chart--line .gmacs-chart__plot {
+  fill: none;
+}
+
+/* -- button -------------------------------------------------------- */
+
+.gmacs-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gmacs-gap-2);
+  padding: var(--gmacs-gap-2) var(--gmacs-gap-4);
+  border: 1px solid var(--gmacs-color-border);
+  border-radius: var(--gmacs-radius-pill);
+  background: var(--gmacs-color-surface);
+  color: var(--gmacs-color-text);
+  font-size: var(--gmacs-text-sm);
+  font-weight: var(--gmacs-weight-medium);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.gmacs-button:hover {
+  background: var(--gmacs-color-surface-hover);
+  border-color: var(--gmacs-color-border-strong);
+}
+
+.gmacs-button__icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--gmacs-space-5);
+  height: var(--gmacs-space-5);
+}
+
+.gmacs-button__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The key binding is shown next to the label in both modes, because telling a
+ * beginner the keystroke is how they stop being one. */
+.gmacs-button__binding {
+  flex: none;
+  font-family: var(--gmacs-font-mono);
+  font-size: var(--gmacs-text-xs);
+  color: var(--gmacs-color-text-faint);
+  background: var(--gmacs-color-bg-sunken);
+  border: 1px solid var(--gmacs-color-border);
+  border-radius: var(--gmacs-radius-sm);
+  padding: var(--gmacs-space-0) var(--gmacs-gap-2);
+}
+
+.gmacs-button--primary {
+  background: var(--gmacs-color-accent);
+  border-color: var(--gmacs-color-accent);
+  color: var(--gmacs-color-accent-text);
+  font-weight: var(--gmacs-weight-semibold);
+}
+
+.gmacs-button--primary:hover {
+  background: var(--gmacs-color-accent-hover);
+  border-color: var(--gmacs-color-accent-hover);
+}
+
+.gmacs-button--primary .gmacs-button__binding {
+  color: var(--gmacs-color-accent-text);
+  background: transparent;
+  border-color: currentColor;
+  opacity: .75;
+}
+
+.gmacs-button--destructive {
+  background: var(--gmacs-color-danger-subtle);
+  border-color: var(--gmacs-color-danger);
+  color: var(--gmacs-color-danger);
+}
+
+.gmacs-button--destructive:hover {
+  background: var(--gmacs-color-danger);
+  border-color: var(--gmacs-color-danger-hover);
+  color: var(--gmacs-color-danger-text);
+}
+
+.gmacs-button--disabled,
+.gmacs-button--disabled:hover {
+  background: var(--gmacs-color-bg-sunken);
+  border-color: var(--gmacs-color-border);
+  color: var(--gmacs-color-text-faint);
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+/* -- html ---------------------------------------------------------- */
+
+.gmacs-html {
+  line-height: var(--gmacs-leading-relaxed);
+  overflow-wrap: anywhere;
+}
+
+.gmacs-html img,
+.gmacs-html svg,
+.gmacs-html video {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--gmacs-radius-md);
+}
+
+.gmacs-html pre,
+.gmacs-html code {
+  font-family: var(--gmacs-font-mono);
+  font-size: var(--gmacs-text-sm);
+}
+
+.gmacs-html pre {
+  overflow-x: auto;
+  padding: var(--gmacs-gap-4);
+  background: var(--gmacs-color-bg-sunken);
+  border-radius: var(--gmacs-radius-lg);
+}
+
+.gmacs-html table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.gmacs-html th,
+.gmacs-html td {
+  padding: var(--gmacs-gap-2) var(--gmacs-gap-3);
+  border-bottom: 1px solid var(--gmacs-color-border);
+  text-align: left;
+}
+
+/* -- span ---------------------------------------------------------- */
+
+.gmacs-span {
+  font: inherit;
+  color: inherit;
+}
+
+.gmacs-span--link {
+  color: var(--gmacs-color-accent);
+  text-decoration: underline;
+  text-underline-offset: var(--gmacs-space-1);
+  cursor: pointer;
+  border-radius: var(--gmacs-radius-sm);
+}
+
+.gmacs-span--link:hover {
+  color: var(--gmacs-color-accent-hover);
+  background: var(--gmacs-color-accent-subtle);
+}
+
+/* ===================================================================
+ * 21. Face classes
+ *
+ * A closed set, one per row of API.org 8.6. Anything the elisp side did not
+ * map arrives with no face class and inherits the surrounding text colour.
+ * =================================================================== */
+
+.gmacs-face--keyword {
+  color: var(--gmacs-color-syntax-keyword);
+}
+
+.gmacs-face--string {
+  color: var(--gmacs-color-syntax-string);
+}
+
+.gmacs-face--comment {
+  color: var(--gmacs-color-syntax-comment);
+  font-style: italic;
+}
+
+.gmacs-face--doc {
+  color: var(--gmacs-color-syntax-doc);
+  font-style: italic;
+}
+
+.gmacs-face--function {
+  color: var(--gmacs-color-syntax-function);
+}
+
+.gmacs-face--variable {
+  color: var(--gmacs-color-syntax-variable);
+}
+
+.gmacs-face--type {
+  color: var(--gmacs-color-syntax-type);
+}
+
+.gmacs-face--constant {
+  color: var(--gmacs-color-syntax-constant);
+}
+
+.gmacs-face--builtin {
+  color: var(--gmacs-color-syntax-builtin);
+}
+
+.gmacs-face--preprocessor {
+  color: var(--gmacs-color-syntax-preprocessor);
+}
+
+.gmacs-face--negation {
+  color: var(--gmacs-color-syntax-negation);
+}
+
+.gmacs-face--number {
+  color: var(--gmacs-color-syntax-number);
+}
+
+.gmacs-face--punctuation {
+  color: var(--gmacs-color-syntax-punctuation);
+}
+
+.gmacs-face--property {
+  color: var(--gmacs-color-syntax-property);
+}
+
+.gmacs-face--warning {
+  color: var(--gmacs-color-warning);
+  font-weight: var(--gmacs-weight-medium);
+}
+
+.gmacs-face--error {
+  color: var(--gmacs-color-danger);
+  font-weight: var(--gmacs-weight-medium);
+}
+
+.gmacs-face--success {
+  color: var(--gmacs-color-success);
+}
+
+.gmacs-face--bold {
+  font-weight: var(--gmacs-weight-bold);
+}
+
+.gmacs-face--italic {
+  font-style: italic;
+}
+
+.gmacs-face--underline {
+  text-decoration: underline;
+  text-underline-offset: var(--gmacs-space-1);
+}
+
+.gmacs-face--link {
+  color: var(--gmacs-color-accent);
+  text-decoration: underline;
+  text-underline-offset: var(--gmacs-space-1);
+  cursor: pointer;
+}
+
+.gmacs-face--highlight {
+  background: var(--gmacs-color-selection);
+  border-radius: var(--gmacs-radius-sm);
+  padding: var(--gmacs-space-0) var(--gmacs-space-1);
+}
+
+.gmacs-face--muted {
+  color: var(--gmacs-color-text-faint);
+}
+
+.gmacs-face--added {
+  color: var(--gmacs-color-diff-added-text);
+  background: var(--gmacs-color-diff-added-bg);
+}
+
+.gmacs-face--removed {
+  color: var(--gmacs-color-diff-removed-text);
+  background: var(--gmacs-color-diff-removed-bg);
+}
+
+.gmacs-face--diff-header {
+  color: var(--gmacs-color-text-muted);
+  background: var(--gmacs-color-diff-hunk-bg);
+  font-weight: var(--gmacs-weight-medium);
+}
+
+.gmacs-face--heading-1,
+.gmacs-face--heading-2,
+.gmacs-face--heading-3,
+.gmacs-face--heading-4,
+.gmacs-face--heading-5,
+.gmacs-face--heading-6,
+.gmacs-face--heading-7,
+.gmacs-face--heading-8 {
+  color: var(--gmacs-color-syntax-heading);
+  font-weight: var(--gmacs-weight-semibold);
+  line-height: var(--gmacs-leading-tight);
+}
+
+.gmacs-face--heading-1 {
+  font-size: var(--gmacs-text-2xl);
+}
+
+.gmacs-face--heading-2 {
+  font-size: var(--gmacs-text-xl);
+}
+
+.gmacs-face--heading-3 {
+  font-size: var(--gmacs-text-lg);
+}
+
+.gmacs-face--heading-4 {
+  font-size: var(--gmacs-text-md);
+}
+
+.gmacs-face--heading-5,
+.gmacs-face--heading-6,
+.gmacs-face--heading-7,
+.gmacs-face--heading-8 {
+  font-size: var(--gmacs-text-sm);
+  color: var(--gmacs-color-text-muted);
+}
+
+.gmacs-face--branch {
+  color: var(--gmacs-color-syntax-branch);
+  font-weight: var(--gmacs-weight-medium);
+}
+
+.gmacs-face--hash {
+  color: var(--gmacs-color-syntax-hash);
+  font-family: var(--gmacs-font-mono);
+}
+
+/* ===================================================================
+ * 22. State flags
+ * =================================================================== */
+
+.gmacs-is-busy {
+  opacity: .6;
+  cursor: progress;
+  pointer-events: none;
+}
+
+.gmacs-is-stale {
+  opacity: .6;
+  color: var(--gmacs-color-text-faint);
+  text-decoration: line-through;
+}
+
+/* While the socket is not open, the shell stays visible but inert-looking so
+ * a click that cannot possibly reach Emacs does not look like it did. */
+[data-gmacs-state="connecting"] #gmacs-actionbar,
+[data-gmacs-state="closed"] #gmacs-actionbar,
+[data-gmacs-state="connecting"] #gmacs-save-button,
+[data-gmacs-state="closed"] #gmacs-save-button {
+  opacity: .55;
+}
+
+[data-gmacs-state="busy"] #gmacs-view {
+  cursor: progress;
+}
+
+/* ===================================================================
+ * 23. Responsive
+ *
+ * The window gets narrow before the content does. The inspector folds away
+ * first, then the whole shell stacks. Nothing is clipped and nothing
+ * overflows horizontally at any width.
+ * =================================================================== */
+
+@media (max-width: 1180px) {
+  :root {
+    --gmacs-inspector-width: 300px;
+    --gmacs-sidebar-width: 220px;
+  }
+}
+
+@media (max-width: 960px) {
+  #gmacs-inspector {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  #gmacs-root {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "titlebar"
+      "sidebar"
+      "main"
+      "statusbar";
+  }
+
+  #gmacs-titlebar {
+    flex-wrap: wrap;
+    row-gap: var(--gmacs-gap-2);
+    padding: var(--gmacs-gap-3) var(--gmacs-gap-4);
+  }
+
+  #gmacs-connection-status {
+    order: 1;
+  }
+
+  #gmacs-daemon-switcher {
+    order: 2;
+    flex: 1 1 100%;
+  }
+
+  #gmacs-sidebar {
+    width: 100%;
+    max-height: 32vh;
+    border-right: none;
+    border-bottom: 1px solid var(--gmacs-color-border);
+    padding: var(--gmacs-gap-3) var(--gmacs-gap-4);
+  }
+
+  #gmacs-view {
+    padding: var(--gmacs-gap-5) var(--gmacs-gap-4) var(--gmacs-gap-7);
+  }
+
+  #gmacs-actionbar {
+    padding: var(--gmacs-gap-2) var(--gmacs-gap-4);
+  }
+
+  .gmacs-dialog {
+    width: 96vw;
+    max-height: 90vh;
+  }
+
+  .gmacs-dialog__header,
+  .gmacs-dialog__body,
+  .gmacs-dialog__footer {
+    padding-left: var(--gmacs-gap-4);
+    padding-right: var(--gmacs-gap-4);
+  }
+
+  #gmacs-toast-host {
+    right: var(--gmacs-gap-3);
+    left: var(--gmacs-gap-3);
+    bottom: var(--gmacs-gap-3);
+    width: auto;
+  }
+}
+
+@media (max-width: 520px) {
+  #gmacs-brand {
+    font-size: var(--gmacs-text-md);
+  }
+
+  #gmacs-sidebar {
+    max-height: 26vh;
+  }
+
+  .gmacs-section__body {
+    padding-left: var(--gmacs-gap-4);
+  }
+
+  .gmacs-chat__turn {
+    padding: var(--gmacs-gap-4);
+    border-radius: var(--gmacs-radius-lg);
+  }
+
+  .gmacs-settings__row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .gmacs-settings__control {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: start;
+  }
+
+  .gmacs-dialog__footer {
+    flex-wrap: wrap;
+  }
+
+  #gmacs-layout-name {
+    flex: 1 1 100%;
+  }
+}
