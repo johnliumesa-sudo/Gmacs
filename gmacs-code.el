@@ -11,23 +11,24 @@
 ;; The `code' category (API.org section 10.9, DESIGN.org section 13
 ;; `feat/code').
 ;;
-;; - `gmacs-code-probe' claims buffers whose major mode is a programming
-;;   mode: anything derived from `prog-mode', plus the structured-data and
-;;   markup modes that are edited as source but do not derive from it
-;;   (YAML, TOML, conf files, XML, HTML).  It runs at priority 60, the
-;;   mode-family band of API.org section 5.4, so the more specific chat and
-;;   VCS extractors still win where they claim.
+;; - `gmacs-code-probe' claims buffers whose major mode derives from
+;;   `prog-mode', exactly as API.org section 10.9 says; structured-data
+;;   and markup modes that do not (YAML, conf, XML, HTML, BibTeX) are left
+;;   to the procedural cascade.  It runs at priority 60, the mode-family
+;;   band of API.org section 5.4, so the more specific chat and VCS
+;;   extractors still win where they claim.
 ;;
 ;; - `gmacs-code-extract' turns the requested region into a document holding
 ;;   one `code' node.  The node covers the region exactly, so concatenating
 ;;   its spans reproduces the region text (invariant I2).
 ;;
 ;; - `gmacs-code-node' builds that node.  Its spans come from the shared
-;;   font-lock harvester `gmacs-spans-in-region', run one buffer line at a
-;;   time so that no span ever carries text from two lines; a span may end
-;;   with the line's newline, never start the next line.  Faces become the
-;;   closed set of `gmacs-face--*' classes of API.org section 8.6 inside
-;;   that harvester, never here.
+;;   font-lock harvester `gmacs-spans-in-region', run once over the range;
+;;   a span that crosses a line is then split after each newline, so no
+;;   span ever carries text from two lines.  A span may end with the
+;;   line's newline, never start the next line.  Faces become the closed
+;;   set of `gmacs-face--*' classes of API.org section 8.6 inside that
+;;   harvester, never here.
 ;;
 ;; - `gmacs-code-language' names the language for the browser's
 ;;   `gmacs-code--lang-*' class.
@@ -37,10 +38,20 @@
 ;;   prompts in every case where `save-buffer' would ask a question, and
 ;;   never invents a filename.
 ;;
-;; Save in the browser is the curated `save-buffer' action, so the gesture
+;; Save in the browser is the curated `save-buffer' action (API.org
+;; section 8.8: #gmacs-save-button invokes "save-buffer"), so the gesture
 ;; travels `invoke' -> `gmacs-actions-invoke' -> the command filter ->
-;; `save-buffer', the same path as every other command.  When
-;; gmacs-actions.el loads, this module makes sure Save leads that
+;; `save-buffer'.  `gmacs-actions-invoke' calls the command directly, so
+;; to make section 10.9's guarantees govern that gesture this module puts
+;; one `:around' advice on `save-buffer'.  The advice acts only when
+;; `save-buffer' is the command `gmacs-actions-invoke' is running, and
+;; then hands the buffer to `gmacs-code-save-buffer', turning its
+;; `:error' into a `user-error' that the actions module reports as
+;; "command-failed".  Every other call, including C-x C-s typed in an
+;; Emacs frame, reaches `save-buffer' untouched.  Unloading the feature
+;; removes the advice.
+;;
+;; When gmacs-actions.el loads, this module makes sure Save leads that
 ;; module's curated `code' list, without replacing the rest of it.  The
 ;; buffer's modified state reaches the browser through the model envelope's
 ;; :buffer :modified field, which `gmacs-make-model' fills from
@@ -77,12 +88,15 @@ VCS package extractors and above the format-level diff extractor.")
 (defconst gmacs--code-confidence 0.85
   "Confidence the code probe reports when it claims a buffer.")
 
-(defconst gmacs--code-data-modes
-  '(yaml-mode yaml-ts-mode toml-ts-mode conf-mode nxml-mode sgml-mode
-    html-ts-mode bibtex-mode)
-  "Modes edited as source that do not derive from `prog-mode'.
-Membership is tested with `provided-mode-derived-p', so derivatives such
-as `conf-unix-mode', `html-mode' and `mhtml-mode' are included.")
+(defconst gmacs--code-non-prog-languages
+  '("html" "sgml" "xml" "yaml" "toml" "conf" "ini" "properties" "bibtex"
+    "gitignore")
+  "Languages of `gmacs--code-language-alist' whose modes are not code.
+Their major modes do not derive from `prog-mode' (conf, nxml, sgml and
+the YAML modes derive from `text-mode' or nothing), so the name-only
+fallback of `gmacs--code-mode-p' must not claim them: API.org section
+10.9 gives them to the procedural cascade.  They still have a language
+string, which gmacs-procedural.el uses for its own code blocks.")
 
 (defconst gmacs--code-generic-modes
   '(fundamental-mode prog-mode text-mode special-mode conf-mode)
@@ -228,26 +242,36 @@ BUFFER may be a buffer or a buffer name."
                    ((stringp buffer) (get-buffer buffer)))))
     (and (buffer-live-p buf) buf)))
 
+(defun gmacs--code-mode-defined-p (mode)
+  "Return non-nil when MODE's definition is loaded.
+An autoload stub, or no function at all, is not a definition: its
+`derived-mode-parent' is unknown until the library loads."
+  (and (fboundp mode)
+       (not (autoloadp (indirect-function mode)))))
+
 (defun gmacs--code-mode-p (mode)
-  "Return non-nil when the major mode MODE is edited as source code.
-True for `prog-mode' derivatives, for `gmacs--code-data-modes' and their
-derivatives, and for a mode whose name the language table knows even
-when the mode's library is not loaded, which is how a captured fixture
-whose `major-mode' was set without running the mode still classifies."
+  "Return non-nil when the major mode MODE derives from `prog-mode'.
+This is API.org section 10.9's test.  The one fallback is for a mode
+whose library is not loaded -- a captured fixture sets `major-mode'
+without running the mode, and loading a library from a probe is a side
+effect a probe must not have: such a mode qualifies when the language
+table maps its name to a programming language, never to one of
+`gmacs--code-non-prog-languages'.  A loaded mode is judged by its
+derivation alone."
   (and mode (symbolp mode)
-       (not (memq mode gmacs--code-generic-modes))
        (or (provided-mode-derived-p mode 'prog-mode)
-           ;; One mode per call: the multi-mode calling convention of
-           ;; `provided-mode-derived-p' differs between Emacs 29 and 30.
-           (cl-some (lambda (parent) (provided-mode-derived-p mode parent))
-                    gmacs--code-data-modes)
-           (and (gmacs--code-mapped-language mode) t))))
+           (and (not (gmacs--code-mode-defined-p mode))
+                (let ((language (gmacs--code-mapped-language mode)))
+                  (and language
+                       (not (member language gmacs--code-non-prog-languages))
+                       t))))))
 
 (defun gmacs-code-probe (buffer)
-  "Return 0.85 when BUFFER is a source-code buffer, else nil.
-A buffer qualifies when its major mode derives from `prog-mode', or is
-one of the structured-data and markup modes edited as source (YAML,
-TOML, conf, XML, HTML), or carries a mode name the language table knows.
+  "Return 0.85 when BUFFER's major mode derives from `prog-mode', else nil.
+This is API.org section 10.9's contract: structured-data and markup
+modes that do not derive from `prog-mode' (conf, XML, HTML, YAML,
+BibTeX) are left to the procedural cascade.  A mode whose library is not
+loaded is judged by its name, as `gmacs--code-mode-p' explains.
 Minibuffers never qualify.  Buffers that a higher-priority extractor
 also claims, such as a `comint' REPL, are resolved to that extractor by
 the registry's priority order, not here.
@@ -276,50 +300,106 @@ rejected rather than silently reinterpreted."
    (t (gmacs-error "Gmacs: a code range bound must be a position in %s, got %S"
                    (buffer-name buffer) value))))
 
+(defconst gmacs--code-fontify-chunk 2000
+  "Characters fontified per step by `gmacs--code-fontify'.
+The time budget is checked between steps, so this bounds how far one
+step can overrun it.")
+
+(defun gmacs--code-fontify-budget ()
+  "Return the fontification time budget in seconds.
+That is `gmacs-fontify-timeout' when it is a positive number, else 1.0."
+  (if (and (boundp 'gmacs-fontify-timeout)
+           (numberp gmacs-fontify-timeout)
+           (> gmacs-fontify-timeout 0))
+      gmacs-fontify-timeout
+    1.0))
+
 (defun gmacs--code-fontify (beg end)
   "Ensure font-lock faces exist from BEG to END in the current buffer.
 Runs only when `font-lock-mode' and `jit-lock-mode' are both on and some
-text in the range has not been fontified yet, and then only over the
-range and inside `with-timeout' of `gmacs-fontify-timeout'.  With
-`jit-lock-mode' off, `font-lock-ensure' may fontify the whole buffer,
-which DESIGN.org section 5 forbids, so nothing is done.  A failure or a
-timeout leaves the range with whatever faces it already had.  Returns
+text in the range has not been fontified yet.  With `jit-lock-mode' off,
+`font-lock-ensure' may fontify the whole buffer, which DESIGN.org
+section 5 forbids, so nothing is done.
+
+`with-timeout' cannot interrupt font-lock, which never waits for input,
+so the range is fontified in steps of `gmacs--code-fontify-chunk'
+characters, each starting at a line beginning, and the elapsed time is
+checked between steps: once `gmacs-fontify-timeout' seconds have passed
+no further step starts, and the rest of the range keeps whatever faces
+it already had.  One step can overrun the budget by the cost of
+fontifying one chunk.  A failure is logged, never signalled.  Returns
 nil."
   (when (and (< beg end)
              (bound-and-true-p font-lock-mode)
              (bound-and-true-p jit-lock-mode)
              (fboundp 'font-lock-ensure)
              (text-property-not-all beg end 'fontified t))
-    (condition-case err
-        (with-timeout ((if (and (boundp 'gmacs-fontify-timeout)
-                                (numberp gmacs-fontify-timeout)
-                                (> gmacs-fontify-timeout 0))
-                           gmacs-fontify-timeout
-                         1.0)
-                       (gmacs-log 'warn "Fontifying %s timed out" (buffer-name)))
-          (font-lock-ensure beg end))
-      (error (gmacs-log 'warn "Fontifying %s failed: %s"
-                        (buffer-name) (error-message-string err)))))
+    (let ((deadline (+ (float-time) (gmacs--code-fontify-budget)))
+          (pos beg))
+      (condition-case err
+          (save-excursion
+            (while (< pos end)
+              (let ((next (min end (+ pos gmacs--code-fontify-chunk))))
+                (when (< next end)
+                  (goto-char next)
+                  (let ((bol (line-beginning-position 2)))
+                    ;; Prefer a line boundary; a single line longer than a
+                    ;; chunk is still cut at the chunk size.
+                    (when (and (> bol pos) (<= bol (+ next gmacs--code-fontify-chunk)))
+                      (setq next (min end bol)))))
+                (when (text-property-not-all pos next 'fontified t)
+                  (font-lock-ensure pos next))
+                (setq pos next)
+                (when (and (< pos end) (> (float-time) deadline))
+                  (gmacs-log 'warn "Fontifying %s stopped at %d of %d: over %ss"
+                             (buffer-name) pos end (gmacs--code-fontify-budget))
+                  (setq pos end)))))
+        (error (gmacs-log 'warn "Fontifying %s failed: %s"
+                          (buffer-name) (error-message-string err))))))
   nil)
 
+(defun gmacs--code-split-span (span parent-id)
+  "Return SPAN as a list of spans none of which crosses a line.
+SPAN is a span from `gmacs-spans-in-region' under PARENT-ID.  When its
+text holds a newline before its last character, it is cut after each
+newline; every piece keeps the face and link, starts at its own buffer
+position and takes the id (gmacs-make-id PARENT-ID \"sPOS\") the
+harvester would have given a span starting there.  The pieces' text
+concatenates to SPAN's text."
+  (let* ((text (plist-get span :text))
+         (len (length text))
+         (cut (string-search "\n" text)))
+    (if (or (null cut) (>= (1+ cut) len))
+        (list span)
+      (let ((pos (plist-get span :pos))
+            (from 0)
+            (pieces nil))
+        (while (< from len)
+          (let* ((nl (string-search "\n" text from))
+                 (to (if nl (1+ nl) len))
+                 (start (+ pos from))
+                 (piece (copy-sequence span)))
+            (setq piece (plist-put piece :id (gmacs-make-id parent-id
+                                                            (format "s%d" start))))
+            (setq piece (plist-put piece :pos start))
+            (setq piece (plist-put piece :text (substring text from to)))
+            (push piece pieces)
+            (setq from to)))
+        (nreverse pieces)))))
+
 (defun gmacs--code-line-spans (beg end parent-id)
-  "Return the spans from BEG to END, harvested one line at a time.
-Each buffer line, with its terminating newline when that lies inside
-the range, is passed separately to `gmacs-spans-in-region' under
-PARENT-ID, so no span carries text from two lines while the spans still
-cover BEG..END exactly, newlines included, with no gaps and no overlaps."
+  "Return the spans from BEG to END under PARENT-ID, none crossing a line.
+The range is harvested once by `gmacs-spans-in-region', then each span
+whose text continues past a newline is split after it by
+`gmacs--code-split-span'.  The result is the same as harvesting each
+line separately, at a fraction of the cost: the spans cover BEG..END
+exactly, newlines included, with no gaps and no overlaps (invariant
+I2), and every id follows API.org section 4.5's recipe."
   (let ((spans nil))
-    (save-excursion
-      (goto-char beg)
-      (while (< (point) end)
-        (let* ((start (point))
-               (finish (min end (1+ (line-end-position)))))
-          (when (<= finish start)
-            ;; Defensive: a zero-width step would loop forever.
-            (setq finish end))
-          (mapc (lambda (span) (push span spans))
-                (gmacs-spans-in-region start finish parent-id))
-          (goto-char finish))))
+    (mapc (lambda (span)
+            (dolist (piece (gmacs--code-split-span span parent-id))
+              (push piece spans)))
+          (gmacs-spans-in-region beg end parent-id))
     (vconcat (nreverse spans))))
 
 (defun gmacs-code-node (buffer beg end parent-id)
@@ -329,12 +409,15 @@ order, clamped to BUFFER's accessible portion.  The node's id is
 \(gmacs-make-id PARENT-ID (gmacs-pos-key BEG)), its :pos is BEG and its
 :language is `gmacs-code-language'.
 
-Its :spans come from `gmacs-spans-in-region', one buffer line at a
-time: no span carries text from two lines, a line's newline is part of
-that line's last span, and the spans cover BEG..END exactly, so the
-node's text is the region's text.  Faces are the closed class set of
+Its :spans come from one pass of `gmacs-spans-in-region', split after
+every newline: no span carries text from two lines, a line's newline is
+part of that line's last span, and the spans cover BEG..END exactly, so
+the node's text is the region's text.  Faces are the closed class set of
 API.org section 8.6.  Missing fontification is forced over the range
-only, under `gmacs-fontify-timeout'.
+only, in steps, and no new step starts once `gmacs-fontify-timeout'
+seconds have passed; see `gmacs--code-fontify'.  The work is
+proportional to the range, so callers pass a bounded one, as
+`gmacs-extract' does.
 
 Signals `gmacs-error' when BUFFER is not a live buffer or a bound is not
 a position; `gmacs-code-extract' runs inside `gmacs-safely', so a signal
@@ -359,16 +442,29 @@ there becomes the generic fallback model rather than a wedged daemon."
 
 ;;;; Extraction
 
+(defun gmacs--code-region-valid-p (region)
+  "Return non-nil when REGION is a proper plist with integer :start and :end."
+  (and (proper-list-p region)
+       (cl-evenp (length region))
+       (integerp (plist-get region :start))
+       (integerp (plist-get region :end))))
+
 (defun gmacs--code-region-bounds (region)
   "Return (START . END) for REGION in the current buffer.
-REGION is (:start N :end N :bufferEnd N).  A missing or non-integer
-bound falls back to the accessible portion's edge, and both are clamped
-to it, so a stale region sent for a buffer that has since shrunk still
-yields a valid range."
-  (let* ((start (and (listp region) (plist-get region :start)))
-         (end (and (listp region) (plist-get region :end)))
+REGION is (:start N :end N :bufferEnd N).  When it is not a proper plist
+with integer :start and :end -- nil, a string, a dotted list, a missing
+bound -- the region `gmacs-region-for-buffer' gives the current buffer
+is used instead, the same fallback as gmacs-procedural.el, so a bad
+REGION costs a window's worth of work, never the whole buffer.  Both
+bounds are clamped to the accessible portion, so a stale region sent
+for a buffer that has since shrunk still yields a valid range."
+  (let* ((reg (if (gmacs--code-region-valid-p region)
+                  region
+                (gmacs-region-for-buffer (current-buffer))))
+         (start (plist-get reg :start))
+         (end (plist-get reg :end))
          (s (if (integerp start) start (point-min)))
-         (e (if (integerp end) end (point-max)))
+         (e (if (integerp end) end (point-min)))
          (lo (max (point-min) (min (point-max) (min s e))))
          (hi (max (point-min) (min (point-max) (max s e)))))
     (cons lo hi)))
@@ -376,7 +472,12 @@ yields a valid range."
 (defun gmacs-code-extract (buffer region)
   "Return the extraction result for the source-code BUFFER over REGION.
 REGION is (:start N :end N :bufferEnd N), clamped to BUFFER's accessible
-portion.  The view is the root document, id \"r\", holding one \"code\"
+portion; a malformed REGION means `gmacs-region-for-buffer', never the
+whole buffer.  A well-formed REGION is honoured in full, because the
+node must cover exactly the region the model reports (invariant I2);
+keeping it bounded is the caller's part, and `gmacs-extract' passes
+the window plus `gmacs-render-margin', or `gmacs-render-span'
+characters.  The view is the root document, id \"r\", holding one \"code\"
 node from `gmacs-code-node' that covers the region exactly, so no text
 is lost (invariant I2).  The category is \"code\".  Confidence is left
 to the registry, which supplies the probe's 0.85, or 1.0 when the
@@ -403,6 +504,11 @@ the restriction as they were."
              :category "code")))))))
 
 ;;;; Save
+
+(defvar gmacs--code-saving nil
+  "Non-nil while `gmacs--code-do-save' is running `save-buffer' itself.
+`gmacs--code-save-buffer-advice' then passes straight through, so the
+call it made on the browser's behalf does not come back to it.")
 
 (defun gmacs--code-error (code message &optional detail)
   "Return an `:error' result with CODE, MESSAGE and DETAIL, and log it.
@@ -449,7 +555,8 @@ refused up front with a message saying what to do instead."
 query, a user's `before-save-hook' -- fails at once instead of waiting
 for an answer the browser cannot give."
   (condition-case err
-      (let ((inhibit-interaction t))
+      (let ((inhibit-interaction t)
+            (gmacs--code-saving t))
         (save-buffer)
         (if (buffer-modified-p)
             (gmacs--code-error
@@ -483,7 +590,9 @@ any other.  Everything else is \"command-failed\": a buffer not
 visiting a file -- Gmacs never invents a filename and never prompts for
 one -- a file that changed on disk, a missing directory, a
 write-protected file, any question `save-buffer' would have asked, and
-any error it signalled.  A buffer with nothing to save succeeds.
+any error it signalled.  Those file checks apply only to a modified
+buffer, as they do in `save-buffer': a buffer with nothing to save
+succeeds, whatever has happened to its file on disk.
 
 Never signals, and never blocks waiting for input."
   (condition-case err
@@ -503,7 +612,10 @@ Never signals, and never blocks waiting for input."
          (t
           (with-current-buffer buf
             (let* ((file buffer-file-name)
-                   (refusal (gmacs--code-save-refusal file)))
+                   ;; `basic-save-buffer' asks its questions only when
+                   ;; there is something to write; so does this.
+                   (refusal (and (buffer-modified-p)
+                                 (gmacs--code-save-refusal file))))
               (if refusal
                   (gmacs--code-error "command-failed" refusal)
                 (gmacs--code-do-save file)))))))
@@ -513,13 +625,63 @@ Never signals, and never blocks waiting for input."
                         :message (error-message-string err)
                         :detail "save-buffer")))))
 
+;;;; The browser's Save gesture
+
+(defun gmacs--code-invoked-by-browser-p ()
+  "Return non-nil when `save-buffer' is the command the browser invoked.
+That is when `this-command' is `save-buffer', which
+`gmacs-actions-invoke' binds to the command it runs, and
+`gmacs-actions-invoke' is on the call stack.  C-x C-s typed in an Emacs
+frame has no such caller.  The stack is walked only for `save-buffer',
+and only up to the first match.  Never signals."
+  (and (eq this-command 'save-buffer)
+       (condition-case nil
+           (catch 'gmacs--code-found
+             (mapbacktrace (lambda (_evald function _args _flags)
+                             (when (eq function 'gmacs-actions-invoke)
+                               (throw 'gmacs--code-found t))))
+             nil)
+         (error nil))))
+
+(defun gmacs--code-save-buffer-advice (original &rest args)
+  "Route the browser's Save through `gmacs-code-save-buffer'.
+An `:around' advice on `save-buffer': ORIGINAL is that function and
+ARGS its arguments.  API.org section 8.8 has #gmacs-save-button invoke
+\"save-buffer\", and section 10.9 says what Save must do: never prompt,
+never invent a filename, fail with \"command-failed\".  When
+`gmacs--code-invoked-by-browser-p' says the browser is the caller, the
+current buffer goes to `gmacs-code-save-buffer' (ARGS, the backup
+prefix, is ignored, since the browser cannot send one) and an `:error'
+becomes a `user-error' carrying its message, which
+`gmacs-actions-invoke' turns into a \"command-failed\" reply.  Every
+other call, and the call `gmacs-code-save-buffer' itself makes, runs
+ORIGINAL unchanged."
+  (if (or gmacs--code-saving
+          (not (gmacs--code-invoked-by-browser-p)))
+      (apply original args)
+    (let ((result (gmacs-code-save-buffer (current-buffer))))
+      (unless (gmacs-result-ok-p result)
+        (user-error "%s" (or (plist-get (gmacs-result-error result) :message)
+                             "Save did not complete")))
+      nil)))
+
+(advice-add 'save-buffer :around #'gmacs--code-save-buffer-advice)
+
+(defun gmacs-code-unload-function ()
+  "Undo gmacs-code.el's change to `save-buffer' when the feature is unloaded.
+Called by `unload-feature'.  Returns nil so the standard unloading
+continues."
+  (advice-remove 'save-buffer #'gmacs--code-save-buffer-advice)
+  nil)
+
 ;;;; Curated actions
 
 (defconst gmacs--code-save-spec '(save-buffer "Save")
   "The curated spec for Save, which must lead the \"code\" action bar.
 It names `save-buffer' itself, so the browser's Save gesture is the real
 command (DESIGN.org D1) and goes through `gmacs-actions-invoke' and the
-command filter like every other gesture.")
+command filter like every other gesture; `gmacs--code-save-buffer-advice'
+then gives it the guarantees of `gmacs-code-save-buffer'.")
 
 (defconst gmacs--code-curated-actions
   `(,gmacs--code-save-spec
