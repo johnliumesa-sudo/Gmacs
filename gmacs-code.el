@@ -37,8 +37,11 @@
 ;;   prompts in every case where `save-buffer' would ask a question, and
 ;;   never invents a filename.
 ;;
-;; The curated action set for the `code' category, with Save first, is
-;; registered with gmacs-actions.el when that module is loaded.  The
+;; Save in the browser is the curated `save-buffer' action, so the gesture
+;; travels `invoke' -> `gmacs-actions-invoke' -> the command filter ->
+;; `save-buffer', the same path as every other command.  When
+;; gmacs-actions.el loads, this module makes sure Save leads that
+;; module's curated `code' list, without replacing the rest of it.  The
 ;; buffer's modified state reaches the browser through the model envelope's
 ;; :buffer :modified field, which `gmacs-make-model' fills from
 ;; `buffer-modified-p'; nothing here duplicates it.
@@ -57,6 +60,8 @@
 (defvar jit-lock-mode)
 
 (declare-function gmacs-actions-register-curated "gmacs-actions" (category specs))
+(declare-function gmacs-actions-curated "gmacs-actions" (category))
+(declare-function gmacs-actions-describe-command "gmacs-actions" (command))
 (declare-function gmacs-server-command-allowed-p "gmacs-server" (command args))
 
 ;;;; Constants
@@ -510,27 +515,69 @@ Never signals, and never blocks waiting for input."
 
 ;;;; Curated actions
 
+(defconst gmacs--code-save-spec '(save-buffer "Save")
+  "The curated spec for Save, which must lead the \"code\" action bar.
+It names `save-buffer' itself, so the browser's Save gesture is the real
+command (DESIGN.org D1) and goes through `gmacs-actions-invoke' and the
+command filter like every other gesture.")
+
 (defconst gmacs--code-curated-actions
-  '((save-buffer "Save")
+  `(,gmacs--code-save-spec
     (undo "Undo")
-    (comment-line "Comment line")
-    (beginning-of-defun "Start of definition")
-    (end-of-defun "End of definition"))
-  "The hand-curated primary actions for the \"code\" category.
-Save is first because DESIGN.org section 8 requires a visible Save; it
-names `save-buffer' itself, so the gesture is the real command (D1).
+    (comment-dwim "Comment or Uncomment")
+    (indent-region "Reindent")
+    (xref-find-definitions "Go to Definition")
+    (xref-find-references "Find References")
+    (imenu "Jump to Definition")
+    (isearch-forward "Find"))
+  "The fallback curated primary actions for the \"code\" category.
+Registered only when gmacs-actions.el ships no \"code\" list of its own.
+Save is first because DESIGN.org section 8 requires a visible Save.
 Each entry is (COMMAND LABEL &optional DESTRUCTIVE), the SPECS shape of
-`gmacs-actions-register-curated'.  None of these prompts when called
-interactively with point inside a definition.")
+`gmacs-actions-register-curated'.")
+
+(defun gmacs--code-spec-for (command)
+  "Return a curated spec (COMMAND LABEL DESTRUCTIVE) for COMMAND.
+The label and destructive flag are the ones gmacs-actions.el already
+gives COMMAND, so re-registering a list does not change how any entry
+looks or behaves."
+  (let* ((described (and (fboundp 'gmacs-actions-describe-command)
+                         (ignore-errors (gmacs-actions-describe-command command))))
+         (label (plist-get described :label))
+         (destructive (plist-get described :destructive)))
+    (list command
+          (if (and (stringp label) (not (string-empty-p label)))
+              label
+            (capitalize (replace-regexp-in-string "-" " " (symbol-name command))))
+          (and destructive (not (eq destructive :false)) t))))
 
 (defun gmacs--code-register-curated ()
-  "Register `gmacs--code-curated-actions' with gmacs-actions.el.
-Does nothing when that module does not provide the registration
-function; a failure is logged, never signalled, because this runs at
-load time."
+  "Make sure Save leads the curated \"code\" actions of gmacs-actions.el.
+gmacs-actions.el owns the curation tables and ships a \"code\" list of
+its own; that list is kept as it is when Save already leads it.  When
+it lacks Save, or Save is not first, the same list is re-registered
+with Save moved to the front.  When the category has no list at all,
+`gmacs--code-curated-actions' is registered.  Does nothing when
+gmacs-actions.el is not loaded; a failure is logged, never signalled,
+because this runs at load time.  Returns nil."
   (when (fboundp 'gmacs-actions-register-curated)
-    (gmacs-safely "registering the curated code actions"
-      (gmacs-actions-register-curated "code" gmacs--code-curated-actions)))
+    (let ((result
+           (gmacs-safely "registering the curated code actions"
+             (let ((existing (and (fboundp 'gmacs-actions-curated)
+                                  (gmacs-actions-curated "code"))))
+               (cond
+                ((null existing)
+                 (gmacs-actions-register-curated "code" gmacs--code-curated-actions))
+                ((eq (car existing) (car gmacs--code-save-spec)) nil)
+                (t
+                 (gmacs-actions-register-curated
+                  "code"
+                  (cons gmacs--code-save-spec
+                        (mapcar #'gmacs--code-spec-for
+                                (remq (car gmacs--code-save-spec) existing))))))))))
+      (unless (gmacs-result-ok-p result)
+        (gmacs-log 'warn "Could not register the curated code actions: %S"
+                   (gmacs-result-error result)))))
   nil)
 
 ;;;; Registration
