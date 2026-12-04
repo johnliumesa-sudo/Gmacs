@@ -34,28 +34,45 @@
 ;; nothing.  On an Emacs built without xwidgets, or from a frame that
 ;; cannot show one, the command says so and points at `gmacs-open'.
 ;;
-;; The pane is reused: a second `gmacs-open-here' reloads the pane it
-;; created last (picking up a new port and token after a restart) instead
-;; of opening another, and never navigates a webkit session the user
-;; opened for something else.
+;; Gmacs is always reached through `gmacs-start' (with the external
+;; browser suppressed), never through a bare `gmacs-server-start': only
+;; the entry point loads the settings and the protocol layer and installs
+;; the render hooks, and it does so even when the listeners are already
+;; up.  gmacs.el is required lazily, inside the command, because gmacs.el
+;; itself loads this file.
+;;
+;; The pane is reused: a second `gmacs-open-here' only brings forward the
+;; pane it created last when that pane already shows the current URL, and
+;; navigates it only when the URL changed (a new port and token after a
+;; restart).  It never navigates a webkit session the user opened for
+;; something else.  The URL carries the session token, so the copy of it
+;; that xwidget.el leaves in the pane buffer's text is removed, and the
+;; pane's name never includes it.
 
 ;;; Code:
 
 (require 'gmacs-server)
 
 (declare-function gmacs-start "gmacs" ())
-(declare-function gmacs-url "gmacs" ())
 (declare-function xwidget-webkit-browse-url "xwidget" (url &optional new-session))
 (declare-function xwidget-at "xwidget" (pos))
+(declare-function xwidget-webkit-uri "xwidget.c" (xwidget))
 
 (defvar browse-url-browser-function)
 (defvar browse-url-handlers)
+(defvar gmacs--browse-function)
 (defvar xwidget-webkit-last-session-buffer)
+(defvar xwidget-webkit-buffer-name-format)
 
 (defvar gmacs--xwidget-buffer nil
   "The xwidget-webkit buffer `gmacs-open-here' last created, or nil.
 Remembered so a repeated `gmacs-open-here' reuses the Gmacs pane and
 never navigates a webkit session the user opened for something else.")
+
+(defconst gmacs--xwidget-buffer-name-format "*xwidget-webkit: %T*"
+  "Name format for the Gmacs pane, without the URL (it carries the token).
+Set buffer-locally in the pane, where `xwidget-webkit-callback' reads
+`xwidget-webkit-buffer-name-format' when it renames the buffer.")
 
 (defun gmacs--xwidget-available-p ()
   "Return non-nil when this Emacs can show an xwidget-webkit pane here.
@@ -67,36 +84,32 @@ not tell."
        (fboundp 'xwidget-webkit-browse-url)
        (display-graphic-p)))
 
-(defun gmacs--xwidget-current-url ()
-  "Return the GUI URL when Gmacs is running, or nil.
-Prefers `gmacs-url' from gmacs.el and falls back to `gmacs-server-url'
-when the entry point is not loaded."
-  (let ((url (cond ((fboundp 'gmacs-url) (gmacs-url))
-                   ((gmacs-server-running-p) (gmacs-server-url)))))
-    (and (stringp url) url)))
-
 (defun gmacs--xwidget-ensure-url ()
-  "Start Gmacs when it is not running and return its URL, or nil.
-The full start in gmacs.el is used when available, with the external
-browser suppressed, because this command shows the GUI in a pane
-instead.  When gmacs.el is absent or fails to load, only the listeners
-are started."
-  (or (gmacs--xwidget-current-url)
-      (progn
-        ;; Not at top level: gmacs.el loads this file, and this module
-        ;; depends on the server only (API.org section 1).  A gmacs.el
-        ;; that fails to load leaves the listeners-only path.
-        (condition-case err
-            (require 'gmacs nil t)
-          (error
-           (gmacs-log 'warn "Gmacs entry point did not load: %s"
-                      (error-message-string err))))
-        (if (fboundp 'gmacs-start)
-            (let ((browse-url-browser-function #'ignore)
-                  (browse-url-handlers nil))
-              (gmacs-start))
-          (gmacs-server-start))
-        (gmacs--xwidget-current-url))))
+  "Start Gmacs when needed and return its URL.
+Always goes through `gmacs-start', with the external browser suppressed:
+it is idempotent, and when the listeners are already up (for example
+started by a bare `gmacs-server-start') it still installs the render
+hooks, without which the pane would never update.  Signals a
+`user-error' when gmacs.el cannot be loaded or Gmacs cannot start."
+  ;; Not at top level: gmacs.el loads this file (API.org section 1).
+  (condition-case err
+      (require 'gmacs nil t)
+    (error
+     (gmacs-log 'warn "Gmacs entry point did not load: %s"
+                (error-message-string err))))
+  (unless (fboundp 'gmacs-start)
+    (user-error "Gmacs could not load its entry point gmacs.el; check that the Gmacs directory is on `load-path'"))
+  (let ((url (condition-case err
+                 (let ((gmacs--browse-function #'ignore)
+                       (browse-url-browser-function #'ignore)
+                       (browse-url-handlers nil))
+                   (gmacs-start))
+               (error
+                (user-error "Gmacs could not start: %s"
+                            (error-message-string err))))))
+    (unless (stringp url)
+      (user-error "Gmacs is not running and could not be started; try M-x gmacs-open"))
+    url))
 
 (defun gmacs--xwidget-live-buffer ()
   "Return the Gmacs xwidget pane buffer when it still shows a webkit, or nil."
@@ -108,13 +121,42 @@ are started."
                 (xwidget-at (point-min))))
          buffer)))
 
+(defun gmacs--xwidget-pane-uri (pane)
+  "Return the URL PANE's webkit shows, without any fragment, or nil."
+  (let ((uri (and (fboundp 'xwidget-webkit-uri)
+                  (ignore-errors
+                    (with-current-buffer pane
+                      (xwidget-webkit-uri (xwidget-at (point-min))))))))
+    (and (stringp uri)
+         (replace-regexp-in-string "#.*\\'" "" uri))))
+
+(defun gmacs--xwidget-scrub-pane (pane)
+  "Remove the token-carrying URL from PANE's text and name.
+`xwidget-webkit--create-new-session-buffer' inserts the URL as invisible
+text, and only its first character carries the xwidget display property,
+so the rest is deleted; the buffer would otherwise expose the token to
+anything that reads buffer text, the Gmacs GUI included.  The pane's
+name format is pinned to one without the URL.  Never signals."
+  (condition-case err
+      (with-current-buffer pane
+        (setq-local xwidget-webkit-buffer-name-format
+                    gmacs--xwidget-buffer-name-format)
+        (let ((inhibit-read-only t)
+              (inhibit-modification-hooks t))
+          (when (> (point-max) (1+ (point-min)))
+            (delete-region (1+ (point-min)) (point-max)))))
+    (error
+     (gmacs-log 'warn "Gmacs could not scrub its xwidget pane: %s"
+                (error-message-string err)))))
+
 ;;;###autoload
 (defun gmacs-open-here ()
   "Show the Gmacs GUI in an xwidget-webkit pane inside Emacs.
 Starts Gmacs first when it is not running, then calls
 `xwidget-webkit-browse-url' on the same URL `gmacs-open' gives the
 external browser.  Reuses the pane from an earlier call when it is still
-alive.  Return the buffer displaying the xwidget, or nil.
+alive, and reloads it only when the URL changed.  Return the buffer
+displaying the xwidget, or nil.
 
 Signals a `user-error' naming `gmacs-open' as the alternative when
 `xwidget-webkit-browse-url' is unavailable: Emacs built without
@@ -125,17 +167,23 @@ xwidgets, or a selected frame that is not graphical."
   (require 'xwidget)
   (let ((url (gmacs--xwidget-ensure-url))
         (pane (gmacs--xwidget-live-buffer)))
-    (unless url
-      (user-error "Gmacs is not running and could not be started; try M-x gmacs-open"))
-    (if pane
-        ;; With the pane current, its own session is the one navigated.
-        (with-current-buffer pane
-          (xwidget-webkit-browse-url url))
+    (cond
+     ((and pane (equal (gmacs--xwidget-pane-uri pane) url))
+      ;; Already showing this URL: bring it forward, keep its state.
+      (pop-to-buffer pane '((display-buffer-reuse-window
+                             display-buffer-same-window))))
+     (pane
+      ;; With the pane current, its own session is the one navigated.
+      (with-current-buffer pane
+        (xwidget-webkit-browse-url url)))
+     (t
       (xwidget-webkit-browse-url url t)
       (setq pane (and (boundp 'xwidget-webkit-last-session-buffer)
                       (buffer-live-p xwidget-webkit-last-session-buffer)
                       xwidget-webkit-last-session-buffer))
-      (setq gmacs--xwidget-buffer pane))
+      (when pane
+        (gmacs--xwidget-scrub-pane pane))
+      (setq gmacs--xwidget-buffer pane)))
     pane))
 
 (provide 'gmacs-xwidget)
