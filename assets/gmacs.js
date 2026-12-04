@@ -1796,14 +1796,17 @@
       return {
         id: str(table.id) + '/series/' + vi,
         label: str(columns[vi].label, columns[vi].key),
-        points: rows.map(function (row) {
+        points: rows.filter(function (row) {
+          /* A missing value is left out, as gmacs-vcs-table-to-chart does. */
+          return typeof arr(row.values)[vi] === 'number';
+        }).map(function (row) {
           var cells = arr(row.cells);
           var values = arr(row.values);
           var x = isDate && typeof values[categoryIndex] === 'number'
             ? values[categoryIndex] : str(cells[categoryIndex]);
           return {
             x: x,
-            y: typeof values[vi] === 'number' ? values[vi] : 0,
+            y: values[vi],
             label: str(cells[categoryIndex])
           };
         })
