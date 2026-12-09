@@ -915,6 +915,8 @@ a:hover {
   flex: none;
   width: var(--gmacs-space-3);
   height: var(--gmacs-space-3);
+  overflow: hidden;
+  font-size: 0;
   border-radius: var(--gmacs-radius-pill);
   background: transparent;
 }
@@ -989,6 +991,8 @@ a:hover {
   flex: none;
   width: var(--gmacs-space-3);
   height: var(--gmacs-space-3);
+  overflow: hidden;
+  font-size: 0;
   border-radius: var(--gmacs-radius-pill);
   background: transparent;
 }
@@ -1129,7 +1133,7 @@ a:hover {
 
 .gmacs-inspector__meta-key {
   flex: none;
-  width: var(--gmacs-space-8);
+  width: calc(var(--gmacs-space-8) * 2);
   color: var(--gmacs-color-text-faint);
   text-align: right;
 }

@@ -1078,7 +1078,11 @@ at the target position, then runs it down the same path as `invoke'."
            (format "%s does nothing in %s." keys (buffer-name buffer))
            keys seq))
          ((and (symbolp binding) (commandp binding))
-          (gmacs--protocol-run-command client buffer binding nil pos seq))
+          ;; `self-insert-command' and its relatives insert
+          ;; `last-command-event', so the command must see the key that
+          ;; was pressed, as it would from the keyboard.
+          (let ((last-command-event (aref sequence (1- (length sequence)))))
+            (gmacs--protocol-run-command client buffer binding nil pos seq)))
          ((commandp binding)
           ;; An anonymous command (a lambda or a closure in a keymap) cannot
           ;; be named to the filter, so it cannot be allowed through it.

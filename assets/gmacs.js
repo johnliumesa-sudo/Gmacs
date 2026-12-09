@@ -242,6 +242,7 @@
     paletteIndex: 0,
 
     keyPrefix: [],
+    keyPositionFresh: false,
     keyPrefixTimer: null,
     confirmAccept: null
   };
@@ -1277,14 +1278,18 @@
     for (var i = 0; i < spans.length; i += 1) {
       var span = spans[i] || {};
       var pieces = str(span.text).split('\n');
+      /* Characters of this span already placed, newlines included, so each
+       * piece carries the buffer position of its own first character. */
+      var placed = 0;
       for (var j = 0; j < pieces.length; j += 1) {
-        if (j > 0) { newRow(); }
+        if (j > 0) { newRow(); placed += 1; }
         if (pieces[j].length) {
           var frag = el('span', spanClassFor(span));
           frag.appendChild(document.createTextNode(pieces[j]));
           if (typeof span.pos === 'number') {
-            frag.setAttribute('data-gmacs-pos', String(span.pos));
+            frag.setAttribute('data-gmacs-pos', String(span.pos + placed));
           }
+          placed += Array.from(pieces[j]).length;
           if (typeof span.link === 'string' && span.link.length) {
             meta.set(frag, { kind: 'link', link: span.link, pos: span.pos });
           }
@@ -3050,21 +3055,37 @@
     sendKey(sequence, keyPosition());
   }
 
-  /* Where the gesture happened, so Emacs can move point there first. */
+  /*
+   * Where the gesture happened, so Emacs can move point there first.
+   *
+   * Only the first key after the user places the cursor with the mouse
+   * carries a position. Every later key leaves point where Emacs has it:
+   * the browser's selection does not follow what Emacs inserts, so sending
+   * it again would drag point back to the click before each keystroke.
+   */
   function keyPosition() {
-    var active = document.activeElement;
-    var owner = active && active.closest ? active.closest('[data-gmacs-pos]') : null;
-    if (!owner) {
-      var selection = window.getSelection ? window.getSelection() : null;
-      if (selection && selection.anchorNode) {
-        var node = selection.anchorNode;
-        var element = node.nodeType === 1 ? node : node.parentElement;
-        if (element && element.closest) { owner = element.closest('[data-gmacs-pos]'); }
+    if (!state.keyPositionFresh) { return null; }
+    state.keyPositionFresh = false;
+    var selection = window.getSelection ? window.getSelection() : null;
+    var node = selection && selection.anchorNode ? selection.anchorNode : null;
+    var owner = null;
+    var within = 0;
+    if (node) {
+      var element = node.nodeType === 1 ? node : node.parentElement;
+      if (element && element.closest) { owner = element.closest('[data-gmacs-pos]'); }
+      /* Inside a single run of text the caret's offset is a buffer offset. */
+      if (owner && node.nodeType === 3 && node.parentNode === owner &&
+          owner.childNodes.length === 1) {
+        within = Array.from(node.nodeValue.slice(0, selection.anchorOffset)).length;
       }
+    }
+    if (!owner) {
+      var active = document.activeElement;
+      owner = active && active.closest ? active.closest('[data-gmacs-pos]') : null;
     }
     if (owner) {
       var value = parseInt(owner.getAttribute('data-gmacs-pos'), 10);
-      if (isFinite(value)) { return value; }
+      if (isFinite(value)) { return value + within; }
     }
     /* Nowhere in particular: leave point where Emacs has it. */
     return null;
@@ -3484,6 +3505,10 @@
       guard('composer keydown', function () { onComposerKeyDown(event); });
       if (event.defaultPrevented) { return; }
       guard('keydown', function () { onKeyDown(event); });
+    });
+    document.addEventListener('mouseup', function (event) {
+      var view = byId('gmacs-view');
+      if (view && view.contains(event.target)) { state.keyPositionFresh = true; }
     });
     document.addEventListener('input', function (event) {
       guard('input', function () { onInput(event); });
