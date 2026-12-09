@@ -1209,8 +1209,12 @@ for brevity. The serialised string is exactly =(gmacs-model-to-json MODEL)=.
 *** =patch=
 #+begin_src json
 { "type": "patch", "seq": 5, "buffer": "notes.org",
-  "generatedAt": 1764800042, "ops": [ "...op..." ] }
+  "generatedAt": 1764800042, "point": 226, "ops": [ "...op..." ] }
 #+end_src
+=point= is the buffer's point when the patch was built, or =null= when the
+buffer is gone. Point is not part of the view, so no op can carry it; the
+page needs it to draw the caret after each keystroke. It is an addition to
+=schemaVersion= 1: a page that ignores it behaves as before.
 
 *** =buffers=
 #+begin_src json

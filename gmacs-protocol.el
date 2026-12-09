@@ -394,6 +394,11 @@ the originating message."
            :seq (gmacs--protocol-nullable (or seq gmacs--protocol-seq))
            :buffer (gmacs--protocol-nullable (and buffer (buffer-name buffer)))
            :generatedAt (gmacs--protocol-now)
+           ;; Point is not part of the view, so no op can carry it; the
+           ;; page needs it to draw the caret after every keystroke.
+           :point (if (buffer-live-p buffer)
+                      (with-current-buffer buffer (point))
+                    :null)
            :ops (gmacs--protocol-vector ops)))))
 
 (defun gmacs--protocol-send-layouts (client &optional restored seq)

@@ -2947,3 +2947,188 @@ a:hover {
     flex: 1 1 100%;
   }
 }
+
+
+/* ======================================================================
+ * Presentation passes: outline tidying and the caret (gmacs.js 12b)
+ * ====================================================================== */
+
+#gmacs-main > [tabindex] {
+  position: relative;
+}
+
+.gmacs-caret {
+  position: absolute;
+  width: var(--gmacs-space-1);
+  margin-left: calc(var(--gmacs-space-1) * -0.5);
+  border-radius: var(--gmacs-radius-sm);
+  background: var(--gmacs-color-accent);
+  pointer-events: none;
+  animation: gmacs-caret-blink 1.1s steps(1) infinite;
+}
+
+@keyframes gmacs-caret-blink {
+  50% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gmacs-caret { animation: none; }
+}
+
+.gmacs-line--marker,
+.gmacs-outline--hidden {
+  display: none;
+}
+
+.gmacs-line--decorated > :not(.gmacs-deco) {
+  display: none;
+}
+
+.gmacs-line--meta {
+  color: var(--gmacs-color-text-faint);
+  font-size: var(--gmacs-text-xs);
+}
+
+.gmacs-section__title {
+  cursor: pointer;
+}
+
+.gmacs-section__keyword {
+  flex: none;
+  align-self: center;
+  padding: var(--gmacs-space-1) var(--gmacs-gap-3);
+  border-radius: var(--gmacs-radius-pill);
+  background: var(--gmacs-color-accent-subtle);
+  color: var(--gmacs-color-accent);
+  font-size: var(--gmacs-text-xs);
+  font-weight: var(--gmacs-weight-semibold);
+  letter-spacing: 0.04em;
+}
+
+.gmacs-section__keyword--done {
+  background: var(--gmacs-color-bg-sunken);
+  color: var(--gmacs-color-success);
+}
+
+.gmacs-section__tags {
+  flex: none;
+  align-self: center;
+  display: inline-flex;
+  gap: var(--gmacs-gap-2);
+}
+
+.gmacs-section__tag {
+  padding: var(--gmacs-space-1) var(--gmacs-gap-3);
+  border: 1px solid var(--gmacs-color-border);
+  border-radius: var(--gmacs-radius-pill);
+  color: var(--gmacs-color-text-muted);
+  font-size: var(--gmacs-text-xs);
+}
+
+.gmacs-org__title {
+  display: block;
+  margin-bottom: var(--gmacs-gap-4);
+  font-family: var(--gmacs-font-ui);
+  font-size: var(--gmacs-text-2xl);
+  font-weight: var(--gmacs-weight-semibold);
+  line-height: var(--gmacs-leading-tight);
+  color: var(--gmacs-color-text);
+  white-space: normal;
+}
+
+/* Prose font for an Org file's loose lines; tables and code keep mono. */
+[data-gmacs-major-mode="org-mode"] .gmacs-doc .gmacs-line:not(.gmacs-line--decorated):not(.gmacs-line--meta) {
+  font-family: var(--gmacs-font-ui);
+  font-size: var(--gmacs-text-md);
+}
+
+.gmacs-orgtable__row {
+  display: inline-flex;
+  border-left: 1px solid var(--gmacs-color-border);
+  border-bottom: 1px solid var(--gmacs-color-border);
+  background: var(--gmacs-color-bg-raised);
+}
+
+.gmacs-orgtable__row--head {
+  border-top: 1px solid var(--gmacs-color-border);
+  background: var(--gmacs-color-bg-sunken);
+  font-weight: var(--gmacs-weight-semibold);
+}
+
+.gmacs-orgtable__cell {
+  flex: none;
+  box-sizing: content-box;
+  padding: var(--gmacs-gap-2) var(--gmacs-gap-3);
+  border-right: 1px solid var(--gmacs-color-border);
+  overflow: hidden;
+  white-space: pre;
+}
+
+.gmacs-orgtable__cell--number {
+  text-align: right;
+}
+
+.gmacs-line--table-next {
+  margin-top: calc(var(--gmacs-gap-4) * -1);
+}
+
+.gmacs-orgtable__row:not(.gmacs-orgtable__row--head) {
+  border-top: 1px solid transparent;
+}
+
+.gmacs-line--decorated:not(.gmacs-line--table-next) > .gmacs-orgtable__row {
+  border-top: 1px solid var(--gmacs-color-border);
+}
+
+.gmacs-span--pretty {
+  font-size: 0;
+}
+
+.gmacs-span--pretty::after {
+  content: attr(data-gmacs-label);
+  font-size: var(--gmacs-text-md);
+}
+
+.gmacs-outline-tabs {
+  position: sticky;
+  top: calc(var(--gmacs-gap-6) * -1);
+  z-index: 1;
+  display: flex;
+  gap: var(--gmacs-gap-2);
+  margin: calc(var(--gmacs-gap-6) * -1) calc(var(--gmacs-gap-5) * -1) var(--gmacs-gap-5);
+  padding: var(--gmacs-gap-3) var(--gmacs-gap-5);
+  overflow-x: auto;
+  scrollbar-width: thin;
+  background: var(--gmacs-color-bg-raised);
+  border-bottom: 1px solid var(--gmacs-color-border);
+}
+
+.gmacs-outline-tab {
+  flex: none;
+  padding: var(--gmacs-gap-2) var(--gmacs-gap-4);
+  border: 1px solid transparent;
+  border-radius: var(--gmacs-radius-pill);
+  background: transparent;
+  color: var(--gmacs-color-text-muted);
+  font: inherit;
+  font-size: var(--gmacs-text-sm);
+  cursor: pointer;
+}
+
+.gmacs-outline-tab:hover {
+  background: var(--gmacs-color-bg-sunken);
+}
+
+.gmacs-outline-tab--active {
+  background: var(--gmacs-color-accent-subtle);
+  border-color: var(--gmacs-color-accent);
+  color: var(--gmacs-color-accent);
+  font-weight: var(--gmacs-weight-semibold);
+}
+
+/* The action bar scrolls sideways; fade its right edge to say so. */
+#gmacs-main > .gmacs-actionbar {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--gmacs-space-8)), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - var(--gmacs-space-8)), transparent);
+  padding-right: var(--gmacs-space-8);
+}

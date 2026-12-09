@@ -1799,6 +1799,21 @@ directly."
 
 ;;;; Buffer summaries
 
+(defun gmacs--summary-category (registered)
+  "Return the category to list the current buffer under.
+REGISTERED is the winning extractor's category, or nil.  An extractor
+registered as \"generic\" (the procedural cascade) decides the real
+category only when it extracts, so for the listing the major mode
+stands in: nothing is extracted to find out."
+  (cond
+   ((and (stringp registered) (not (equal registered "generic"))) registered)
+   ((derived-mode-p 'outline-mode 'org-mode 'markdown-mode) "outline")
+   ((derived-mode-p 'tabulated-list-mode) "table")
+   ((derived-mode-p 'comint-mode) "chat")
+   ((derived-mode-p 'diff-mode) "diff")
+   ((derived-mode-p 'prog-mode) "code")
+   (t "generic")))
+
 (defun gmacs-buffer-summary (buffer)
   "Return a cheap metadata summary of BUFFER for the buffer list.
 The shape is (:name S :file S-or-:null :majorMode S :category S
@@ -1820,7 +1835,8 @@ so listing a hundred buffers does not run a hundred extractions."
                           (substring-no-properties (buffer-file-name))
                         :null)
                 :majorMode (symbol-name major-mode)
-                :category (or (plist-get registration :category) "generic")
+                :category (gmacs--summary-category
+                           (plist-get registration :category))
                 :modified (gmacs--bool (buffer-modified-p))
                 :readOnly (gmacs--bool buffer-read-only)
                 :size (buffer-size)

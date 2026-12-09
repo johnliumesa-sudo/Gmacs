@@ -533,10 +533,12 @@ other than 31.1.
 
 These are gaps in the work, not design decisions.
 
-1. *Nobody has yet looked at the page in a real browser and signed it off.*
-   The manual checklist in [[file:VERIFICATION.org][VERIFICATION.org]] has not been completed.
-   Layout, spacing, colour, both themes and keyboard handling are unverified
-   by a person.
+1. *The page has been checked in one browser only, by a script.* Headless
+   Chromium against Emacs 29.3 on Linux: every Kind of view, light and
+   dark, three window widths, typing, folding, two browsers at once and the
+   security refusals. The manual checklist in [[file:VERIFICATION.org][VERIFICATION.org]] has still
+   not been completed by a person, and nothing has been checked in Safari
+   or Firefox, on macOS, or with an =agent-shell= or =eat= buffer.
 
 2. *A clean install has not been verified.* The installation steps above
    have not been run from an empty Emacs configuration. Development was done
@@ -557,11 +559,12 @@ These are gaps in the work, not design decisions.
    headings Conversations, Outlines, Code, Changes, Tables, Charts and
    Everything else. Which of the two is intended has not been decided.
 
-5. *The sidebar group can disagree with the view.* The buffer list takes
-   each buffer's Kind from the Extractor's registration, without running an
-   extraction. The procedural cascade is registered as generic, so a buffer
-   it handles (an Org file, a package list) is listed under "Everything
-   else" even though its view is an outline or a table.
+5. *The sidebar group is a guess until a buffer is opened.* The buffer
+   list does not run an extraction. For a buffer the procedural cascade
+   handles, the group comes from the major mode (Org and Markdown under
+   Outlines, a package list under Tables); once the buffer has been shown
+   in the page, the group of its real view is used. A buffer whose mode
+   gives no hint sits under "Everything else" until then.
 
 6. *The goldens await human review.* The reference view models in
    =test/expected/= are meant to be hand-reviewed. They were last
@@ -636,6 +639,18 @@ These are trade-offs Gmacs accepts. [[file:DESIGN.org][DESIGN.org]] gives the re
     =M-x customize=, Emacs rewrites its whole block of saved options into
     your init file, Gmacs's included. Setting =custom-file= in your own
     configuration avoids this.
+
+13. *Org tidying is done in the page, not in the view model.* Stars are
+    hidden, TODO keywords and tags become badges, tables are drawn as
+    grids, links show their description and top-level headings appear as
+    tabs. The view model still carries the raw text, so the Advanced-mode
+    inspector and exports show Org syntax. Emphasis that spans several
+    faces keeps its markers, lists keep their dashes, and hard-wrapped
+    lines stay separate lines.
+
+14. *The caret is drawn only where the page has a run of text for it.* On
+    an empty line, inside an Org table or in a read-only buffer there is
+    no caret; keys still go to Emacs's point.
 
 * Further documentation
 :PROPERTIES:

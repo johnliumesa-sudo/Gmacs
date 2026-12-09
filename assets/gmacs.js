@@ -243,6 +243,8 @@
 
     keyPrefix: [],
     keyPositionFresh: false,
+    seenCategory: Object.create(null),
+    outlineTab: Object.create(null),
     keyPrefixTimer: null,
     confirmAccept: null
   };
@@ -816,8 +818,11 @@
       addTab(buffer.name);
     }
     setRootAttr('category', str(buffer.category, 'none') || 'none');
+    setRootAttr('major-mode', str(buffer.majorMode, 'none') || 'none');
+    if (buffer.name && buffer.category) { state.seenCategory[buffer.name] = buffer.category; }
     indexModel();
     renderView();
+    afterRender();
     renderTabs();
     renderSidebar();
     renderActionBar();
@@ -838,6 +843,10 @@
      * for the listing, which does carry modified and readOnly. */
     state.metaStale = true;
     scheduleBufferRefresh();
+    /* Point does travel with a patch, so the caret can follow each key. */
+    if (typeof msg.point === 'number' && state.model.buffer) {
+      state.model.buffer.point = msg.point;
+    }
     var ops = arr(msg.ops);
     if (ops.length) {
       applyPatch(ops);
@@ -845,6 +854,7 @@
       renderStatusBar();
       renderInspector();
     }
+    afterRender();
   }
 
   /*
@@ -1197,7 +1207,11 @@
     toggle.setAttribute('title', collapsed ? 'Expand this section' : 'Collapse this section');
     meta.set(toggle, { kind: 'section-toggle', id: node.id, pos: node.pos });
     header.appendChild(toggle);
-    header.appendChild(el('h' + level, 'gmacs-section__title', str(node.title)));
+    var title = el('h' + level, 'gmacs-section__title', str(node.title));
+    /* The words fold the section as the triangle does: it is the larger
+     * and more obvious target. */
+    meta.set(title, { kind: 'section-toggle', id: node.id, pos: node.pos });
+    header.appendChild(title);
     n.appendChild(header);
 
     var body = el('div', 'gmacs-section__body');
@@ -2241,7 +2255,10 @@
     state.buffers.forEach(function (buffer) {
       if (!buffer || !buffer.name) { return; }
       if (filter && buffer.name.toLowerCase().indexOf(filter) < 0) { return; }
-      var category = str(buffer.category, 'generic') || 'generic';
+      /* The listing guesses a buffer's category without extracting it. Once
+       * the buffer has been shown, the category of its real view wins. */
+      var category = state.seenCategory[buffer.name] ||
+        str(buffer.category, 'generic') || 'generic';
       if (!groups[category]) { groups[category] = []; }
       groups[category].push(buffer);
     });
@@ -2485,9 +2502,11 @@
         position.setAttribute('title',
           'Showing characters ' + num(region.start, 0) + ' to ' + num(region.end, 0) +
           ' of ' + num(region.bufferEnd, 0) + '.');
+      } else if (buffer && typeof buffer.point === 'number') {
+        /* A patch carries point but not the buffer's new size. */
+        setText(position, 'Position ' + num(buffer.point, 0));
+        position.removeAttribute('title');
       } else {
-        /* After a patch the position is unknown; say nothing rather than
-         * repeat a number that Emacs has since moved away from. */
         setText(position, '');
         position.removeAttribute('title');
       }
@@ -2681,6 +2700,300 @@
     }
     return i === n.length ? 1 : -1;
   }
+
+  /* ===================================================================
+   * 12b. Presentation passes: outline tidying and the caret
+   *
+   * Both run after every render and every patch, and both are makeup only.
+   * They never remove or reorder an element the view model produced: a
+   * node's element and its span children stay where the patch code expects
+   * them. Anything added carries .gmacs-deco, is appended after a node's own
+   * children, and is thrown away and rebuilt on the next pass.
+   * =================================================================== */
+
+  var ORG_MODES = { 'org-mode': true, 'org-journal-mode': true };
+  var HEADING_MARKER_RE = /^\s*([*#=]+)\s*(.*?)\s*$/;
+  var ORG_TAGS_RE = /^\s*((?::[A-Za-z0-9_@#%]+)+:)\s*$/;
+  var ORG_DONE_RE = /^(DONE|CANCELLED|CANCELED|FIXED|CLOSED)\b/;
+  var ORG_LINK_RE = /^\[\[([^\]]*)\](?:\[([^\]]*)\])?\]$/;
+  var ORG_EMPHASIS_RE = /^([*\/_=~+])(\S(?:[\s\S]*\S)?)\1$/;
+  var ORG_KEYWORD_RE = /^\s*#\+([A-Za-z_]+):\s*(.*?)\s*$/;
+  var ORG_PLANNING_RE = /^\s*(?:SCHEDULED|DEADLINE|CLOSED):/;
+  var ORG_TABLE_RULE_RE = /^\s*\|[-+]+\|?\s*$/;
+  var ORG_TABLE_ROW_RE = /^\s*\|/;
+  var CARET_MAX_ELEMENTS = 40000;
+
+  function afterRender() {
+    guard('tidying the outline', decorateView);
+    guard('placing the caret', placeCaret);
+  }
+
+  function clearDecoration(view) {
+    var old = view.querySelectorAll('.gmacs-deco');
+    for (var i = 0; i < old.length; i += 1) {
+      if (old[i].parentNode) { old[i].parentNode.removeChild(old[i]); }
+    }
+    ['gmacs-line--marker', 'gmacs-line--decorated', 'gmacs-line--meta',
+     'gmacs-line--table-next',
+     'gmacs-outline--hidden', 'gmacs-span--pretty'].forEach(function (cls) {
+      var marked = view.querySelectorAll('.' + cls);
+      for (var j = 0; j < marked.length; j += 1) {
+        marked[j].classList.remove(cls);
+        marked[j].removeAttribute('data-gmacs-label');
+      }
+    });
+  }
+
+  function decorateView() {
+    var view = byId('gmacs-view');
+    if (!view) { return; }
+    clearDecoration(view);
+    var buffer = state.model && state.model.buffer ? state.model.buffer : null;
+    if (!buffer || buffer.category !== 'outline') { return; }
+    var org = ORG_MODES[str(buffer.majorMode)] === true;
+
+    var sections = view.querySelectorAll('.gmacs-section');
+    for (var i = 0; i < sections.length; i += 1) {
+      decorateHeading(sections[i], org);
+    }
+    if (org) {
+      decorateOrgLines(view);
+      decorateOrgSpans(view);
+      decorateOutlineTabs(view, buffer);
+    }
+  }
+
+  /*
+   * The extractor puts a heading's leading markers (Org's stars, a TODO
+   * keyword) in a line node just before the section, at the section's own
+   * position, and Org tags in a line that opens the body. Fold both into
+   * the heading, where a reader expects them.
+   */
+  function decorateHeading(section, org) {
+    var header = section.querySelector(':scope > .gmacs-section__header');
+    var title = header ? header.querySelector('.gmacs-section__title') : null;
+    if (!title) { return; }
+
+    var marker = section.previousElementSibling;
+    if (marker && marker.classList.contains('gmacs-line') &&
+        marker.getAttribute('data-gmacs-pos') === section.getAttribute('data-gmacs-pos')) {
+      var found = HEADING_MARKER_RE.exec(marker.textContent || '');
+      if (found && (org || !found[2])) {
+        marker.classList.add('gmacs-line--marker');
+        if (found[2]) {
+          var keyword = el('span', 'gmacs-deco gmacs-section__keyword' +
+                           (ORG_DONE_RE.test(found[2]) ? ' gmacs-section__keyword--done' : ''),
+                           found[2]);
+          header.insertBefore(keyword, title);
+        }
+      }
+    }
+
+    if (!org) { return; }
+    var body = section.querySelector(':scope > .gmacs-section__body');
+    var first = body ? body.firstElementChild : null;
+    if (first && first.classList.contains('gmacs-line')) {
+      var tags = ORG_TAGS_RE.exec(first.textContent || '');
+      if (tags) {
+        first.classList.add('gmacs-line--marker');
+        var host = el('span', 'gmacs-deco gmacs-section__tags');
+        tags[1].split(':').forEach(function (tag) {
+          if (tag) { host.appendChild(el('span', 'gmacs-section__tag', tag)); }
+        });
+        header.appendChild(host);
+      }
+    }
+  }
+
+  function isOrgTableLine(element) {
+    return !!element && element.classList.contains('gmacs-line') &&
+      ORG_TABLE_ROW_RE.test(ownText(element));
+  }
+
+  function isOrgTableRow(element) {
+    return isOrgTableLine(element) && !ORG_TABLE_RULE_RE.test(ownText(element));
+  }
+
+  /* A line's text, less anything a previous pass appended to it. */
+  function ownText(element) {
+    var text = '';
+    for (var node = element.firstChild; node; node = node.nextSibling) {
+      if (node.nodeType === 1 && node.classList.contains('gmacs-deco')) { continue; }
+      text += node.textContent;
+    }
+    return text;
+  }
+
+  function decorateOrgLines(view) {
+    var lines = view.querySelectorAll('.gmacs-line');
+    for (var i = 0; i < lines.length; i += 1) {
+      var line = lines[i];
+      if (line.classList.contains('gmacs-line--marker')) { continue; }
+      var text = ownText(line);
+
+      if (ORG_TABLE_ROW_RE.test(text)) {
+        /* A rule line draws nothing itself: the header row carries it. */
+        if (ORG_TABLE_RULE_RE.test(text)) {
+          line.classList.add('gmacs-line--marker');
+          continue;
+        }
+        line.classList.add('gmacs-line--decorated');
+        if (isOrgTableLine(line.previousElementSibling)) {
+          line.classList.add('gmacs-line--table-next');
+        }
+        /* Org keeps its tables aligned, so each cell's width in characters
+         * is the same in every row: rows line up without a shared wrapper. */
+        var head = !isOrgTableLine(line.previousElementSibling) &&
+          isOrgTableLine(line.nextElementSibling) &&
+          ORG_TABLE_RULE_RE.test(ownText(line.nextElementSibling));
+        var row = el('span', 'gmacs-deco gmacs-orgtable__row' +
+                     (head ? ' gmacs-orgtable__row--head' : ''));
+        var cells = text.replace(/^\s*\|/, '').replace(/\|\s*$/, '').split('|');
+        cells.forEach(function (cell) {
+          var box = el('span', 'gmacs-orgtable__cell', cell.trim());
+          box.style.width = (Array.from(cell).length + 2) + 'ch';
+          if (/^\s*-?[\d.,]+%?\s*$/.test(cell)) { box.classList.add('gmacs-orgtable__cell--number'); }
+          row.appendChild(box);
+        });
+        line.appendChild(row);
+        continue;
+      }
+
+      var keyword = ORG_KEYWORD_RE.exec(text);
+      if (keyword) {
+        if (keyword[1].toUpperCase() === 'TITLE' && keyword[2]) {
+          line.classList.add('gmacs-line--decorated');
+          line.appendChild(el('span', 'gmacs-deco gmacs-org__title', keyword[2]));
+        } else {
+          line.classList.add('gmacs-line--meta');
+        }
+        continue;
+      }
+      if (ORG_PLANNING_RE.test(text)) { line.classList.add('gmacs-line--meta'); }
+    }
+  }
+
+  /* Org shows a link by its description and hides emphasis markers. The
+   * text stays in the element; CSS draws the label over it. */
+  function decorateOrgSpans(view) {
+    var spans = view.querySelectorAll('.gmacs-line > .gmacs-span, .gmacs-paragraph > .gmacs-span');
+    for (var i = 0; i < spans.length; i += 1) {
+      var span = spans[i];
+      var text = span.textContent || '';
+      var label = null;
+      var link = ORG_LINK_RE.exec(text);
+      if (link) {
+        label = link[2] || link[1];
+      } else if (span.classList.length > 1) {
+        var emphasis = ORG_EMPHASIS_RE.exec(text);
+        if (emphasis) { label = emphasis[2]; }
+      }
+      if (label) {
+        span.classList.add('gmacs-span--pretty');
+        span.setAttribute('data-gmacs-label', label);
+      }
+    }
+  }
+
+  /* Top-level headings as tabs: "All" shows the whole file, a tab shows one
+   * heading's subtree. Nothing is folded in Emacs; the rest is only hidden. */
+  function decorateOutlineTabs(view, buffer) {
+    var doc = view.querySelector(':scope > .gmacs-doc');
+    if (!doc) { return; }
+    var tops = [];
+    for (var child = doc.firstElementChild; child; child = child.nextElementSibling) {
+      if (child.classList.contains('gmacs-section')) { tops.push(child); }
+    }
+    if (tops.length < 2) { return; }
+
+    var name = str(buffer.name);
+    var chosen = state.outlineTab[name] || null;
+    var chosenSection = null;
+    tops.forEach(function (section) {
+      if (chosen && section.getAttribute('data-gmacs-id') === chosen) { chosenSection = section; }
+    });
+    if (!chosenSection) { chosen = null; delete state.outlineTab[name]; }
+
+    var strip = el('div', 'gmacs-deco gmacs-outline-tabs');
+    strip.setAttribute('role', 'tablist');
+    strip.setAttribute('aria-label', 'Top-level headings');
+    var addTab = function (label, id) {
+      var tab = el('button', 'gmacs-outline-tab' +
+                   (id === chosen ? ' gmacs-outline-tab--active' : ''), label);
+      tab.type = 'button';
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-selected', id === chosen ? 'true' : 'false');
+      tab.addEventListener('click', function (event) {
+        event.stopPropagation();
+        if (id) { state.outlineTab[name] = id; } else { delete state.outlineTab[name]; }
+        afterRender();
+      });
+      strip.appendChild(tab);
+    };
+    addTab('All', null);
+    tops.forEach(function (section) {
+      var title = section.querySelector(':scope > .gmacs-section__header .gmacs-section__title');
+      addTab(title ? title.textContent : 'Untitled', section.getAttribute('data-gmacs-id'));
+    });
+    view.insertBefore(strip, view.firstChild);
+
+    if (chosenSection) {
+      for (var other = doc.firstElementChild; other; other = other.nextElementSibling) {
+        if (other !== chosenSection) { other.classList.add('gmacs-outline--hidden'); }
+      }
+    }
+  }
+
+  /*
+   * The caret: where Emacs has point, drawn over the text. It is an overlay
+   * positioned from a DOM range, so the text nodes themselves are untouched.
+   * When point is somewhere the page has no single run of text for (an
+   * empty line, a table cell), no caret is drawn rather than a wrong one.
+   */
+  function placeCaret() {
+    var view = byId('gmacs-view');
+    if (!view) { return; }
+    var caret = view.querySelector(':scope > .gmacs-caret');
+    var buffer = state.model && state.model.buffer ? state.model.buffer : null;
+    var point = buffer && typeof buffer.point === 'number' ? buffer.point : null;
+    var hide = function () { if (caret && caret.parentNode) { caret.parentNode.removeChild(caret); } };
+    if (point === null || buffer.readOnly === true) { hide(); return; }
+
+    var runs = view.querySelectorAll('[data-gmacs-pos]');
+    if (runs.length > CARET_MAX_ELEMENTS) { hide(); return; }
+    var best = null, bestPos = -1, bestLength = 0;
+    for (var i = 0; i < runs.length; i += 1) {
+      var run = runs[i];
+      if (run.childNodes.length !== 1 || run.firstChild.nodeType !== 3) { continue; }
+      var pos = parseInt(run.getAttribute('data-gmacs-pos'), 10);
+      if (!isFinite(pos) || pos > point || pos < bestPos) { continue; }
+      var length = Array.from(run.firstChild.nodeValue).length;
+      if (point > pos + length) { continue; }
+      /* At a boundary between two runs, the one that starts at point wins. */
+      if (run.offsetParent === null) { continue; }
+      best = run; bestPos = pos; bestLength = length;
+    }
+    if (!best) { hide(); return; }
+
+    var textNode = best.firstChild;
+    var offset = Array.from(textNode.nodeValue).slice(0, point - bestPos).join('').length;
+    var range = document.createRange();
+    range.setStart(textNode, offset);
+    range.setEnd(textNode, offset);
+    var rects = range.getClientRects();
+    var rect = rects.length ? rects[0] : range.getBoundingClientRect();
+    if (!rect || (!rect.height && !rect.width && !rect.top)) { hide(); return; }
+    var box = view.getBoundingClientRect();
+    if (!caret) {
+      caret = el('div', 'gmacs-caret');
+      caret.setAttribute('aria-hidden', 'true');
+      view.appendChild(caret);
+    }
+    caret.style.left = (rect.left - box.left + view.scrollLeft - view.clientLeft) + 'px';
+    caret.style.top = (rect.top - box.top + view.scrollTop - view.clientTop) + 'px';
+    caret.style.height = rect.height + 'px';
+  }
+
 
   function paletteFilter(query) {
     var actions = modelActions().filter(function (a) { return a && a.id; });
@@ -3509,6 +3822,9 @@
     document.addEventListener('mouseup', function (event) {
       var view = byId('gmacs-view');
       if (view && view.contains(event.target)) { state.keyPositionFresh = true; }
+    });
+    window.addEventListener('resize', function () {
+      guard('placing the caret', placeCaret);
     });
     document.addEventListener('input', function (event) {
       guard('input', function () { onInput(event); });
