@@ -1547,10 +1547,38 @@ their values.
 | =.gmacs-button--destructive=           | action =:destructive= is true                          |
 | =.gmacs-button--disabled=              | the command is denied by the filter                    |
 | =.gmacs-span--link=                    | span =:link= is non-null                               |
+| =.gmacs-doc--org=                      | presentation pass: the buffer is an Org file           |
+| =.gmacs-line--marker=                  | presentation pass: the line is heading markup, tags or a table rule, and is not drawn |
+| =.gmacs-line--decorated=               | presentation pass: the line's spans are hidden and a =.gmacs-deco= child is drawn instead |
+| =.gmacs-line--meta=                    | presentation pass: an Org keyword or planning line     |
+| =.gmacs-line--table-next=              | presentation pass: an Org table row that follows another |
+| =.gmacs-section__keyword--done=        | presentation pass: the heading's keyword is a done state |
+| =.gmacs-orgtable__row--head=           | presentation pass: the row above an Org table's rule   |
+| =.gmacs-orgtable__cell--number=        | presentation pass: the cell holds a number             |
+| =.gmacs-outline--hidden=               | presentation pass: outside the chosen heading tab      |
+| =.gmacs-outline__tab--active=          | presentation pass: the chosen heading tab              |
+| =.gmacs-span--pretty=                  | presentation pass: the span is drawn as its =data-gmacs-label= |
 | =.gmacs-advanced=                      | the element exists only in Advanced mode               |
 | =.gmacs-is-missing=                    | a layout entry that could not be restored              |
 | =.gmacs-is-stale=                      | a dead daemon in the switcher                          |
 | =.gmacs-is-busy=                       | a transient awaiting-server state                      |
+
+*Presentation passes.* After every render and every patch the JS runs two
+passes over the view that are makeup only: outline tidying and the caret.
+They never remove or reorder an element a node produced, so the patch path
+is unaffected. Everything they add carries =.gmacs-deco=, is appended after
+a node's own children, and is discarded and rebuilt on the next pass.
+
+| Element                    | Class and children                                                        |
+|----------------------------+---------------------------------------------------------------------------|
+| heading keyword and tags   | =.gmacs-section__keyword=, =.gmacs-section__tags=, =.gmacs-section__tag=, inside =.gmacs-section__header= |
+| Org document title         | =.gmacs-org__title=, appended to the =#+TITLE:= line                      |
+| Org table row              | =.gmacs-orgtable__row= holding =.gmacs-orgtable__cell=, appended to the row's line |
+| top-level heading tabs     | =.gmacs-outline__tabs= holding =button.gmacs-outline__tab=, first child of =#gmacs-view= |
+| caret                      | =div.gmacs-caret=, a child of =#gmacs-view= positioned at the buffer's point |
+
+A span redrawn by a pass carries =data-gmacs-label=, the text to show in
+place of its own (an Org link's description, emphasis without its markers).
 
 ** 8.5 Chrome component classes
 

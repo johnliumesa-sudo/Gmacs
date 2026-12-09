@@ -818,7 +818,6 @@
       addTab(buffer.name);
     }
     setRootAttr('category', str(buffer.category, 'none') || 'none');
-    setRootAttr('major-mode', str(buffer.majorMode, 'none') || 'none');
     if (buffer.name && buffer.category) { state.seenCategory[buffer.name] = buffer.category; }
     indexModel();
     renderView();
@@ -2734,7 +2733,7 @@
       if (old[i].parentNode) { old[i].parentNode.removeChild(old[i]); }
     }
     ['gmacs-line--marker', 'gmacs-line--decorated', 'gmacs-line--meta',
-     'gmacs-line--table-next',
+     'gmacs-line--table-next', 'gmacs-doc--org',
      'gmacs-outline--hidden', 'gmacs-span--pretty'].forEach(function (cls) {
       var marked = view.querySelectorAll('.' + cls);
       for (var j = 0; j < marked.length; j += 1) {
@@ -2757,6 +2756,8 @@
       decorateHeading(sections[i], org);
     }
     if (org) {
+      var doc = view.querySelector(':scope > .gmacs-doc');
+      if (doc) { doc.classList.add('gmacs-doc--org'); }
       decorateOrgLines(view);
       decorateOrgSpans(view);
       decorateOutlineTabs(view, buffer);
@@ -2914,12 +2915,12 @@
     });
     if (!chosenSection) { chosen = null; delete state.outlineTab[name]; }
 
-    var strip = el('div', 'gmacs-deco gmacs-outline-tabs');
+    var strip = el('div', 'gmacs-deco gmacs-outline__tabs');
     strip.setAttribute('role', 'tablist');
     strip.setAttribute('aria-label', 'Top-level headings');
     var addTab = function (label, id) {
-      var tab = el('button', 'gmacs-outline-tab' +
-                   (id === chosen ? ' gmacs-outline-tab--active' : ''), label);
+      var tab = el('button', 'gmacs-outline__tab' +
+                   (id === chosen ? ' gmacs-outline__tab--active' : ''), label);
       tab.type = 'button';
       tab.setAttribute('role', 'tab');
       tab.setAttribute('aria-selected', id === chosen ? 'true' : 'false');
@@ -2955,7 +2956,8 @@
     if (!view) { return; }
     var caret = view.querySelector(':scope > .gmacs-caret');
     var buffer = state.model && state.model.buffer ? state.model.buffer : null;
-    var point = buffer && typeof buffer.point === 'number' ? buffer.point : null;
+    var point = null;
+    if (buffer && typeof buffer.point === 'number') { point = buffer.point; }
     var hide = function () { if (caret && caret.parentNode) { caret.parentNode.removeChild(caret); } };
     if (point === null || buffer.readOnly === true) { hide(); return; }
 

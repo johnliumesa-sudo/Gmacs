@@ -2964,15 +2964,16 @@ a:hover {
   border-radius: var(--gmacs-radius-sm);
   background: var(--gmacs-color-accent);
   pointer-events: none;
-  animation: gmacs-caret-blink 1.1s steps(1) infinite;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .gmacs-caret {
+    animation: gmacs-caret-blink 1.1s steps(1) infinite;
+  }
 }
 
 @keyframes gmacs-caret-blink {
   50% { opacity: 0; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .gmacs-caret { animation: none; }
 }
 
 .gmacs-line--marker,
@@ -3037,7 +3038,7 @@ a:hover {
 }
 
 /* Prose font for an Org file's loose lines; tables and code keep mono. */
-[data-gmacs-major-mode="org-mode"] .gmacs-doc .gmacs-line:not(.gmacs-line--decorated):not(.gmacs-line--meta) {
+.gmacs-doc--org .gmacs-line:not(.gmacs-line--decorated):not(.gmacs-line--meta) {
   font-family: var(--gmacs-font-ui);
   font-size: var(--gmacs-text-md);
 }
@@ -3089,7 +3090,7 @@ a:hover {
   font-size: var(--gmacs-text-md);
 }
 
-.gmacs-outline-tabs {
+.gmacs-outline__tabs {
   position: sticky;
   top: calc(var(--gmacs-gap-6) * -1);
   z-index: 1;
@@ -3103,7 +3104,7 @@ a:hover {
   border-bottom: 1px solid var(--gmacs-color-border);
 }
 
-.gmacs-outline-tab {
+.gmacs-outline__tab {
   flex: none;
   padding: var(--gmacs-gap-2) var(--gmacs-gap-4);
   border: 1px solid transparent;
@@ -3115,20 +3116,21 @@ a:hover {
   cursor: pointer;
 }
 
-.gmacs-outline-tab:hover {
+.gmacs-outline__tab:hover {
   background: var(--gmacs-color-bg-sunken);
 }
 
-.gmacs-outline-tab--active {
+.gmacs-outline__tab--active {
   background: var(--gmacs-color-accent-subtle);
   border-color: var(--gmacs-color-accent);
   color: var(--gmacs-color-accent);
   font-weight: var(--gmacs-weight-semibold);
 }
 
-/* The action bar scrolls sideways; fade its right edge to say so. */
+/* The action bar scrolls sideways; fade its right edge to say so. The
+ * gradient is a mask, so it carries opacity only and no colour of its own. */
 #gmacs-main > .gmacs-actionbar {
-  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--gmacs-space-8)), transparent);
-  mask-image: linear-gradient(to right, #000 calc(100% - var(--gmacs-space-8)), transparent);
+  -webkit-mask-image: linear-gradient(to right, currentColor calc(100% - var(--gmacs-space-8)), transparent);
+  mask-image: linear-gradient(to right, currentColor calc(100% - var(--gmacs-space-8)), transparent);
   padding-right: var(--gmacs-space-8);
 }

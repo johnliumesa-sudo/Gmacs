@@ -118,11 +118,18 @@ marked below\"; exactly these six carry the marker.")
 
 (defconst gmacs-test-shell--class-spec
   '(;; 8.4 node types
-    ("gmacs-doc")
-    ("gmacs-section" ("header" "toggle" "title" "body")
-     ("level-1" "level-2" "level-3" "level-4" "level-5" "level-6" "collapsed"))
+    ("gmacs-doc" nil ("org"))
+    ("gmacs-section" ("header" "toggle" "title" "body" "keyword" "tags" "tag")
+     ("level-1" "level-2" "level-3" "level-4" "level-5" "level-6" "collapsed")
+     (("keyword" "done")))
     ("gmacs-paragraph")
-    ("gmacs-line")
+    ("gmacs-line" nil ("marker" "decorated" "meta" "table-next"))
+    ;; 8.4 presentation passes
+    ("gmacs-deco")
+    ("gmacs-caret")
+    ("gmacs-org" ("title"))
+    ("gmacs-orgtable" ("row" "cell") nil (("row" "head") ("cell" "number")))
+    ("gmacs-outline" ("tabs" "tab") ("hidden") (("tab" "active")))
     ("gmacs-code" ("gutter" "lineno" "content" "row"))
     ("gmacs-table" ("toolbar" "chart-toggle" "scroll" "grid" "head"
                     "header-cell" "sort-indicator" "body" "row" "cell")
@@ -146,7 +153,7 @@ marked below\"; exactly these six carry the marker.")
     ("gmacs-button" ("label" "binding" "icon")
      ("primary" "destructive" "disabled"))
     ("gmacs-html")
-    ("gmacs-span" nil ("link"))
+    ("gmacs-span" nil ("link" "pretty"))
     ;; 8.5 chrome components
     ("gmacs-sidebar" ("group" "group-header" "group-count" "item" "item-name"
                       "item-badge" "item-indicator")
@@ -234,8 +241,10 @@ build an invented id or class, is not accepted."
      "chart" "generic"))
   "API.org 8.2: the four root state attributes and their values.")
 
-(defconst gmacs-test-shell--node-attributes '("data-gmacs-id" "data-gmacs-pos")
-  "API.org 8.4: the attributes every rendered node carries.")
+(defconst gmacs-test-shell--node-attributes
+  '("data-gmacs-id" "data-gmacs-pos" "data-gmacs-label")
+  "API.org 8.4: the attributes every rendered node carries, and the label
+a presentation pass puts on a span it redraws.")
 
 (defconst gmacs-test-shell--elisp-names
   '(;; 10.7 settings
